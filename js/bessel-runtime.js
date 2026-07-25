@@ -161,6 +161,40 @@ const BesselRT = (() => {
     return { lat, lng, zeta };
   }
 
+  // Same ellipsoid inverse as fundamentalToGeo, but never returns null: past the
+  // ellipsoid horizon (zsq < 0) zeta clamps to 0 instead of aborting, landing the
+  // point on the ellipsoid terminator. Inside the horizon the two functions are
+  // identical (the clamp never triggers), so a contour can use this everywhere and
+  // stay pixel-identical to fundamentalToGeo wherever that one is defined — unlike
+  // fundamentalToGeoSphere, which is a different (spherical) inverse and diverges
+  // from the ellipsoid by ~O(10 km) well before the horizon. Verbatim port.
+  function fundamentalToGeoClamped(xi, eta, bessel) {
+    const F = FLATTENING_FACTOR;
+    const F2 = F * F;
+    const sinD = Math.sin(bessel.d_rad),
+      cosD = Math.cos(bessel.d_rad);
+    let rho_sq = 1;
+    let lat = 0,
+      lng = 0,
+      zeta = 0;
+    for (let iter = 0; iter < 8; iter++) {
+      let zsq = rho_sq - xi * xi - eta * eta;
+      if (zsq < 0) zsq = 0;
+      zeta = Math.sqrt(zsq);
+      const rho_sin_phi_p = eta * cosD + zeta * sinD;
+      const c = zeta * cosD - eta * sinD;
+      const rho_cos_phi_p = Math.sqrt(xi * xi + c * c);
+      const tan_phi_p = rho_sin_phi_p / rho_cos_phi_p;
+      lat = Math.atan(tan_phi_p / F2) * RAD2DEG;
+      const H = Math.atan2(xi, c);
+      lng = (H - bessel.mu_rad) * RAD2DEG;
+      lng = ((lng + 540) % 360) - 180;
+      const u = Math.atan(F * Math.tan(lat * DEG2RAD));
+      rho_sq = Math.cos(u) ** 2 + F2 * Math.sin(u) ** 2;
+    }
+    return { lat, lng, zeta };
+  }
+
   // Geographic → fundamental plane (ξ, η, ζ). Inverse of fundamentalToGeo;
   // verbatim port of geoToFundamental (tools/lib/bessel.mjs). ξ east-of-axis,
   // η north-of-axis, ζ along the axis toward the Sun (ζ<0 ⇒ Sun below horizon).
@@ -590,13 +624,16 @@ const BesselRT = (() => {
     }
     if (!anyOn) return null; // shadow wholly off Earth (partial phase / no landfall)
 
-    // ONE inverse per lens, never mixed within a contour. Near the terminator the ellipsoid
-    // and spherical inverses sit the same ~perpendicular distance from the true curve but up
-    // to a few degrees apart ALONG it, so alternating them per vertex makes the boundary
-    // double back into 180° spikes. A deep on-disc umbra (well inside ρ=0.997, where the
-    // ellipsoid is both defined and tangent to the cached limits to ~metres) takes the
-    // ellipsoid; anything grazing the limb takes the spherical inverse throughout — smooth
-    // and defined everywhere on ρ=1, exactly as the iso-magnitude lenses do.
+    // ONE inverse per lens, never mixed within a contour (alternating per vertex makes the
+    // boundary double back into 180° spikes near the terminator). A deep on-disc umbra (well
+    // inside ρ=0.997, where fundamentalToGeo is both defined and tangent to the cached limits
+    // to ~metres) takes the plain ellipsoid inverse; anything grazing the limb takes the
+    // CLAMPED ellipsoid inverse throughout — same WGS-84 geometry as fundamentalToGeo (so the
+    // boundary stays tangent to the cached limits into the graze, not just deep on-disc), but
+    // never null past the horizon, so it closes the lens exactly as fundamentalToGeoSphere did.
+    // fundamentalToGeoSphere is a *different* (spherical) inverse and was found to displace the
+    // totality edge by ~10 km over Spain (up to ~40 km at grazing cusps) versus the true
+    // ellipsoid boundary (mag=1 there by definition) — see dbg-grazing-umbra.mjs.
     const useEllipsoid = !anyOff && maxRho2 <= 0.997 * 0.997;
     const proj = useEllipsoid
       ? (p) => {
@@ -604,7 +641,7 @@ const BesselRT = (() => {
           return [g.lat, g.lng];
         }
       : (p) => {
-          const g = fundamentalToGeoSphere(p[0], p[1], b);
+          const g = fundamentalToGeoClamped(p[0], p[1], b);
           return [g.lat, g.lng];
         };
 
@@ -664,8 +701,8 @@ const BesselRT = (() => {
     const ccwInside = Math.hypot(b.x - Math.cos(mid), b.y - Math.sin(mid)) < rUmbra;
     const thB = ccwInside ? thA + dccw : thA + dccw - TWO_PI;
 
-    // Densify the limb arc in angle with the same (spherical, in this grazing branch)
-    // inverse the shadow arc uses, so the lens closes with zero seam at the junction.
+    // Densify the limb arc in angle with the same inverse (proj) the shadow arc uses,
+    // so the lens closes with zero seam at the junction.
     const projTh = (th) => proj([Math.cos(th), Math.sin(th)]);
     const limb = [projTh(thA)];
     (function rec(ta, pa, tb, pb, depth) {
@@ -845,6 +882,7 @@ const BesselRT = (() => {
     coreBesselAE,
     fundamentalToGeo,
     fundamentalToGeoSphere,
+    fundamentalToGeoClamped,
     geoToFundamental,
     localCircumstances,
     projectAzimuth,

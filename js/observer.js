@@ -399,10 +399,10 @@ const Observer = (() => {
       }
     });
 
-    // Center pin pane — bottom of the compass stack. Name omits "compass" so the
-    // `.leaflet-zoom-anim [class*="leaflet-observer-compass"]` hide rule doesn't
-    // blank the marker mid-zoom (Leaflet animates the marker smoothly instead).
-    // Keeps default pointer events so the pin stays clickable for re-centering.
+    // Center pin pane — bottom of the compass stack. Kept on a separate pane so
+    // Leaflet animates the marker natively during zoom (the ring follows via
+    // _animateZoom / zoomanim). Keeps default pointer events so the pin stays
+    // clickable for re-centering.
     if (!map.getPane('observer-pin')) {
       map.createPane('observer-pin');
       map.getPane('observer-pin').style.zIndex = '943';
@@ -2616,7 +2616,7 @@ const Observer = (() => {
         class: 'rays-overlay-svg',
         style: 'position:absolute;left:0;top:0;overflow:visible',
       });
-      const root = svgEl('g', { class: 'compass-root' });
+      const root = svgEl('g', { class: 'compass-root leaflet-zoom-animated' });
       svg.appendChild(root);
       pane.appendChild(svg);
       return { svg, root };
@@ -2668,7 +2668,11 @@ const Observer = (() => {
 
     const cp = _map.latLngToLayerPoint(L.latLng(obs.lat, obs.lng));
     const cpTransform = 'translate(' + cp.x.toFixed(1) + ',' + cp.y.toFixed(1) + ')';
-    _compassRoots().forEach((root) => root && root.setAttribute('transform', cpTransform));
+    _compassRoots().forEach((root) => {
+      if (!root) return;
+      root.style.transform = ''; // drop any zoom-tween CSS transform before attribute takes over
+      root.setAttribute('transform', cpTransform);
+    });
 
     const aeObs = aeObserver(obs);
     const twilightOn = isLayerOn('twilight');
@@ -2959,7 +2963,11 @@ const Observer = (() => {
     }, 0);
   }
 
-  // Lightweight reposition — only update <g> transform during drag, no rebuild
+  // Lightweight reposition — only update <g> transform during drag, no rebuild.
+  // Writes the attribute translate only; it must NOT clear style.transform, because
+  // Leaflet fires 'move' at the tail of an animated zoom (_onZoomTransitionEnd) —
+  // clearing the _animateZoom scale there would snap the disc back to its old drawn
+  // radius for a frame before _doSync rebuilds. _doSync owns the transform cleanup.
   function _reposition() {
     if (!_map || !_rootBase) return;
     const obs = window.currentObserverLatLng;
@@ -2967,6 +2975,25 @@ const Observer = (() => {
     const cp = _map.latLngToLayerPoint(L.latLng(obs.lat, obs.lng));
     const cpTransform = 'translate(' + cp.x.toFixed(1) + ',' + cp.y.toFixed(1) + ')';
     _compassRoots().forEach((root) => root && root.setAttribute('transform', cpTransform));
+  }
+
+  // Glide the compass with the basemap through an animated zoom instead of being
+  // CSS-hidden for the whole tween. The disc is a semi-fixed instrument: its radius
+  // follows horizonRadiusPx()'s gentle lerp, NOT the map's 2^Δz zoom scale — so the
+  // scale factor here is the radius RATIO, and the translate is the observer's target
+  // layer point. The leaflet-zoom-animated class on each root supplies the matching
+  // 0.25s CSS transition; _doSync clears this inline transform so the attribute-based
+  // translate + true-radius redraw take over at rest.
+  function _animateZoom(ev) {
+    if (!_map || !_rootBase) return;
+    const obs = window.currentObserverLatLng;
+    if (!obs) return;
+    const target = _map._latLngToNewLayerPoint(L.latLng(obs.lat, obs.lng), ev.zoom, ev.center);
+    const scale = horizonRadiusPx(ev.zoom) / _R;
+    const t = 'translate(' + target.x + 'px,' + target.y + 'px) scale(' + scale + ')';
+    _compassRoots().forEach((root) => {
+      if (root) root.style.transform = t;
+    });
   }
 
   // ---- Compass Lifecycle ----
@@ -2981,6 +3008,7 @@ const Observer = (() => {
       I18n.subscribe(() => sync());
     }
     map.on('move', _reposition); // smooth follow during drag
+    map.on('zoomanim', _animateZoom); // glide compass during zoom tween, no blanking
     map.on('zoomend moveend', sync);
     map.on('resize', sync); // viewport short-edge change rescales the narrow-screen radius cap
 

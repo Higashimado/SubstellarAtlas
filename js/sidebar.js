@@ -1560,7 +1560,7 @@ const Sidebar = (() => {
       container.innerHTML = section(
         'weather',
         `<h3>${_t('panel.weather.title')}</h3>`,
-        '<p class="chart-note">⚠ ' + _t('panel.weather.error.network') + '：' + data.error + '</p>'
+        '<p class="chart-note">⚠︎ ' + _t('panel.weather.error.network') + '：' + data.error + '</p>'
       );
       wirePanelToggles(container);
       return;
@@ -1570,7 +1570,7 @@ const Sidebar = (() => {
       container.innerHTML = section(
         'weather',
         `<h3>${_t('panel.weather.title')}</h3>`,
-        '<p class="chart-note">⚠ ' + _t('panel.weather.error.no_data') + '</p>'
+        '<p class="chart-note">⚠︎ ' + _t('panel.weather.error.no_data') + '</p>'
       );
       wirePanelToggles(container);
       return;
@@ -1628,7 +1628,7 @@ const Sidebar = (() => {
       .join('');
 
     var hlX = (idx * barW).toFixed(1);
-    var note = data.fromFallback ? '<p class="chart-note">⚠ ' + _t('panel.weather.note.fallback') + '</p>' : '';
+    var note = data.fromFallback ? '<p class="chart-note">⚠︎ ' + _t('panel.weather.note.fallback') + '</p>' : '';
 
     container.innerHTML = section(
       'weather',
@@ -1676,7 +1676,7 @@ const Sidebar = (() => {
       return section(
         'lp',
         `<h3>${_t('panel.lp.title')}</h3>`,
-        '<p class="chart-note">⚠ ' + _t('panel.lp.error.out_of_bounds') + '</p>'
+        '<p class="chart-note">⚠︎ ' + _t('panel.lp.error.out_of_bounds') + '</p>'
       );
     }
 
@@ -1684,7 +1684,7 @@ const Sidebar = (() => {
       return section(
         'lp',
         `<h3>${_t('panel.lp.title')}</h3>`,
-        `<p class="chart-note">⚠ ${_t('panel.lp.error.fetch_failed')}：${data.error}</p>`
+        `<p class="chart-note">⚠︎ ${_t('panel.lp.error.fetch_failed')}：${data.error}</p>`
       );
     }
 
@@ -1758,21 +1758,7 @@ const Sidebar = (() => {
     if (!iso) return '—';
     const d = new Date(iso);
     if (isNaN(d.getTime())) return '—';
-    const pad = (n) => String(n).padStart(2, '0');
-    return (
-      d.getUTCFullYear() +
-      '-' +
-      pad(d.getUTCMonth() + 1) +
-      '-' +
-      pad(d.getUTCDate()) +
-      ' ' +
-      pad(d.getUTCHours()) +
-      ':' +
-      pad(d.getUTCMinutes()) +
-      ':' +
-      pad(d.getUTCSeconds()) +
-      ' UTC'
-    );
+    return TimeState.formatISO(d);
   };
 
   const _fmtDur = (sec) => {
@@ -2039,16 +2025,15 @@ const Sidebar = (() => {
         if (m != null && isFinite(m)) magVal = Math.max(0, m);
       }
       const magStr = `<span${_glossAttr('ecl_magnitude')}>${magLabel}</span> ${magVal.toFixed(3)}`;
-      // row2 = HH:MM UTC · lat° N/S lng° E/W; row3 = kind · magStr
+      // row1 = date HH:MM:SS; row2 = lat° N/S lng° E/W; row3 = kind · magStr
       const pd = new Date(peakTime);
-      const hhmm =
-        pd.getUTCHours().toString().padStart(2, '0') + ':' + pd.getUTCMinutes().toString().padStart(2, '0') + ' UTC';
+      const hhmmss = TimeState.formatTime(pd, true);
       const loc = isSolar ? { lat: e.peak.lat, lng: e.peak.lng } : lunarLoc;
       const coordStr = loc
         ? `${Math.abs(loc.lat).toFixed(1)}° ${loc.lat >= 0 ? 'N' : 'S'} ` +
           `${Math.abs(loc.lng).toFixed(1)}° ${loc.lng >= 0 ? 'E' : 'W'}`
         : '';
-      const row2 = coordStr ? `${hhmm} · ${coordStr}` : hhmm;
+      const row2 = coordStr;
       const row3 = `<span class="ec-kind">${kindLabel}</span> · ${magStr}`;
       const glyphSvg =
         typeof EclipseGlyph !== 'undefined'
@@ -2060,7 +2045,7 @@ const Sidebar = (() => {
             <span class="ec-glyph">${glyphSvg}</span>
             <div class="ec-body">
               <div class="ec-row1">
-                <span class="ec-date">${e.date}</span>
+                <span class="ec-date">${e.date} ${hhmmss}</span>
                 <span class="ec-dt">${dtLabel}</span>
               </div>
               <div class="ec-row2">${row2}</div>
@@ -2467,6 +2452,7 @@ const Sidebar = (() => {
   function pevPhraseHtml(e) {
     const slug = PEV_TYPE_SLUG[e.type];
     const typeHtml = `<span class="ec-kind"${slug ? _glossAttr(slug) : ''}>${pevTypeLabel(e)}</span>`;
+    if (slug === 'pev_moon_phase' && !I18n.isZh()) return typeHtml;
     if (e.bodies.length === 1) {
       return _t('pev.phrase.single', { body: pevBodyPhraseName(e.bodies[0]), type: typeHtml });
     }
@@ -2493,7 +2479,7 @@ const Sidebar = (() => {
 
   function pevDiskOrStarHtml(id, date) {
     if (id.indexOf('star:') === 0) return '<span class="pev-glyph-star"></span>';
-    if (id.indexOf('comet:') === 0) return '<span class="pev-glyph-comet">☄</span>';
+    if (id.indexOf('comet:') === 0) return '<span class="pev-glyph-comet">☄︎</span>';
     return Planets.buildEventDiskIcon(id, date, PEV_DISK_ICON_PX);
   }
 
@@ -2548,7 +2534,8 @@ const Sidebar = (() => {
   function planetCardHtml(e, i) {
     const dt = planetDtLabel(e._timeMs);
     const pd = new Date(e.time);
-    const hhmm = String(pd.getUTCHours()).padStart(2, '0') + ':' + String(pd.getUTCMinutes()).padStart(2, '0') + ' UTC';
+    const localDate = TimeState.formatISO(pd).slice(0, 10);
+    const hhmm = TimeState.formatTime(pd, true);
     const extras = [];
     if (e.con) {
       let con = e.con;
@@ -2569,7 +2556,7 @@ const Sidebar = (() => {
       `<div class="ec-header">` +
       `<span class="ec-glyph pev-glyph">${pevGlyphHtml(e)}</span>` +
       `<div class="ec-body">` +
-      `<div class="ec-row1"><span class="ec-date">${e.date} ${hhmm}</span><span class="ec-dt">${dt}</span></div>` +
+      `<div class="ec-row1"><span class="ec-date">${localDate} ${hhmm}</span><span class="ec-dt">${dt}</span></div>` +
       `<div class="ec-row2 pev-phrase">${pevPhraseHtml(e)}</div>` +
       `<div class="ec-row3">${extras.join(' · ')}</div>` +
       `</div></div><div class="ec-detail" hidden></div></div>`
@@ -2686,7 +2673,7 @@ const Sidebar = (() => {
     if (!content) return null;
     if (!content.querySelector('#sidebar-left-plist')) {
       const bodyChips = PEV_BODY_CHIPS.map((b) => {
-        const sym = b === 'star' ? '✶' : b === 'asteroids' ? '⚳' : b === 'comet' ? '☄' : PEV_BODY_SYM[b];
+        const sym = b === 'star' ? '✶' : b === 'asteroids' ? '⚳' : b === 'comet' ? '☄︎' : PEV_BODY_SYM[b];
         const name =
           b === 'star'
             ? _t('pev.filter.star')
@@ -3234,6 +3221,12 @@ const Sidebar = (() => {
       }
     });
   }
+
+  TimeState.onTzChange(function () {
+    if (_leftOwner()) {
+      _renderLeftOwner();
+    }
+  });
 
   if (typeof AppState !== 'undefined') {
     AppState.registerParam('panel', {

@@ -431,10 +431,10 @@ const GeoUtils = (() => {
 
   // A moveend-rebuild key for viewport-culled overlays. visibleWrapsFromBounds alone is
   // too coarse: it only changes when a pan crosses a 360° world-copy boundary, so an
-  // intra-wrap pan that reveals new sky was silently skipped. Longitude culling only
-  // engages below a full-globe span (see sky.js viewportRaDecBox), so fold a coarse
-  // viewport bucket into the key exactly when culling is live; low zoom stays
-  // viewport-agnostic and negligible pans still short-circuit.
+  // intra-wrap pan that reveals new sky was silently skipped. When the viewport spans
+  // less than 360° (i.e. culling is live), a coarse 256px viewport bucket is folded
+  // into the key so intra-wrap pans that scroll new objects into view still trigger
+  // a rebuild; full-globe views stay viewport-agnostic and negligible pans short-circuit.
   function viewportRebuildKey(m) {
     const wraps = visibleWrapsFromBounds(m).join(',');
     if (!m || typeof m.getBounds !== 'function') return wraps;

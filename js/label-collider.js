@@ -29,7 +29,6 @@
   // Star labels get extra resolution from their dim modifier class.
   const CLASS_PRIORITY = [
     // [selector, priority]
-    ['btraj-marker', 110], // motion-trajectory date/time markers — win every overlap (they sit above all bodies)
     ['body-symbol-label', 100],
     ['ecliptic-label', 55], // spring equinox / summer solstice / autumn equinox / winter solstice — semantic anchors
     ['sky-label-iau', 72], // constellation name (rank 1-2 default)
@@ -48,6 +47,7 @@
     ['galactic-equator-label', 30],
     ['equator-label', 30],
     ['ecliptic-tick-label', 25],
+    ['btraj-marker', 22], // motion-trajectory date/time markers — lose to ecliptic labels/ticks (and everything above), since the trajectory pane now sits below all bodies
     ['contour-label', 20],
     ['terminator-label', 15],
   ];

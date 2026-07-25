@@ -633,6 +633,7 @@
 
   "dso.magnitude": "视星等",
   "dso.size": "视直径",
+  "dso.pa": "位置角",
   "dso.type.GCl": "球状星团",
   "dso.type.OCl": "疏散星团",
   "dso.type.Neb": "星云",
@@ -834,6 +835,7 @@
   "glossary.velocity": "流星体进入大气时相对地球的速度，越快越易出现亮流星",
   "glossary.solar_longitude": "太阳黄经，用于确定地球在公转轨道上相对于彗星轨道碎片区的位置",
   "glossary.dso_size": "天体相对于观测者呈现的视角大小",
+  "glossary.dso_pa": "天体长轴的朝向，从正北向正东量取的角度",
   "glossary.dso_type.GCl": "数十万颗老年恒星受引力束缚成的球形密集星团",
   "glossary.dso_type.OCl": "同一星云中诞生、松散聚集的年轻恒星群",
   "glossary.dso_type.Neb": "由气体与尘埃构成的星际云",

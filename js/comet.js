@@ -158,7 +158,7 @@ const Comet = (() => {
     const skyInfo = GeoUtils.buildSkyInfoHTML(rd.ra, rd.dec, TimeState.current, _t);
     return (
       '<div class="star-panel">' +
-      '<h2 class="star-name">☄ ' +
+      '<h2 class="star-name">☄︎ ' +
       c.name +
       '</h2>' +
       desig +

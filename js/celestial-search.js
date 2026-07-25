@@ -46,12 +46,12 @@ const CelestialSearch = (() => {
     constellation: '♈︎',
     xingguan: '▦',
     dso: '◇',
-    comet: '☄',
+    comet: '☄︎',
     meteor: '✦',
     sun: '☉',
     moon: '☾',
     pmoon: '◦',
-    satellite: '🛰',
+    satellite: '🛰︎',
   };
 
   const PLANET_SYM = {

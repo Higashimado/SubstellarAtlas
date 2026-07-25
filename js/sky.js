@@ -103,7 +103,8 @@ const Sky = (() => {
 
   // Leaflet primitives
   let _starsLayer = null; // L.LayerGroup of CircleMarker
-  let _dsoLayer = null; // L.LayerGroup of DSO markers
+  let _dsoLabelLayer = null; // L.LayerGroup of DSO name-label divIcons only
+  let _dsoCanvas = null; // DsoCanvasLayer — draws DSO symbols
 
   // Synthetic integrated-starlight underlight (StarlightCanvasLayer). The baked
   // texture is tinted warm-white once on load; the layer warps it onto the sphere.
@@ -1363,10 +1364,14 @@ const Sky = (() => {
       else if (z >= 4 && _mode === 'iau' && !_map.hasLayer(_iauBounds) && !_overlaysSuppressed)
         _map.addLayer(_iauBounds);
     }
-    // DSO: hide at z < 5
-    if (_dsoLayer) {
-      if (z < 5 && _map.hasLayer(_dsoLayer)) _map.removeLayer(_dsoLayer);
-      else if (z >= 5 && _mode !== 'off' && !_map.hasLayer(_dsoLayer)) _map.addLayer(_dsoLayer);
+    // DSO: hide at z < 5 (both the label layer and the symbol canvas)
+    if (_dsoLabelLayer) {
+      if (z < 5 && _map.hasLayer(_dsoLabelLayer)) _map.removeLayer(_dsoLabelLayer);
+      else if (z >= 5 && _mode !== 'off' && !_map.hasLayer(_dsoLabelLayer)) _map.addLayer(_dsoLabelLayer);
+    }
+    if (_dsoCanvas) {
+      if (z < 5 && _map.hasLayer(_dsoCanvas)) _map.removeLayer(_dsoCanvas);
+      else if (z >= 5 && _mode !== 'off' && !_map.hasLayer(_dsoCanvas)) _map.addLayer(_dsoCanvas);
     }
     // Constellation name labels + star labels: hide at z < 4
     if (_iauNames) {
@@ -1524,7 +1529,14 @@ const Sky = (() => {
   }
 
   function buildStars() {
-    if (!_starsLayer) _starsLayer = _createStarsCanvas();
+    if (!_starsLayer) {
+      _starsLayer = _createStarsCanvas();
+      // Foreground hit-test bridge for the DSO canvas's priorityHitTest chain
+      // (mirrors map.js's window.__bodyCanvasHitTest): a bright point-source
+      // star should win a click/hover over a diffuse DSO outline behind it.
+      window.__starCanvasHitTest = (point) =>
+        !!(_starsLayer && typeof _starsLayer.hitTest === 'function' && _starsLayer.hitTest(point, 12));
+    }
     if (_starMarkers.length > 0 || _stars.length === 0) return;
     for (let i = 0; i < _stars.length; i++) {
       _starMarkers.push(buildStarEntry(_stars[i]));
@@ -1646,198 +1658,90 @@ const Sky = (() => {
   }
 
   // ---- DSO markers ----
-  // DSO color by type. GCl must be checked before the generic startsWith('G') guard.
-  function dsoColor(type) {
-    if (type === 'GCl') return '#FFAA55';
-    if (type === 'OCl' || type === 'Cl+N' || type === '*Ass') return '#80C0FF';
-    if (type === 'PN') return '#80FFCC';
-    if (type === 'G' || (type && type.startsWith('G'))) return '#FFD080';
-    return '#AABBDD'; // Neb, HII, SNR, RfN, Other
+  // Symbol geometry (color, radius, axis ratio, rotation) lives in DsoRender
+  // (dso-render.js), shared with dso-canvas-layer.js so the canvas-drawn
+  // symbol and the DOM label's edge-tracking gap always read the same radius.
+  // Only the labels are built/positioned here — the symbols are drawn on
+  // _dsoCanvas via iterEntries.
+
+  // Factory for the DsoCanvasLayer instance that replaces the per-DSO
+  // divIcon markers. Mirrors _createStarsCanvas: iterEntries walks the raw
+  // catalog, getContext pulls the live gmst/zoom each redraw.
+  function _createDsoCanvas() {
+    if (typeof DsoCanvasLayer !== 'function' && typeof DsoCanvasLayer !== 'object') {
+      console.warn('DsoCanvasLayer unavailable; falling back to LayerGroup');
+      return L.layerGroup();
+    }
+    const layer = new DsoCanvasLayer({
+      paneName: 'dso-canvas',
+      iterEntries: (cb) => {
+        for (let i = 0; i < _dsos.length; i++) cb(_dsos[i]);
+      },
+      getContext: () => ({ gmst: _lastGmst, zoom: _dsoLiveZoom }),
+      // A foreground layer (body or star) may own this click/hover — yield.
+      // DSOs are diffuse outlines; a bright point source under the same
+      // pixel should win.
+      priorityHitTest: (point) =>
+        (typeof window.__bodyCanvasHitTest === 'function' && window.__bodyCanvasHitTest(point)) ||
+        (typeof window.__starCanvasHitTest === 'function' && window.__starCanvasHitTest(point)),
+      onBeforeRedraw: (zoom) => {
+        // Lock the zoom the canvas is about to paint at, including fractional
+        // mid-flyTo zooms (zoomend hasn't fired yet) — same reasoning as the
+        // star layer's onBeforeRedraw. Plain assignment; already mid-redraw.
+        _dsoLiveZoom = zoom;
+      },
+      onClick: (d, ev) => {
+        showDSOPopup(d, ev.latlng);
+        if (typeof Observer !== 'undefined' && Observer.toggleGreatCircleTo) {
+          Observer.toggleGreatCircleTo({
+            kind: 'fixed',
+            id: 'dso:' + d.id,
+            name: d.messier ? 'M' + parseInt(d.messier) : d.id,
+            raDeg: d.ra * 15,
+            dec: d.dec,
+          });
+        }
+      },
+      onContextMenu: (d, ev) => {
+        if (window._showBodyContextMenu) {
+          window._showBodyContextMenu(ev, () => {
+            if (window.activateCelestialVis) window.activateCelestialVis(d.ra * 15, d.dec);
+          });
+        } else if (window.activateCelestialVis) {
+          window.activateCelestialVis(d.ra * 15, d.dec);
+        }
+      },
+    });
+    // Symmetric with window.__bodyCanvasHitTest / __starCanvasHitTest — exposed
+    // for any future foreground layer that needs to yield to a DSO under it.
+    window.__dsoCanvasHitTest = (point) => !!(typeof layer.hitTest === 'function' && layer.hitTest(point, 12));
+    return layer;
   }
 
-  // DSO SVG icon HTML string. All icons share stroke-width 1.3 and overflow:visible.
-  // Drop-shadow provides the dark outline that text-shadow gave the old Unicode chars.
-  function _dsoSvgHtml(type, color) {
-    var c = color;
-    var ns = 'http://www.w3.org/2000/svg';
-    var sh = 'overflow:visible;filter:drop-shadow(0 0 2px rgba(0,0,0,0.9))';
-    var sw = ' stroke-width="1.3"';
-    // Open cluster / stellar association / cluster+nebula — dashed circle
-    if (type === 'OCl' || type === 'Cl+N' || type === '*Ass')
-      return (
-        '<svg class="dso-sym" xmlns="' +
-        ns +
-        '" width="14" height="14" viewBox="0 0 14 14" style="' +
-        sh +
-        '">' +
-        '<circle cx="7" cy="7" r="5.5" fill="none" stroke="' +
-        c +
-        '"' +
-        sw +
-        ' stroke-dasharray="2.8,1.8"/>' +
-        '</svg>'
-      );
-    // Globular cluster — solid circle + interior cross
-    if (type === 'GCl')
-      return (
-        '<svg class="dso-sym" xmlns="' +
-        ns +
-        '" width="14" height="14" viewBox="0 0 14 14" style="' +
-        sh +
-        '">' +
-        '<circle cx="7" cy="7" r="5.5" fill="none" stroke="' +
-        c +
-        '"' +
-        sw +
-        '/>' +
-        '<line x1="7" y1="1.5" x2="7" y2="12.5" stroke="' +
-        c +
-        '" stroke-width="1"/>' +
-        '<line x1="1.5" y1="7" x2="12.5" y2="7" stroke="' +
-        c +
-        '" stroke-width="1"/>' +
-        '</svg>'
-      );
-    // Galaxy — wide flat ellipse tilted 30° CCW (upper-right to lower-left)
-    if (type === 'G' || type === 'GGroup' || type === 'GPair' || type === 'GTripl')
-      return (
-        '<svg class="dso-sym" xmlns="' +
-        ns +
-        '" width="16" height="10" viewBox="0 0 16 10" style="' +
-        sh +
-        '">' +
-        '<ellipse cx="8" cy="5" rx="7" ry="3.5" fill="none" stroke="' +
-        c +
-        '"' +
-        sw +
-        ' transform="rotate(-30,8,5)"/>' +
-        '</svg>'
-      );
-    // Planetary nebula — small circle + 4 outward spokes
-    if (type === 'PN')
-      return (
-        '<svg class="dso-sym" xmlns="' +
-        ns +
-        '" width="14" height="14" viewBox="0 0 14 14" style="' +
-        sh +
-        '">' +
-        '<circle cx="7" cy="7" r="3" fill="none" stroke="' +
-        c +
-        '"' +
-        sw +
-        '/>' +
-        '<line x1="7" y1="0.5" x2="7"  y2="4"    stroke="' +
-        c +
-        '"' +
-        sw +
-        ' stroke-linecap="round"/>' +
-        '<line x1="7" y1="10"  x2="7"  y2="13.5" stroke="' +
-        c +
-        '"' +
-        sw +
-        ' stroke-linecap="round"/>' +
-        '<line x1="0.5" y1="7" x2="4"  y2="7"    stroke="' +
-        c +
-        '"' +
-        sw +
-        ' stroke-linecap="round"/>' +
-        '<line x1="10"  y1="7" x2="13.5" y2="7"  stroke="' +
-        c +
-        '"' +
-        sw +
-        ' stroke-linecap="round"/>' +
-        '</svg>'
-      );
-    // Nebulae (emission, HII, SNR, reflection) — square
-    if (type === 'Neb' || type === 'HII' || type === 'SNR' || type === 'RfN')
-      return (
-        '<svg class="dso-sym" xmlns="' +
-        ns +
-        '" width="12" height="12" viewBox="0 0 12 12" style="' +
-        sh +
-        '">' +
-        '<rect x="1" y="1" width="10" height="10" fill="none" stroke="' +
-        c +
-        '"' +
-        sw +
-        '/>' +
-        '</svg>'
-      );
-    // Fallback / Other — diamond
-    return (
-      '<svg class="dso-sym" xmlns="' +
-      ns +
-      '" width="12" height="12" viewBox="0 0 12 12" style="' +
-      sh +
-      '">' +
-      '<path d="M6,1 L11,6 L6,11 L1,6 Z" fill="none" stroke="' +
-      c +
-      '"' +
-      sw +
-      '/>' +
-      '</svg>'
-    );
+  // Live zoom read by the canvas getContext callback; kept separate from
+  // _currentZoom (only refreshed at zoomend) so mid-flyTo redraws use the
+  // exact fractional zoom the canvas is about to paint at.
+  let _dsoLiveZoom = null;
+
+  function _redrawDsoCanvas() {
+    if (_dsoCanvas && typeof _dsoCanvas.redraw === 'function') _dsoCanvas.redraw();
   }
 
+  // Builds only the DOM name-label markers; DSO symbols are drawn on
+  // _dsoCanvas (iterEntries walks _dsos directly — no per-symbol marker).
   function buildDSOs() {
-    if (_dsoLayer || !_dsos.length) return;
-    _dsoLayer = L.layerGroup();
+    if (_dsoLabelLayer || !_dsos.length) return;
+    _dsoLabelLayer = L.layerGroup();
     for (let i = 0; i < _dsos.length; i++) {
       const d = _dsos[i];
-      const color = dsoColor(d.type);
       const label = d.messier ? 'M' + parseInt(d.messier) : d.id;
-      // Galaxy uses a wider icon (16×10); all others use 14×14
-      const isGalaxy = d.type === 'G' || d.type === 'GGroup' || d.type === 'GPair' || d.type === 'GTripl';
-      const symSize = isGalaxy ? [16, 10] : [14, 14];
-      const symAnchor = isGalaxy ? [8, 5] : [7, 7];
-      const lblAnchor = isGalaxy ? [-9, 5] : [-9, 7];
 
-      const symCopies = STAR_COPY_OFFSETS.map(() => {
-        const symIcon = L.divIcon({
-          className: 'dso-marker',
-          html: _dsoSvgHtml(d.type, color),
-          iconSize: symSize,
-          iconAnchor: symAnchor,
-        });
-        const m = L.marker([0, 0], {
-          icon: symIcon,
-          pane: 'sky-stars',
-          interactive: true,
-          bubblingMouseEvents: false,
-        });
-        m.on('click', (ev) => {
-          L.DomEvent.stopPropagation(ev);
-          showDSOPopup(d, ev.latlng || m.getLatLng());
-          // Great-circle toggle when the observer compass is active (d.ra in hours).
-          if (typeof Observer !== 'undefined' && Observer.toggleGreatCircleTo) {
-            Observer.toggleGreatCircleTo({
-              kind: 'fixed',
-              id: 'dso:' + d.id,
-              name: d.messier ? 'M' + parseInt(d.messier) : d.id,
-              raDeg: d.ra * 15,
-              dec: d.dec,
-            });
-          }
-        });
-        m.on('contextmenu', (ev) => {
-          L.DomEvent.stopPropagation(ev);
-          if (ev.originalEvent) ev.originalEvent.preventDefault();
-          if (window._showBodyContextMenu) {
-            window._showBodyContextMenu(ev, () => {
-              if (window.activateCelestialVis) window.activateCelestialVis(d.ra * 15, d.dec);
-            });
-          } else if (window.activateCelestialVis) {
-            window.activateCelestialVis(d.ra * 15, d.dec);
-          }
-        });
-        return m;
-      });
       const lblCopies = STAR_COPY_OFFSETS.map(() => {
         const lblIcon = L.divIcon({
           className: 'dso-label',
           html: label,
           iconSize: null,
-          iconAnchor: lblAnchor,
+          iconAnchor: [-9, 7],
         });
         return L.marker([0, 0], {
           icon: lblIcon,
@@ -1846,28 +1750,28 @@ const Sky = (() => {
           keyboard: false,
         });
       });
-      for (const m of symCopies) _dsoLayer.addLayer(m);
-      for (const m of lblCopies) _dsoLayer.addLayer(m);
-      _dsoMarkers.push({ dso: d, symCopies, lblCopies });
+
+      for (const m of lblCopies) _dsoLabelLayer.addLayer(m);
+
+      // Tag objects large enough that they might reach true angular size at high zoom —
+      // their label gap must track the scaled disc, not the base glyph.
+      const sizedEntry = d.size != null && d.size > DsoRender.SCALE_MIN_ARCMIN;
+      _dsoMarkers.push({ dso: d, lblCopies, _sizedEntry: sizedEntry });
     }
   }
 
-  // Below this zoom (continental / world view) the viewport already spans most
-  // of the sky, so every DSO is on or near screen and culling would gain nothing
-  // — keep the whole catalogue attached, byte-identical to the pre-cull behaviour.
-  const DSO_CULL_ZOOM = 7;
-
-  // Viewport box (with a generous pad) used to drop off-screen DSO markers from
-  // the DOM at high zoom. The pad is a multiple of the viewport SPAN, not a fixed
-  // degree count: at z15 the viewport is ~0.03° wide, so the old constant 5° pad
-  // ballooned to ~150× the screen and pinned all ~530 off-screen DSO markers in
-  // Leaflet's per-zoom transform loop. A span-proportional pad keeps a steady
-  // ~4×4-viewport block regardless of zoom, so a fast drag/inertia (the pane only
-  // CSS-translates; the set is re-culled on moveend) never outruns the loaded DSOs.
+  // Viewport box (with a generous pad) used to drop off-screen DSO labels from
+  // the DOM. Active at every zoom where the DSO layer is visible (z≥5; below that
+  // applyZoomVisibility removes the entire layer). The pad is a multiple of the
+  // viewport SPAN, not a fixed degree count: at low zoom the span approaches 360°
+  // so the box naturally covers the full sky (= no culling), while at high zoom it
+  // stays a tight ~4×4-viewport block. Span-proportional padding also ensures a
+  // fast drag/inertia (the pane only CSS-translates; the set is re-culled on
+  // moveend) never outruns the loaded labels. The symbol layer culls itself
+  // (drawn only within the canvas's own oversized viewport box); this box now
+  // has one consumer — labels.
   function _dsoCullBox() {
     if (!_map) return null;
-    const z = _currentZoom != null ? _currentZoom : _map.getZoom();
-    if (z < DSO_CULL_ZOOM) return null;
     const b = _map.getBounds();
     const latPad = (b.getNorth() - b.getSouth()) * 1.5;
     const lngPad = (b.getEast() - b.getWest()) * 1.5;
@@ -1879,18 +1783,29 @@ const Sky = (() => {
     };
   }
 
+  // Magnitude cap for DSO labels at each zoom level.
+  // Viewport culling (always on) controls how many labels are attached; this
+  // threshold independently controls label visual density — the two are orthogonal.
+  // At low zoom a large sky fraction is visible, so only the brightest get labels.
+  function _dsoLabelMagMax(zoom) {
+    if (zoom >= 7) return 10; // Cull box kicks in; spatial crowding self-limited.
+    if (zoom >= 6) return 8.0; // ~250 globally, spread across whole sky.
+    return 6.5; // z=5: only the ~30 brightest — a handful per screen.
+  }
+
   function updateDSOPositions(gmst) {
     const box = _dsoCullBox();
+    const zoom = _currentZoom != null ? _currentZoom : _map.getZoom();
+    const lblMagMax = _dsoLabelMagMax(zoom);
     for (let i = 0; i < _dsoMarkers.length; i++) {
       const entry = _dsoMarkers[i];
       const d = entry.dso;
       const raDeg = d.ra * 15;
       const lon0 = wrap180(raDeg - gmst);
 
-      // A DSO is visible if any of its world-wrap copies falls inside the cull
+      // A label is visible if any of its world-wrap copies falls inside the cull
       // box; box === null (low zoom) means "always visible". Detaching the rest
-      // from _dsoLayer removes their DOM nodes from Leaflet's transform loop —
-      // the actual high-zoom cost (validated: setZoom 44 ms → 24 ms at z15).
+      // from _dsoLabelLayer removes their DOM nodes from Leaflet's transform loop.
       let visible = !box;
       if (box && d.dec >= box.latMin && d.dec <= box.latMax) {
         for (let k = 0; k < STAR_COPY_OFFSETS.length; k++) {
@@ -1903,23 +1818,47 @@ const Sky = (() => {
       }
 
       if (!visible) {
-        if (entry._attached !== false) {
-          for (const m of entry.symCopies) _dsoLayer.removeLayer(m);
-          for (const m of entry.lblCopies) _dsoLayer.removeLayer(m);
-          entry._attached = false;
+        if (entry._lblAttached !== false) {
+          for (const m of entry.lblCopies) _dsoLabelLayer.removeLayer(m);
+          entry._lblAttached = false;
         }
         continue;
       }
-      if (entry._attached === false) {
-        for (const m of entry.symCopies) _dsoLayer.addLayer(m);
-        for (const m of entry.lblCopies) _dsoLayer.addLayer(m);
-        entry._attached = true;
+
+      // Labels are shown only when the object is bright enough for the current
+      // zoom, preventing crowding at world-view zoom levels where hundreds of
+      // objects are simultaneously on screen.
+      const wantLbl = d.mag == null || d.mag <= lblMagMax;
+      if (wantLbl && entry._lblAttached === false) {
+        for (const m of entry.lblCopies) _dsoLabelLayer.addLayer(m);
+        entry._lblAttached = true;
+      } else if (!wantLbl && entry._lblAttached !== false) {
+        for (const m of entry.lblCopies) _dsoLabelLayer.removeLayer(m);
+        entry._lblAttached = false;
       }
 
+      // For sized entries the label must clear the scaled disc edge, not just the
+      // base glyph. DsoRender.drawOpts is the same call the canvas symbol uses to
+      // pick its radius, so the two can never disagree. Applied as marginLeft —
+      // Leaflet implements iconAnchor as a negative margin, so writing the
+      // element's margin directly is equivalent without setIcon's DOM-detach
+      // overhead. The write also auto-corrects after a cull detach+reattach cycle
+      // because _initIcon resets to iconAnchor margins and the next
+      // updateDSOPositions immediately overwrites again.
+      const lblGap = entry._sizedEntry ? DsoRender.drawOpts(_map, d, zoom).r + DsoRender.LABEL_GAP : null;
+
       for (let k = 0; k < STAR_COPY_OFFSETS.length; k++) {
-        const ll = [d.dec, lon0 + STAR_COPY_OFFSETS[k]];
-        entry.symCopies[k].setLatLng(ll);
-        entry.lblCopies[k].setLatLng(ll);
+        if (entry._lblAttached !== false) {
+          const ll = [d.dec, lon0 + STAR_COPY_OFFSETS[k]];
+          entry.lblCopies[k].setLatLng(ll);
+          if (lblGap !== null) {
+            const el = entry.lblCopies[k].getElement();
+            if (el) {
+              el.style.marginLeft = lblGap + 'px';
+              el.style.marginTop = '-7px';
+            }
+          }
+        }
       }
     }
   }
@@ -1934,25 +1873,43 @@ const Sky = (() => {
     const i18nKey = dso.messier ? 'dso.name.M' + parseInt(dso.messier) : null;
     const commonName = i18nKey && _t(i18nKey) !== i18nKey ? _t(i18nKey) : dso.common ? dso.common.split(',')[0] : null;
     const common = commonName ? '<div class="star-ids">' + commonName + '</div>' : '';
-    const magRow =
-      dso.mag != null
-        ? '<div class="info-row"><span class="label"' +
-          _glossAttr('magnitude') +
-          '>' +
-          _t('dso.magnitude') +
-          '</span><span class="value">' +
-          dso.mag.toFixed(1) +
-          '</span></div>'
-        : '';
-    const sizeRow = dso.size
+    // Magnitude: append "(B)" when only B-band is available so the reader knows.
+    const magVal = dso.mag != null ? dso.mag.toFixed(1) + (dso.mb ? ' (B)' : '') : null;
+    const magRow = magVal
+      ? '<div class="info-row"><span class="label"' +
+        _glossAttr('magnitude') +
+        '>' +
+        _t('dso.magnitude') +
+        '</span><span class="value">' +
+        magVal +
+        '</span></div>'
+      : '';
+    // Size: MajAx × MinAx when both are available; single value otherwise.
+    const sizeVal = dso.size
+      ? dso.minAx != null
+        ? dso.size.toFixed(1) + '′ × ' + dso.minAx.toFixed(1) + '′'
+        : dso.size.toFixed(1) + '′'
+      : null;
+    const sizeRow = sizeVal
       ? '<div class="info-row"><span class="label"' +
         _glossAttr('dso_size') +
         '>' +
         _t('dso.size') +
         '</span><span class="value">' +
-        dso.size.toFixed(1) +
-        '′</span></div>'
+        sizeVal +
+        '</span></div>'
       : '';
+    // Position angle (only meaningful for elongated objects that have the field).
+    const paRow =
+      dso.pa != null
+        ? '<div class="info-row"><span class="label"' +
+          _glossAttr('dso_pa') +
+          '>' +
+          _t('dso.pa') +
+          '</span><span class="value">' +
+          dso.pa +
+          '°</span></div>'
+        : '';
     const raDeg = dso.ra * 15;
     const date = typeof TimeState !== 'undefined' ? TimeState.current : new Date();
     const skyInfo = GeoUtils.buildSkyInfoHTML(raDeg, dso.dec, date, _t);
@@ -1973,6 +1930,7 @@ const Sky = (() => {
       '</div>' +
       magRow +
       sizeRow +
+      paRow +
       '</div>' +
       skyInfo +
       '</div>' +
@@ -2857,12 +2815,16 @@ const Sky = (() => {
       ['sky-bounds', 505],
       ['sky-lines', 505],
       ['sky-stars', 520],
+      ['dso-canvas', 521], // DSO symbols (DsoCanvasLayer) — just above the star canvas
       ['sky-labels', 600],
     ];
     for (const [name, z] of defs) {
       if (!_map.getPane(name)) {
         _map.createPane(name);
         _map.getPane(name).style.zIndex = String(z);
+        // sky-stars stays 'auto': asteroids.js/comet.js still place interactive
+        // DOM markers there. dso-canvas is 'none' — the canvas handles its own
+        // hit-testing via map-level events (see dso-canvas-layer.js).
         _map.getPane(name).style.pointerEvents = name === 'sky-stars' ? 'auto' : 'none';
       }
     }
@@ -2922,10 +2884,15 @@ const Sky = (() => {
   function ensureSharedLayers() {
     buildStars();
     buildDSOs();
+    if (!_dsoCanvas) _dsoCanvas = _createDsoCanvas();
     if (!_starlightLayer) _starlightLayer = _createStarlightLayer();
     if (_starlightLayer && !_map.hasLayer(_starlightLayer)) _map.addLayer(_starlightLayer);
     if (!_map.hasLayer(_starsLayer)) _map.addLayer(_starsLayer);
-    if (_dsoLayer && !_map.hasLayer(_dsoLayer)) _map.addLayer(_dsoLayer);
+    if (_dsoLabelLayer && !_map.hasLayer(_dsoLabelLayer)) _map.addLayer(_dsoLabelLayer);
+    // Adding the canvas fires onAdd → _reset() → onBeforeRedraw(zoom), which
+    // renders sized DSOs at their true angular size immediately — no separate
+    // "scale on load" step needed even for a direct high-zoom URL load.
+    if (_dsoCanvas && !_map.hasLayer(_dsoCanvas)) _map.addLayer(_dsoCanvas);
     applyStarScale(_currentZoom); // see R3 init-load fix above
     applyStarVisibility(magCutoffForStarMarkers(_currentZoom));
     if (typeof Meteor !== 'undefined' && !Meteor.isOn()) Meteor.addTo(_map);
@@ -2934,7 +2901,8 @@ const Sky = (() => {
   function teardownSharedLayers() {
     if (_starlightLayer && _map.hasLayer(_starlightLayer)) _map.removeLayer(_starlightLayer);
     if (_starsLayer && _map.hasLayer(_starsLayer)) _map.removeLayer(_starsLayer);
-    if (_dsoLayer && _map.hasLayer(_dsoLayer)) _map.removeLayer(_dsoLayer);
+    if (_dsoLabelLayer && _map.hasLayer(_dsoLabelLayer)) _map.removeLayer(_dsoLabelLayer);
+    if (_dsoCanvas && _map.hasLayer(_dsoCanvas)) _map.removeLayer(_dsoCanvas);
     if (typeof Meteor !== 'undefined' && Meteor.isOn()) Meteor.removeFrom(_map);
   }
 
@@ -3394,7 +3362,7 @@ const Sky = (() => {
     if (_mode === 'off' || !_starsLayer) return;
     const gmst = gmstDeg(date);
     updateStarPositions(gmst);
-    if (_dsoLayer) updateDSOPositions(gmst);
+    if (_dsoLabelLayer) updateDSOPositions(gmst);
 
     if (_mode === 'iau' && _loaded.iau) {
       if (_iauLines) updateLineFC(_linesW, _iauLines, _iauLineCache, gmst, 'sky-line-iau');
@@ -3419,6 +3387,9 @@ const Sky = (() => {
     _lastCutoff = adaptedCutoff;
     _lastClickCutoff = magCutoffForStarClicks(_currentZoom);
     _redrawCanvas();
+    // gmst rotation moves every DSO's substellar longitude — redraw the symbol
+    // canvas too (updateDSOPositions above only repositions the DOM labels).
+    _redrawDsoCanvas();
 
     // Synthetic starlight underlight: fade out in daylight (A→1) and as per-star
     // Gaia dust takes over at high zoom (Z_GAIA_MIN crossfade), so the two never
@@ -3674,6 +3645,9 @@ const Sky = (() => {
         applyStarScale(_currentZoom);
         applyStarVisibility(magCutoffForStarMarkers(_currentZoom));
         applyZoomVisibility();
+        // DSO symbols: the canvas's own bound zoomend → _onZoomEnd → _reset()
+        // already re-rasters at the new zoom (with onBeforeRedraw zoom-sync);
+        // no separate refresh call needed here.
         if (typeof TimeState !== 'undefined') {
           update(TimeState.current || new Date());
         }
@@ -3694,14 +3668,18 @@ const Sky = (() => {
     if (_mode !== 'off' && _starMarkers.length === 0 && _stars.length > 0) {
       buildStars();
       buildDSOs();
+      if (!_dsoCanvas) _dsoCanvas = _createDsoCanvas();
       if (!_map.hasLayer(_starsLayer)) _map.addLayer(_starsLayer);
-      if (_dsoLayer && !_map.hasLayer(_dsoLayer)) _map.addLayer(_dsoLayer);
+      if (_dsoLabelLayer && !_map.hasLayer(_dsoLabelLayer)) _map.addLayer(_dsoLabelLayer);
+      if (_dsoCanvas && !_map.hasLayer(_dsoCanvas)) _map.addLayer(_dsoCanvas);
       // Scale to current zoom BEFORE applying visibility — entries are built
       // at zS=1; without this, an initial-load at high zoom (e.g. URL ?z=10)
       // would leave _starScale=1 and dim stars wouldn't gain glow until the
       // user manually changes zoom.
       applyStarScale(_currentZoom);
       applyStarVisibility(magCutoffForStarMarkers(_currentZoom));
+      // update() below redraws the DSO canvas with the now-populated _dsos
+      // and current gmst/zoom — no separate refresh call needed.
       update(TimeState && TimeState.current ? TimeState.current : new Date());
       applyZoomVisibility();
     }

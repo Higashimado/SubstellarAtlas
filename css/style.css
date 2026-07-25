@@ -377,13 +377,7 @@ body {
 }
 
 /* ---- DSO markers ---- */
-.dso-marker {
-  pointer-events: auto;
-  cursor: pointer;
-}
-.dso-sym {
-  display: block;
-}
+/* Symbols are canvas-drawn (dso-canvas-layer.js) — only the name label stays DOM. */
 .dso-label {
   font-size: 12px;
   color: #aab;
@@ -1321,6 +1315,7 @@ html[lang='ja'] .rail-lang-label {
   align-items: center;
   justify-content: center;
   padding: 0;
+  font-family: var(--font-symbol);
   font-size: var(--fs-body);
   line-height: 1;
   width: 26px;
@@ -2386,11 +2381,6 @@ html[lang='ja'] .rail-lang-label {
 .rays-overlay-svg {
   pointer-events: none;
 }
-/* The compass spans four sibling panes (base/planet/moon/sun); the attribute
-   selector covers all of leaflet-observer-compass{,-planet,-moon,-sun}-pane. */
-.leaflet-zoom-anim [class*='leaflet-observer-compass'] {
-  visibility: hidden;
-}
 .observer-pin-icon {
   background: none !important;
   border: none !important;
@@ -2427,12 +2417,11 @@ html[lang='ja'] .rail-lang-label {
    hidden independently while basemap brightening remains active.
 
    soft-light is a backdrop-reading blend → it cannot be GPU-composited and must
-   be re-rasterized against the (scaling) tile backdrop every animated-zoom frame;
-   at high zoom in daylight that's the whole viewport, which makes zooming janky.
-   The pane is always visible at rest (all zoom levels). During an animated zoom
-   at z >= DAY_BRIGHTEN_ANIM_ZOOM (js/map.js), the pane is temporarily hidden via
-   visibility:hidden (zoomanim event) and restored on zoomend — eliminating the
-   per-frame re-raster during high-zoom gestures without affecting the static view. */
+   re-rasterize against the tile backdrop each animated-zoom frame. High-zoom
+   animated-zoom jank was traced to the LunarPath great-circle SVG (noClip, up to
+   1442 vertices at z16), not to this layer; that was fixed with viewport longitude
+   culling. This pane therefore stays visible at all times, including during zoom
+   animations, with no zoomanim gate. */
 .leaflet-day-brighten-pane {
   mix-blend-mode: soft-light;
 }
@@ -2668,7 +2657,9 @@ html[lang='ja'] .rail-lang-label {
    time-jump target, not just the thin bar — lit white with a body-tint glow. */
 .btraj-disk-wrap:hover .btraj-time {
   color: #fff;
-  text-shadow: var(--engraved-shadow), 0 0 6px color-mix(in srgb, var(--btc) 65%, transparent);
+  text-shadow:
+    var(--engraved-shadow),
+    0 0 6px color-mix(in srgb, var(--btc) 65%, transparent);
 }
 .btraj-time {
   position: absolute;
@@ -2777,10 +2768,20 @@ html[lang='ja'] .rail-lang-label {
   color: var(--fg-muted) !important;
   border-bottom: 1px solid var(--border-hairline) !important;
   border-right: none !important;
+  /* Font-family is pinned to --font-sans so +/- glyphs render in the system
+     UI font (-apple-system / BlinkMacSystemFont on Apple, Segoe UI on Windows)
+     rather than inheriting the serif body stack. U+2212 (−) has consistent
+     advance width and baseline in sans-serif system fonts but varies widely
+     across serif faces, which caused misaligned +/- on Apple. */
+  font-family: var(--font-sans) !important;
+  font-size: 13px !important;
   width: 22.5px !important;
   height: 50% !important; /* two buttons split the 45px rail evenly */
-  line-height: 22px !important;
-  font-size: 13px !important;
+  /* Flex centering positions the glyph relative to the line-box midpoint rather
+     than relying on line-height, which shifts with font metrics. */
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
   transform: translateX(-1px) !important;
 }
 .leaflet-control-zoom a:hover {
@@ -4585,17 +4586,22 @@ body.day-mask-active .star-glare > div {
   }
   .leaflet-control-zoom a {
     width: 45px !important;
-    line-height: 44px !important;
     font-size: 18px !important;
   }
 
   /* Layer rows: the 12px checkbox itself can stay small because Leaflet wraps
      each row in a <label> — padding the label turns the whole row into the
-     target (≥36px tall, full panel width). */
+     target (≥36px tall, full panel width). Custom overlay items use a
+     different element (.celestial-overlay-item), so they need the same
+     padding to stay visually consistent with the native radio rows. */
   .leaflet-control-layers label {
     display: block;
     margin: 0;
     padding: 8px 6px;
+  }
+
+  .celestial-overlay-item {
+    padding: 8px 0;
   }
 
   /* Sidebar tab: the 22px protrusion is a design feature, so grow the hit box

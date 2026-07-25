@@ -554,7 +554,7 @@ const BodyTrajectory = (function () {
     }
     if (!map.getPane(MARK_PANE)) {
       map.createPane(MARK_PANE);
-      map.getPane(MARK_PANE).style.zIndex = '760'; // above planet labels (720–752), below satellites (800)
+      map.getPane(MARK_PANE).style.zIndex = '700'; // below all body panes (719–752), above eclipse-curves-points (630)
       // Pane stays click-through; each marker icon re-enables pointer events via CSS.
       map.getPane(MARK_PANE).style.pointerEvents = 'none';
     }

@@ -1415,7 +1415,8 @@ function initMap() {
   // ║        ║    sky-bounds(505) sky-lines(505) asterism(508)      ║
   // ║        ║    starlight(510) integrated-starlight underlight    ║
   // ║        ║    sky-stars(520)                                    ║
-  // ║        ║    [525–599 reserved for future comet icons]         ║
+  // ║        ║    dso-canvas(521) DsoCanvasLayer symbols            ║
+  // ║        ║    [522–599 reserved for future comet icons]         ║
   // ║600–699 ║  Label / reference layer (split by veil trio)        ║
   // ║        ║  ── below veil (covered in daylight) ──             ║
   // ║        ║    sky-labels(600)  asterism-top(602)                ║
@@ -1433,6 +1434,9 @@ function initMap() {
   // ║        ║    eclipse-curves-points(630)  greatest-eclipse ✶   ║
   // ║        ║    [631–699 reserved for eclipse text labels,        ║
   // ║        ║             future comet labels]                     ║
+  // ║  700   ║  body-trajectory-markers: disk+time markers, kept    ║
+  // ║        ║    below all body panes so a body's own disk/label   ║
+  // ║        ║    always wins over a trajectory marker it passes    ║
   // ║  719   ║  body-canvas: all bodies' glow + core (one bitmap,   ║
   // ║        ║    painter's-ordered far→near; disks/labels above)   ║
   // ║720–728 ║  outer planets (Neptune/Uranus/Saturn), far→near      ║
@@ -1445,9 +1449,6 @@ function initMap() {
   // ║741–749 ║  Sun/Mercury/Venus dynamic zone: sorted by          ║
   // ║        ║    geocentric distance each tick (3 z per body)      ║
   // ║750–752 ║  body-moon label/glow/core (always closest)         ║
-  // ║  760   ║  body-trajectory-markers: disk+time markers, kept    ║
-  // ║        ║    above all body labels so a trajectory's dates     ║
-  // ║        ║    stay legible over the planets they belong to      ║
   // ║800–899 ║  sat(800) satellites                                 ║
   // ║900–999 ║  (reserved)                                         ║
   // ║        ║  observer compass stack (bottom→top):               ║
@@ -1586,26 +1587,6 @@ function initMap() {
   map.createPane('day-brighten');
   map.getPane('day-brighten').style.zIndex = '80';
   map.getPane('day-brighten').style.pointerEvents = 'none';
-
-  // Zoom-animation gate for the soft-light brighten pane. soft-light is a
-  // backdrop-reading blend that re-rasterizes the lit region every animated-zoom
-  // frame; at low zoom only part of the screen is day-side so it's cheap, but at
-  // high zoom the whole viewport is daylight and the per-frame re-raster makes
-  // zooming janky. The pane stays visible at rest (all zoom levels); it is hidden
-  // only for the duration of the animated zoom when z >= the threshold, then
-  // restored on zoomend (no permanent display change).
-  const DAY_BRIGHTEN_ANIM_ZOOM = 12; // hide during zoom animation at z >= this
-  map.on('zoomanim', function (e) {
-    const p = map.getPane('day-brighten');
-    if (!p) return;
-    if (e.zoom >= DAY_BRIGHTEN_ANIM_ZOOM || map.getZoom() >= DAY_BRIGHTEN_ANIM_ZOOM) {
-      p.style.visibility = 'hidden';
-    }
-  });
-  map.on('zoomend', function () {
-    const p = map.getPane('day-brighten');
-    if (p) p.style.visibility = '';
-  });
 
   // ── Veil pair (600–699 band, below-veil sub-zone) ──────────────────
   // moonlight-mask(611): milky veil on the moon-up hemisphere. Sits below
@@ -2074,9 +2055,10 @@ function initMap() {
   });
   // Day-brighten warm wash — canvas-rendered like the day veil. The pane carries
   // mix-blend-mode: soft-light (CSS), which the canvas element inherits, so the
-  // warm tone still blends with the base tiles below. (The zoomanim visibility
-  // gate above still hides it during high-zoom animated zooms as a soft-light
-  // safety net.)
+  // warm tone still blends with the base tiles below. Stays visible during zoom
+  // animations at all zoom levels (no zoomanim gate); high-zoom animated-zoom
+  // jank was traced to the LunarPath great-circle SVG, not soft-light, and fixed
+  // separately with viewport longitude culling.
   const dayBrightenGroup = new VeilCanvasLayer({
     paneName: 'day-brighten',
     maxDpr: 1, // soft alpha gradient — full retina DPR just bloats GPU texture (see VeilCanvasLayer)
@@ -3615,10 +3597,13 @@ function initMap() {
   })();
 
   // Delayed collapse — gives users time to cross the margin gap between
-  // the toggle button and the dropdown list.
+  // the toggle button and the dropdown list. Clicking the toggle pins the
+  // panel open (mouseleave won't collapse it); a second click unpins and collapses.
   (function () {
     const ctn = layerControl.getContainer();
     let collapseTimer = null;
+    let pinned = false;
+
     ctn.addEventListener('mouseenter', function () {
       if (collapseTimer) {
         clearTimeout(collapseTimer);
@@ -3626,13 +3611,37 @@ function initMap() {
       }
     });
     ctn.addEventListener('mouseleave', function () {
+      if (pinned) return;
       collapseTimer = setTimeout(function () {
         layerControl.collapse();
       }, 300);
     });
+
     // Prevent Leaflet's default immediate collapse
     L.DomEvent.off(ctn, 'mouseleave', layerControl.collapse, layerControl);
     L.DomEvent.off(ctn, 'mouseout', layerControl.collapse, layerControl);
+
+    // Click toggle: first click pins (keeps panel open on mouseleave),
+    // second click unpins and collapses.
+    const toggle = ctn.querySelector('.leaflet-control-layers-toggle');
+    if (toggle) {
+      toggle.addEventListener('click', function () {
+        if (pinned) {
+          pinned = false;
+          ctn.classList.remove('layers-pinned');
+          if (collapseTimer) {
+            clearTimeout(collapseTimer);
+            collapseTimer = null;
+          }
+          layerControl.collapse();
+        } else {
+          pinned = true;
+          ctn.classList.add('layers-pinned');
+          layerControl.expand();
+        }
+      });
+    }
+
     // Also listen on the list itself to cancel collapse when hovering the dropdown
     const list = ctn.querySelector('.leaflet-control-layers-list');
     if (list) {
@@ -3990,7 +3999,7 @@ function initMap() {
   const GLYPH_SUN = '☉';
   const GLYPH_MOON = '☾';
   const GLYPH_PLANETS = '♃';
-  const GLYPH_CLOUD = '☁';
+  const GLYPH_CLOUD = '☁︎';
   const GLYPH_ECLIPSE = '☊';
 
   // Lapidary v5 SVG icons — designed in 40-unit viewBox, rendered at button size via CSS.

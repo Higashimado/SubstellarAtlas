@@ -30,6 +30,12 @@ const TimeState = (() => {
     _jumpSubs.forEach((fn) => fn());
   }
 
+  const _tzListeners = [];
+
+  function _notifyTzChange() {
+    _tzListeners.forEach((fn) => fn());
+  }
+
   // ---- Valid range clamp + out-of-range notification ----
   // All date mutations funnel through here so the supported window
   // (2000-01-01 – 2099-12-31 UTC) cannot be escaped by any entry point.
@@ -257,7 +263,12 @@ const TimeState = (() => {
       if (tz !== _timezone) {
         _timezone = tz;
         _notify(_compute());
+        _notifyTzChange();
       }
+    },
+
+    onTzChange(fn) {
+      _tzListeners.push(fn);
     },
 
     get timezones() {

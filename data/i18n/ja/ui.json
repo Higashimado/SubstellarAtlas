@@ -631,6 +631,7 @@
 
   "dso.magnitude": "視等級",
   "dso.size": "視直径",
+  "dso.pa": "位置角",
   "dso.type.GCl": "球状星団",
   "dso.type.OCl": "散開星団",
   "dso.type.Neb": "星雲",
@@ -832,6 +833,7 @@
   "glossary.velocity": "流星物質が地球に対して大気に突入する速度で、速いほど明るい流星になる",
   "glossary.solar_longitude": "太陽黄経。彗星の軌道破片帯に対する地球の公転軌道上の位置を定めるのに使う",
   "glossary.dso_size": "天体が観測者に対して示す見かけの視角の大きさ",
+  "glossary.dso_pa": "天体の長軸の向き。北から東回りに測った角度",
   "glossary.dso_type.GCl": "数十万個の年老いた恒星が重力で束ねられた球状の密集星団",
   "glossary.dso_type.OCl": "一つの星雲から共に生まれた若い恒星のまばらな集まり",
   "glossary.dso_type.Neb": "ガスと塵からなる星間雲",

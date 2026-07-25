@@ -901,7 +901,7 @@
     -apple-system, BlinkMacSystemFont, 'Segoe UI',
     'Noto Sans SC', 'PingFang SC', sans-serif;
   --font-symbol:
-    'Noto Sans Symbols 2', 'Source Serif 4', 'Segoe UI Symbol', serif;
+    'Noto Sans Symbols 2', 'Apple Symbols', 'Segoe UI Symbol', 'Source Serif 4', serif;
   /* Engraved-numeral voice for on-map instrument text (trajectory dates,
      degree ticks, coordinates). Latin/digits render in Cinzel; CJK falls
      through to Source Han Serif. Sidebar data tables stay on --font-serif —
