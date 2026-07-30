@@ -983,6 +983,26 @@ function bootTimeControl() {
     }
     _syncToolbarCompact();
     window.addEventListener('resize', _syncToolbarCompact);
+
+    // Map attribution anti-crowding: the sister-project link is optional chrome, so it
+    // is dropped once the whole row would span more than 2/3 of the viewport. The
+    // decision always measures the row with the link SHOWN (the class is cleared before
+    // reading), because measuring the already-collapsed row would compare a narrower
+    // width against the same threshold and oscillate on every resize tick.
+    function _syncAttrCompact() {
+      const row = document.querySelector('.attr-row');
+      if (!row) return;
+      const root = document.documentElement;
+      root.classList.remove('attr-crowded');
+      const crowded = row.getBoundingClientRect().width > (window.innerWidth * 2) / 3;
+      root.classList.toggle('attr-crowded', crowded);
+    }
+
+    _syncAttrCompact();
+    window.addEventListener('resize', _syncAttrCompact);
+    // Label widths are locale-dependent, so the threshold has to be re-tested on a
+    // language switch, not just a resize.
+    if (typeof I18n !== 'undefined' && I18n.subscribe) I18n.subscribe(_syncAttrCompact);
   }
   _boot();
 }

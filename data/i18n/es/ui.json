@@ -29,6 +29,7 @@
   "credits.updated": "({time})",
   "credits.card": "Fuente: ",
   "footer.atlasInfo": "Info del sitio",
+  "footer.sisterProject": "Proyecto hermano",
   "credits.osmchina": "Lugares en China continental desde {link}",
   "layer.sat": "Satélites",
   "panel.sat.title": "Satélites",

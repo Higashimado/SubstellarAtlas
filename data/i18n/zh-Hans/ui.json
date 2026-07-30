@@ -29,6 +29,7 @@
   "credits.updated": "({time})",
   "credits.card": "来源：",
   "footer.atlasInfo": "网站信息",
+  "footer.sisterProject": "姊妹项目",
   "credits.osmchina": "中国大陆地名取自 {link}",
   "layer.sat": "卫星",
   "panel.sat.title": "卫星",

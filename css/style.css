@@ -171,6 +171,14 @@ body {
   opacity: 0.5;
   margin: 0 1px;
 }
+/* Sister-project link is the one droppable item in the row: on a narrow screen the
+   full attribution would eat most of the width and crowd the map, so `_syncAttrCompact`
+   sets .attr-crowded once the row (measured with the link shown) passes 2/3 of the
+   viewport. Its separator goes with it so the row never ends on a dangling bar. */
+.attr-crowded #sister-project-link,
+.attr-crowded .map-attribution-sep-sister {
+  display: none;
+}
 
 /* ---- Satellite markers ----
    State colour rides on `color` (SVG stroke + label both use currentColor):

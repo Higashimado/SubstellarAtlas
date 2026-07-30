@@ -29,6 +29,7 @@
   "credits.updated": "({time})",
   "credits.card": "Source: ",
   "footer.atlasInfo": "Site Info",
+  "footer.sisterProject": "Sister Project",
   "credits.osmchina": "China mainland places from {link}",
   "layer.sat": "Satellites",
   "panel.sat.title": "Satellites",
