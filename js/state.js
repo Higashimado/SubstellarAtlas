@@ -81,6 +81,11 @@ const AppState = (() => {
       p.set('obs', o.lat.toFixed(4) + ',' + o.lng.toFixed(4) + (locked === '1' ? ',1' : ''));
     }
 
+    // ---- Left-panel browse state ----
+    _emitParam(p, 'list');
+    _emitParam(p, 'ecl');
+    _emitParam(p, 'pev');
+
     _emitParam(p, 'panel');
 
     return p;
@@ -133,6 +138,17 @@ const AppState = (() => {
     // ---- Appearance ----
     const base = p.get('base');
     if (_params['base'] && _params['base'].set) _params['base'].set(base || 'carto');
+
+    // ---- Left-panel browse state ----
+    // Before the layers below, which is what builds the two lists: the filters are
+    // read while a list's DOM is created, so restoring them first means the panel
+    // opens already filtered instead of rendering the full list and re-filtering.
+    // 'list' is a preference the arbiter consumes whenever its card claims, so its
+    // order does not matter.
+    for (const key of ['list', 'ecl', 'pev']) {
+      const val = p.get(key);
+      if (val && _params[key] && _params[key].set) _params[key].set(val);
+    }
 
     const layerStr = p.get('layers');
     if (layerStr) {

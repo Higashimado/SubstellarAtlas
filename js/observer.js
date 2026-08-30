@@ -216,7 +216,7 @@ const Observer = (() => {
     });
   }
 
-  // Locked pin — filled 4-point star with cardinal ticks (spec §3.4). 35×35, center-anchored.
+  // Locked pin — filled 4-point star with cardinal ticks. 35×35, center-anchored.
   // Astroid body spans ±10 SVG units = 20px at 1:1 scale.
   function _makeLockedIcon() {
     return L.divIcon({
@@ -501,7 +501,8 @@ const Observer = (() => {
     return btn && btn.getAttribute('aria-pressed') === 'true';
   }
 
-  // Azimuthal equidistant projection (spec §3.5).
+  // Azimuthal equidistant projection: radius is linear in zenith distance, so
+  // equal altitude steps are equal ring spacings all the way to the horizon.
   // Returns {x, y} relative to compass center (0,0).
   function projectAltAz(azDeg, altDeg) {
     const r = (1 - Math.max(0, Math.min(90, altDeg)) / 90) * _R;

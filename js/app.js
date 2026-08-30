@@ -929,25 +929,20 @@ function bootTimeControl() {
     window.__syncRailHeight = _syncRailHeight; // for the drawer toggle (_setRailExpanded)
     window.addEventListener('resize', _syncRailHeight);
 
-    // Top-toolbar anti-collision (two ordered stages so the response is
-    // progressive and monotonic — "icons first, search last"):
-    //   1. Layer-rail Priority+ overflow drops icons one-by-one into the flyout,
-    //      always measuring against the search box's FULL (360px) footprint. The
-    //      search width is NOT factored back into the icon math, so it can't
-    //      flood icons back onto the rail (no sawtooth).
-    //   2. Once the icons can no longer make room, the search box absorbs the
-    //      remaining squeeze by shrinking CONTINUOUSLY — its left edge is pinned
-    //      a constant GAP from the rail's right edge, so the inter-group gap stays
-    //      fixed all the way down to MIN_W instead of snapping 360→80. Because the
-    //      width is derived from the live measured rail edge, the handoff from
-    //      "icons dropping (width clamped at 360)" to "search shrinking" is seamless.
+    // Top-toolbar anti-collision. The search box yields space first and the layer
+    // icons last, because a continuously shrinking box is a gentler loss than an
+    // icon disappearing into a flyout. The rail's Priority+ pass measures against a
+    // CONSTANT reserve holding the search at its FLOOR width, never at its live
+    // width — a live reading would feed the search's own shrinking back into the
+    // icon count and saw back and forth. Reserving the floor is also what defers
+    // icon dropping until the search has actually bottomed out.
     function _syncToolbarCompact() {
-      // Stage 1: shed rail icons first (against the constant full-search reserve).
+      // The rail runs first because its right edge is the reference the search
+      // width below is derived from.
       if (window.__syncLayerOverflow) window.__syncLayerOverflow();
-      // Stage 2: drive a fluid search width from the measured geometry. The search
-      // box is right-anchored, so changing its width only moves its LEFT edge —
-      // its right edge is stable and independent of the width we set, making it a
-      // safe reference. We want searchLeft == railRight + GAP, i.e.
+      // The search box is right-anchored, so setting its width only moves its LEFT
+      // edge — its right edge is independent of the value we write and therefore
+      // safe to measure against. Pin the left edge a constant GAP from the rail:
       //   width = searchRight − (railRight + GAP), clamped to [MIN_W, MAX_W].
       const root = document.querySelector('.layer-toggle-root');
       const input = document.querySelector('.places-search input');
@@ -958,16 +953,14 @@ function bootTimeControl() {
         MIN_W = 68,
         MAX_W = 420,
         FULL_W = 360;
-      // Fluid fill: the search left edge is pinned a constant GAP from the LIVE rail
-      // right edge, so as the toolbar narrows the search shrinks FIRST (layer icons
-      // stay put) and, once icons do start shedding into the flyout, the search grows
-      // back to meet the shortened rail — closing the gap that discrete icons can't
-      // fill on their own. Capped at MAX_W so the box doesn't grow oversized on
-      // ultra-wide screens; floored at MIN_W (the resting box then shows just the
-      // search glyph, expanding on focus). Tracking the live rail means an icon-drop
-      // jolts the search width by ~one button, eased by its `transition: width`; that
-      // wobble only shows while live-dragging a desktop window through the narrow
-      // band, and never on a fixed mobile viewport.
+      // Measuring the LIVE rail edge is what makes the two stages hand off
+      // seamlessly: once icons do start shedding, the search grows back to meet the
+      // shortened rail and closes the gap that discrete icons cannot fill on their
+      // own. Capped at MAX_W so the box does not balloon on ultra-wide screens;
+      // floored at MIN_W, where the resting box shows just the search glyph and
+      // expands on focus. The cost is that an icon-drop jolts the width by about one
+      // button, eased by `transition: width` — visible only while live-dragging a
+      // desktop window through the narrow band, never on a fixed mobile viewport.
       const restW = Math.min(MAX_W, Math.max(MIN_W, Math.round(searchRight - railRight - GAP)));
       input.style.setProperty('--search-rest', restW + 'px');
       // Focus-expand width (compact mode): grow leftward until the box's left edge

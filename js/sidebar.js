@@ -166,6 +166,7 @@ const Sidebar = (() => {
 
   // Wire toggle handles after DOM ready
   function wireToggles() {
+    registerUrlParams();
     document.querySelectorAll('.sidebar-toggle').forEach((btn) => {
       btn.addEventListener('click', (e) => {
         const aside = e.currentTarget.closest('.sidebar');
@@ -843,7 +844,7 @@ const Sidebar = (() => {
     if (typeof Eclipse === 'undefined' || !Eclipse.ready || _eclipseReadyHooked) return;
     _eclipseReadyHooked = true;
     Eclipse.ready(() => {
-      if (sidebarState.right.open && _lat !== null) render(_lat, _lng, TimeState.current);
+      if (sidebarState.right.open && _lat !== null) refreshRight();
     });
   }
 
@@ -870,11 +871,11 @@ const Sidebar = (() => {
 
   // Contact table for an in-progress eclipse: one row per contact carrying the
   // localized label, the body's azimuth degree / compass direction / altitude in
-  // separate columns, and a click-to-jump time on the far right. defs is
-  // [labelKey, Date|null]; absent contacts (e.g. solar C2/C3 of a partial) are
-  // skipped, so callers can list every possible contact unconditionally.
-  // defs entries are [labelKey, Date|null, glossSlug?, opts?]; the optional slug puts a
-  // hover definition on the contact-name label (the coordinate cells stay tip-free).
+  // separate columns, and a click-to-jump time on the far right.
+  // defs entries are [labelKey, Date|null, glossSlug?, opts?]. A null date is an
+  // absent contact (e.g. solar C2/C3 of a partial) and is skipped, so callers can
+  // list every possible contact unconditionally. The optional slug puts a hover
+  // definition on the contact-name label (the coordinate cells stay tip-free).
   // opts.forceVisible marks a horizon-crossing marker (sunrise/sunset/moonrise/moonset)
   // as observable even though its apparent altitude is ~0 — it stays a gold click-to-jump
   // row instead of being dimmed as below-horizon.
@@ -1474,14 +1475,9 @@ const Sidebar = (() => {
     const coordsDms = contentRight().querySelector('.coords-section .coords-dms');
     if (coordsDms) coordsDms.addEventListener('click', () => _jumpAndShowCompass(lat, lng));
 
-    // Fetch weather for this location (uses 6h cache, so cheap on re-renders)
-    // Disabled while the WEATHER panel is hidden; re-enable together with the section above.
-    // if (typeof Weather !== 'undefined') {
-    //   Weather.fetchAstro(lat, lng, function(err, data) {
-    //     if (err) Sidebar.showWeather({ error: err.message });
-    //     else     Sidebar.showWeather(data);
-    //   });
-    // }
+    // No weather fetch here while the WEATHER panel is hidden. Reviving the panel
+    // means reviving the Weather.fetchAstro call alongside it; its 6h cache makes
+    // the call cheap on re-renders.
   }
 
   // ---- Re-render When Time or Timezone Changes ----
@@ -1496,7 +1492,7 @@ const Sidebar = (() => {
     if (rLat !== null && sidebarState.right.open) {
       _lat = rLat;
       _lng = rLng;
-      render(rLat, rLng, date);
+      _renderRightInPlace(rLat, rLng, date);
     }
     // Update weather chart highlight without re-fetching
     if (_weatherData && _weatherData.points.length) {
@@ -1716,17 +1712,28 @@ const Sidebar = (() => {
     refreshRight();
   }
 
-  // Right-sidebar re-render entry, preserving the scroll position across the
-  // full innerHTML rebuild (same save/restore as the I18n.subscribe path). Used
-  // by every "async data / layer state changed" caller so a refresh never yanks
-  // the reader back to the top. No-op if no location / panel closed.
-  function refreshRight() {
-    if (_lat === null || !sidebarState.right.open) return;
+  // Rebuild the right panel while keeping the reader in place. The rebuild
+  // replaces .sidebar-scroll wholesale, so its scrollTop has to be carried
+  // across by hand. Unlike the left panel's card lists, this content is one
+  // continuous document whose height does not move under a re-render, so a raw
+  // scrollTop is the right anchor. Every rebuild OF AN OPEN PANEL goes through
+  // here — async data landing, a locale switch, a time tick, a timezone change —
+  // so none of them can yank the reader back to the top. The one direct render()
+  // left is setSidebar's render-on-open, where the panel was closed and there is
+  // no reading position to keep.
+  function _renderRightInPlace(lat, lng, date) {
     const prev = contentRight().querySelector('.sidebar-scroll');
     const top = prev ? prev.scrollTop : 0;
-    render(_lat, _lng, TimeState.current);
+    render(lat, lng, date);
     const next = contentRight().querySelector('.sidebar-scroll');
     if (next && top > 0) next.scrollTop = top;
+  }
+
+  // Right-sidebar re-render entry for "async data / layer state changed"
+  // callers. No-op if no location / panel closed.
+  function refreshRight() {
+    if (_lat === null || !sidebarState.right.open) return;
+    _renderRightInPlace(_lat, _lng, TimeState.current);
   }
 
   let _expandedCard = null;
@@ -2216,6 +2223,7 @@ const Sidebar = (() => {
         else shrinkWindow(controller);
         if (controller.windowSize() !== before) renderCards();
         else positionCursor();
+        if (typeof AppState !== 'undefined') AppState.touch();
       };
     });
 
@@ -2235,6 +2243,7 @@ const Sidebar = (() => {
         else shrinkWindow(controller);
         if (controller.windowSize() !== before) renderCards();
         else positionCursor();
+        if (typeof AppState !== 'undefined') AppState.touch();
       };
     }
     updateEclipseSubSeal(content);
@@ -2298,6 +2307,13 @@ const Sidebar = (() => {
         }
       }
     }
+
+    // Fill the window for whatever filter the list opens with, exactly as a click
+    // on that filter would. The default ±10-event window is drawn from ALL events,
+    // so under an armed kind (or a restored permalink's central-only) it can hold
+    // almost no matching cards and the panel opens near-empty.
+    if (_eclipseFilter !== 'all' || _eclipseCentralOnly)
+      autoFillWindow(controller, eclipseEventMatches, fillTarget(listEl), FILTER_MAX_WINDOW);
 
     renderCards();
   }
@@ -2989,6 +3005,7 @@ const Sidebar = (() => {
         else _pevFilterBodies.add(b);
         chip.setAttribute('aria-pressed', _pevFilterBodies.has(b));
         controller.setFilter(_pevFilterBodies.size ? pevEventMatches : null);
+        if (typeof AppState !== 'undefined') AppState.touch();
         autoFillWindow(controller, () => true, fillTarget(listEl), controller.maxWindow());
         renderCards();
       };
@@ -3034,6 +3051,11 @@ const Sidebar = (() => {
   let _planetListCtrl = null;
   let _planetListOnSelect = null;
   let _leftFront = null; // which claim faces front; null = fall back to first claim
+
+  // Front card a permalink asked for, honoured until that list actually claims.
+  // The two catalogues load independently, so without it whichever finishes last
+  // would take the front and the restored link would open on the wrong card.
+  let _leftFrontWanted = null;
   let _leftSwapPending = false; // rapid re-click guard while the crossfade runs
   const _origShowEclipseList = showEclipseList;
   const _origShowPlanetEventList = showPlanetEventList;
@@ -3072,6 +3094,36 @@ const Sidebar = (() => {
     _renderLeftFlip(owner);
   }
 
+  // The scrolling element of whichever list is up. Both lists scroll their own
+  // card container, not the drawer.
+  function _leftScrollEl() {
+    const content = contentLeft();
+    return content ? content.querySelector('#eclipse-list-cards, #planet-list-cards') : null;
+  }
+
+  // Re-render the front card without moving the reader. Both lists' renderCards
+  // default to scrolling their cursor card back into view, so a locale or
+  // timezone switch used to yank someone who had paged off to another decade
+  // back to the selected event. The anchor is the first card still in view, not
+  // a raw scrollTop, because a new locale re-wraps the rows and shifts every
+  // height below the fold.
+  function _renderLeftOwnerInPlace() {
+    const prev = _leftScrollEl();
+    let idx = -1;
+    let offset = 0;
+    if (prev) {
+      const top = prev.getBoundingClientRect().top;
+      idx = Array.from(prev.children).findIndex((c) => c.getBoundingClientRect().bottom > top + 1);
+      // How far that card's top already sits above the fold, so the rebuild lands
+      // mid-card exactly where it was instead of snapping to the card boundary.
+      if (idx >= 0) offset = prev.children[idx].getBoundingClientRect().top - top;
+    }
+    _renderLeftOwner();
+    const next = _leftScrollEl();
+    const card = idx > 0 && next ? next.children[idx] : null;
+    if (card) next.scrollTop += card.getBoundingClientRect().top - next.getBoundingClientRect().top - offset;
+  }
+
   function _renderLeftFlip(owner) {
     const content = contentLeft();
     if (!content || !owner) return;
@@ -3094,8 +3146,21 @@ const Sidebar = (() => {
     header.appendChild(btn);
   }
 
+  // Record a list's first claim on the front, unless a permalink asked for the
+  // other card. Overruling a claim retires the preference: both catalogues have
+  // now reported in, whichever order they finished loading, so the question the
+  // link answered is settled and later claims go back to taking the front.
+  function _claimLeftFront(which) {
+    if (_leftFrontWanted && _leftFrontWanted !== which) {
+      _leftFrontWanted = null;
+      return;
+    }
+    _leftFront = which;
+  }
+
   function _swapLeftFront(front) {
     if (_leftSwapPending || _leftOwner() === front) return;
+    _leftFrontWanted = null; // a hand flip settles the question for good
     _leftSwapPending = true;
     const content = contentLeft();
     if (!content) {
@@ -3121,6 +3186,7 @@ const Sidebar = (() => {
       setTimeout(() => {
         _leftSwapPending = false;
       }, 130);
+      if (typeof AppState !== 'undefined') AppState.touch();
     }, 130);
   }
 
@@ -3128,14 +3194,14 @@ const Sidebar = (() => {
     const isNewClaim = !_eclipseListCtrl;
     _eclipseListCtrl = controller;
     _eclipseListOnSelect = onSelect;
-    if (isNewClaim) _leftFront = 'eclipse-list';
+    if (isNewClaim) _claimLeftFront('eclipse-list');
     _renderLeftOwner();
   };
   showPlanetEventList = function (controller, onSelect) {
     const isNewClaim = !_planetListCtrl;
     _planetListCtrl = controller;
     _planetListOnSelect = onSelect;
-    if (isNewClaim) _leftFront = 'planet-events';
+    if (isNewClaim) _claimLeftFront('planet-events');
     _renderLeftOwner();
   };
 
@@ -3200,15 +3266,8 @@ const Sidebar = (() => {
   if (typeof I18n !== 'undefined') {
     I18n.subscribe(function () {
       _updateAtlasInfoHref();
-      // Re-render right sidebar if open, preserving scroll position. The full
-      // innerHTML rebuild destroys and recreates .sidebar-scroll, so we save
-      // scrollTop before and restore it to the new element after.
       if (_lat !== null && sidebarState.right.open) {
-        var prevScroll = contentRight().querySelector('.sidebar-scroll');
-        var savedScrollTop = prevScroll ? prevScroll.scrollTop : 0;
-        render(_lat, _lng, TimeState.current);
-        var newScroll = contentRight().querySelector('.sidebar-scroll');
-        if (newScroll && savedScrollTop > 0) newScroll.scrollTop = savedScrollTop;
+        _renderRightInPlace(_lat, _lng, TimeState.current);
       }
       // Re-render whichever list owns the left sidebar with the new locale.
       // No open-state guard: rebuild even while closed so the user sees the
@@ -3217,18 +3276,60 @@ const Sidebar = (() => {
       // the old locale because ensurePlanetLeftStructure's querySelector guard
       // skipped the rebuild, and only renderCards ran on next open).
       if (_leftOwner()) {
-        _renderLeftOwner();
+        _renderLeftOwnerInPlace();
       }
     });
   }
 
   TimeState.onTzChange(function () {
     if (_leftOwner()) {
-      _renderLeftOwner();
+      _renderLeftOwnerInPlace();
     }
   });
 
-  if (typeof AppState !== 'undefined') {
+  // Called from wireToggles, NOT at script load: sidebar.js is parsed before
+  // state.js, so AppState does not exist yet at the bottom of this IIFE and a
+  // `typeof AppState !== 'undefined'` guard there silently registers nothing.
+  // DOMContentLoaded is late enough, and still ahead of app.js's applyFromURL.
+  function registerUrlParams() {
+    if (typeof AppState === 'undefined') return;
+    // Which of the two left-panel cards faces front. Only a question when both
+    // lists claim the panel, so a single-claim state emits nothing.
+    AppState.registerParam('list', {
+      get: () => (_leftClaims().length < 2 ? null : _leftOwner() === 'planet-events' ? 'planets' : 'eclipse'),
+      set: (v) => {
+        _leftFrontWanted = v === 'planets' ? 'planet-events' : 'eclipse-list';
+      },
+    });
+
+    // Eclipse-list filter: the primary kind, plus the central-only sub-filter as
+    // an optional second field (ecl=lunar,c) — the two are one control in the UI,
+    // where changing the kind disarms the sub-filter. The page opens on solar with
+    // the sub-filter off, so that state is the omitted default.
+    AppState.registerParam('ecl', {
+      get: () =>
+        _eclipseFilter === 'solar' && !_eclipseCentralOnly ? null : _eclipseFilter + (_eclipseCentralOnly ? ',c' : ''),
+      set: (v) => {
+        const parts = String(v).split(',');
+        if (parts[0] === 'solar' || parts[0] === 'lunar' || parts[0] === 'all') _eclipseFilter = parts[0];
+        // 'all' hides the sub-seal entirely, so central-only cannot ride on it.
+        _eclipseCentralOnly = parts[1] === 'c' && _eclipseFilter !== 'all';
+      },
+    });
+
+    // Armed body chips of the Planets & Comets list, in chip order so the same
+    // selection always serialises identically. Empty (show everything) is omitted.
+    AppState.registerParam('pev', {
+      get: () => (_pevFilterBodies.size ? PEV_BODY_CHIPS.filter((b) => _pevFilterBodies.has(b)).join(',') : null),
+      set: (v) => {
+        _pevFilterBodies.clear();
+        String(v)
+          .split(',')
+          .filter((b) => PEV_BODY_CHIPS.indexOf(b) !== -1)
+          .forEach((b) => _pevFilterBodies.add(b));
+      },
+    });
+
     AppState.registerParam('panel', {
       get: () => {
         const l = sidebarState.left.open;

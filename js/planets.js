@@ -2,8 +2,7 @@
  * Celestial-body layers — unified luminosity model + phase-aware rendering.
  * IIFE pattern; exports a Planets global. Depends on Leaflet (L), Astronomy Engine
  * (Astronomy), Lum (luminosity.js), and globals defined in map.js
- * (placeWrappedPhaseIcons, placeWrappedLumBody, drawLabeledContour,
- * MAP_LNG_WEST, MAP_LNG_EAST).
+ * (placeWrappedPhaseIcons, placeWrappedLumBody, MAP_LNG_WEST, MAP_LNG_EAST).
  */
 
 const Planets = (() => {
@@ -221,17 +220,13 @@ const Planets = (() => {
   // ---- Disk Rasterization Cap ----
   //
   // An SVG <image> (or <img src="….svg">) is rasterized by the browser at its
-  // DISPLAY size, so a disk drawn at fpPx px paints an fpPx² bitmap. At high zoom
-  // a body footprint reaches many hundreds of px — moon-xlarge.svg (1169 paths)
-  // at 1000px is a ~4 MB GPU texture, multiplied by every body and every wrapped
-  // world copy. That resident texture set overruns the GPU's VRAM budget and
-  // thrashes (evict + re-upload) on each recomposite, which is the documented
-  // high-zoom stall. Cap the rasterization at CAP px and CSS-transform:scale()
-  // the disk up to its true visual size: above the cap the element size is
-  // constant, so the browser rasterizes once and only the compositor transform
-  // changes on zoom. The texture stays CAP²; the upscale is a cheap GPU blit.
-  // Slight softening past the cap is acceptable for a stylized engraving and
-  // reads like telescopic blur. Capping the render radius also collapses the
+  // DISPLAY size, so a disk drawn at fpPx px paints an fpPx² bitmap — and at high
+  // zoom that resident texture set, multiplied by every body and every wrapped
+  // world copy, overruns the GPU's budget and thrashes on each recomposite. Cap the
+  // rasterization at CAP px and CSS-transform:scale() the disk up to its true visual
+  // size: above the cap the element size is constant, so the browser rasterizes once
+  // and only the compositor transform changes on zoom. The texture stays CAP² and the
+  // upscale is a cheap GPU blit. Capping the render radius also collapses the
   // _phaseCache key space above the cap, so the SVG string is reused too.
   const DISK_RASTER_CAP_PX = 512;
 
@@ -490,7 +485,7 @@ const Planets = (() => {
   // R·sin α). Solving for the target screen point (R·sin χ, −R·cos χ) gives
   // α = χ − π/2.
   //
-  // Sweep-flag mapping (matches spec §2.2): the second arc goes from (0, R)
+  // Sweep-flag mapping: the second arc goes from (0, R)
   // to (0, -R). In SVG y-down, sweep=1 = parameter angle increasing = visually
   // CW = the arc passes through (-|b|, 0) [left]; sweep=0 = visually CCW =
   // passes through (+|b|, 0) [right]. Closing M(0,-R)→right semi→(0,R)→arc:
@@ -666,7 +661,7 @@ const Planets = (() => {
       parts.push('<image href="' + litHref + '" ' + imgAttrs + ' clip-path="url(#' + id + ')"/>');
       parts.push('</g>');
     } else {
-      // Pure-color fallback (spec §2.2 default).
+      // Pure-color fallback — no texture href was supplied.
       parts.push('<defs><clipPath id="' + id + '"><path d="' + litPath + '"/></clipPath></defs>');
       parts.push('<g transform="rotate(' + degLit.toFixed(2) + ')">');
       parts.push('<circle cx="0" cy="0" r="' + R.toFixed(2) + '" fill="' + darkColor + '"/>');

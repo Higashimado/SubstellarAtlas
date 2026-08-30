@@ -238,19 +238,6 @@ function _solarPosition(date) {
   };
 }
 
-/**
- * Compute the "night-side" terminator polygon for a given sun altitude h (°).
- *
- * Hour angle: H = rad(GMST + lng) − α  (matches L.Terminator exactly)
- * Formula derivation:
- *   sin(h) = sin(lat)·sin(δ) + cos(lat)·cos(δ)·cos(H)
- *   → a=sin(δ), b=cos(δ)·cos(H), C=√(a²+b²), φ=atan2(b,a)
- *   → lat = asin(sin(h)/C) − φ
- *
- * Longitude range is derived from MAP_LNG_WEST / MAP_LNG_EAST (+ buffer).
- *
- * Returns [[lat, lng], …] for L.polygon; empty array if degenerate.
- */
 // Small-circle contour around (centerLat, centerLng) with great-circle
 // radius = 90° − altThresholdDeg. Interior of the cap = "body is above
 // altThresholdDeg in an observer's sky at that ground point".
@@ -969,172 +956,6 @@ function bodyCanvasBeginPass() {
   if (_bodyCanvas) _bodyCanvas.removeAllExcept(['sun']);
 }
 
-// Legacy `computeAltitudeContour` was removed; all callers use
-// `_computeAltitudeContourAround` (polygon) / `_computeAltitudeContourArcs`
-// (polyline).
-
-// ---- Labelled Contour Line ----
-// Draw a labelled contour line with the line breaking around each label.
-// Gaps are measured in longitude degrees (not point count) so they stay
-// visually consistent across latitudes under the Mercator projection.
-// Labels are rotated to sit perpendicular to the contour.
-//   base       = array of [lat, lng] points (closed loop, 361 points)
-//   altDeg     = altitude value (used for label text & colour)
-//   lineGroup  = L.layerGroup to which gapped polylines are added
-//   labelGroup = L.layerGroup to which label markers are added
-function drawLabeledContour(
-  base,
-  altDeg,
-  lineGroup,
-  labelGroup,
-  lineColorOverride,
-  labelColorOverride,
-  weightOverride
-) {
-  if (base.length < 10) return;
-
-  var isDay = altDeg > 0;
-  var gapLngDeg = 0; // set >0 to re-enable line breaking around labels
-  var fontSize = _labelFontSize();
-
-  // Day side: dark slate.  Night side: warm violet that harmonises with
-  // the cool-blue twilight gradient (analogous on the colour wheel) while
-  // creating a complementary temperature contrast against the day side.
-  var lineColor = lineColorOverride || (isDay ? '#334155' : '#7c3aed');
-  var labelColor = labelColorOverride || (isDay ? '#1e293b' : '#c4b5fd');
-  var lineOpacity = isDay ? 0.35 : 0.4;
-
-  var style = {
-    weight: weightOverride || 1,
-    color: lineColor,
-    opacity: lineOpacity,
-    smoothFactor: 1,
-    interactive: false,
-  };
-
-  for (var w = -1; w <= 1; w++) {
-    var off = w * 360;
-    var pts = base.map(function (p) {
-      return [p[0], p[1] + off];
-    });
-
-    // Quick rejection — nothing in map bounds.
-    var visible = false;
-    for (var i = 0; i < pts.length; i++) {
-      if (pts[i][1] >= MAP_LNG_WEST && pts[i][1] <= MAP_LNG_EAST) {
-        visible = true;
-        break;
-      }
-    }
-    if (!visible) continue;
-
-    var N = pts.length;
-
-    // ---- Find Label Positions at Regular Longitude Intervals ----
-    var labelData = []; // { idx, pt }
-    for (var lng = MAP_LNG_WEST + 60; lng < MAP_LNG_EAST; lng += 60) {
-      var bestIdx = 0,
-        bestDist = Infinity;
-      for (var i = 0; i < N; i++) {
-        var d = Math.abs(pts[i][1] - lng);
-        if (d < bestDist) {
-          bestDist = d;
-          bestIdx = i;
-        }
-      }
-      if (bestDist > 30) continue;
-
-      // Reject if too close to an already-accepted label.
-      var tooClose = false;
-      for (var k = 0; k < labelData.length; k++) {
-        var diff = Math.abs(pts[bestIdx][1] - labelData[k].pt[1]);
-        if (diff > 180) diff = 360 - diff;
-        if (diff < gapLngDeg * 3) {
-          tooClose = true;
-          break;
-        }
-      }
-      if (!tooClose) labelData.push({ idx: bestIdx, pt: pts[bestIdx] });
-    }
-
-    if (labelData.length === 0) {
-      L.polyline(pts, style).addTo(lineGroup);
-      continue;
-    }
-
-    // ---- Longitude-Based Gap Masking (Mercator-Consistent) ----
-    var remove = new Array(N);
-    for (var i = 0; i < N; i++) remove[i] = false;
-    for (var k = 0; k < labelData.length; k++) {
-      var labelLng = labelData[k].pt[1];
-      for (var i = 0; i < N; i++) {
-        var diff = Math.abs(pts[i][1] - labelLng);
-        if (diff > 180) diff = 360 - diff;
-        if (diff < gapLngDeg) remove[i] = true;
-      }
-    }
-
-    // ---- Collect Uninterrupted Segments ----
-    var segments = [];
-    var cur = [];
-    for (var i = 0; i < N; i++) {
-      if (!remove[i]) {
-        cur.push(pts[i]);
-      } else {
-        if (cur.length >= 2) segments.push(cur);
-        cur = [];
-      }
-    }
-    if (cur.length >= 2) segments.push(cur);
-
-    // Merge first & last segments when the contour wraps around uncut.
-    if (segments.length > 1 && !remove[0] && !remove[N - 1]) {
-      segments[0] = segments[segments.length - 1].concat(segments[0]);
-      segments.pop();
-    }
-
-    // ---- Draw Gapped Polylines ----
-    for (var s = 0; s < segments.length; s++) {
-      L.polyline(segments[s], style).addTo(lineGroup);
-    }
-
-    // ---- Place Labels Perpendicular to the Contour ----
-    for (var k = 0; k < labelData.length; k++) {
-      var idx = labelData[k].idx;
-      var pt = labelData[k].pt;
-
-      // Tangent direction from neighbours (±2 points for smoothness).
-      var prev = pts[(idx - 2 + N) % N];
-      var next = pts[(idx + 2) % N];
-      var dx = next[1] - prev[1];
-      var dy = next[0] - prev[0];
-      var angle = (Math.atan2(dy, dx) * 180) / Math.PI;
-      if (angle > 90) angle -= 180;
-      if (angle < -90) angle += 180;
-
-      L.marker(pt, {
-        icon: L.divIcon({
-          className: 'contour-label',
-          html:
-            '<span style="color:' +
-            labelColor +
-            ';font-size:' +
-            fontSize +
-            'px;font-weight:500;display:inline-block;transform:rotate(' +
-            angle.toFixed(1) +
-            'deg)">' +
-            altDeg +
-            '°</span>',
-          iconSize: [40, 18],
-          iconAnchor: [20, 9],
-        }),
-        interactive: false,
-        keyboard: false,
-      }).addTo(labelGroup);
-    }
-  }
-}
-
 // ---- Visibility-Range Fill Alpha ----
 // Maps apparent magnitude to a low-α fill opacity for the "where the body is
 // above the horizon" mask. Bright bodies (Sun/Moon/Venus) get a deeper colour
@@ -1344,6 +1165,26 @@ function initMap() {
   }).setView([35, 105], 4);
   _mapRef = map; // v3 perf: expose for visibleWrapsFromBounds() at module scope.
 
+  // Fold each canvas layer's reposition + repaint into a named bucket so a settle
+  // burst can be attributed to a specific layer. Patching the prototypes from
+  // the probe keeps the layer modules free of instrumentation they would
+  // otherwise carry into production. The three veil instances share one
+  // prototype and therefore one bucket, which is fine — they cost the same.
+  if (Perf.on) {
+    const timed = [
+      ['sky', SkyCanvasLayer],
+      ['dso', DsoCanvasLayer],
+      ['body', BodyCanvasLayer],
+      ['veil', VeilCanvasLayer],
+      ['starlight', typeof StarlightCanvasLayer !== 'undefined' ? StarlightCanvasLayer : null],
+    ];
+    for (const [name, ctor] of timed) {
+      if (!ctor) continue;
+      Perf.instrument(ctor.prototype, '_reset', 'canvas:' + name + ':reset');
+      Perf.instrument(ctor.prototype, '_doRedraw', 'canvas:' + name + ':draw');
+    }
+  }
+
   // The auto-flip patch (_updatePosition) only recomputes on zoom/viewreset, not
   // on pan. A search fly-to is often a pure pan (zoom unchanged), so the popup
   // picks its direction against the pre-fly position and can end up clipped once
@@ -1373,7 +1214,8 @@ function initMap() {
   const mulTileEl = document.createElement('div');
   mulTileEl.className = 'map-multiply-tile';
 
-  // Cold overlay mask (§2: lightened for figure-ground, polished sheen)
+  // Cold overlay mask — lightened for figure-ground separation, with a
+  // polished sheen so the basemap reads as stone under glass.
   const maskEl = document.createElement('div');
   maskEl.className = 'map-mask';
   map.getContainer().appendChild(maskEl);
@@ -1397,86 +1239,88 @@ function initMap() {
   updateMaskOpacity();
   map.on('zoomend', updateMaskOpacity);
 
-  // ╔══════════════════════════════════════════════════════════════════╗
-  // ║               PANE Z-INDEX BAND ALLOCATION                    ║
-  // ╠════════╦═══════════════════════════════════════════════════════╣
-  // ║  Band  ║  Panes                                              ║
-  // ╠════════╬═══════════════════════════════════════════════════════╣
-  // ║  50    ║  tilePane (base map tiles)                           ║
-  // ║  80    ║  day-brighten (soft-light blend on day-side basemap) ║
-  // ║100–199 ║  overlayPane(101) shadowPane(102) lp(150)            ║
-  // ║        ║  body-vis(180) celestial-body visible-range fills   ║
-  // ║        ║  ecliptic-hit(190) micro-tick hover bands (below     ║
-  // ║        ║    stars so bodies/stars keep click priority)        ║
-  // ║200–299 ║  aurora(200)                                        ║
-  // ║300–399 ║  clouds(300)                                        ║
-  // ║500–599 ║  Deep-sky icon/frame layer (all BELOW twilight mask) ║
-  // ║        ║    milkyway(500)                                     ║
-  // ║        ║    sky-bounds(505) sky-lines(505) asterism(508)      ║
-  // ║        ║    starlight(510) integrated-starlight underlight    ║
-  // ║        ║    sky-stars(520)                                    ║
-  // ║        ║    dso-canvas(521) DsoCanvasLayer symbols            ║
-  // ║        ║    [522–599 reserved for future comet icons]         ║
-  // ║600–699 ║  Label / reference layer (split by veil trio)        ║
-  // ║        ║  ── below veil (covered in daylight) ──             ║
-  // ║        ║    sky-labels(600)  asterism-top(602)                ║
-  // ║        ║  ── veil pair ──                                      ║
-  // ║        ║    moonlight-mask(611)  twilight-mask(612)           ║
-  // ║        ║  ── above veil (visible in daylight) ──             ║
-  // ║        ║    equator(615) galactic-equator(616)                ║
-  // ║        ║    lunar-path(617) ecliptic(618)                     ║
-  // ║        ║    body-trajectory(619) motion-trajectory ribbons    ║
-  // ║        ║    equator-lbl(620) galactic-lbl(621)                ║
-  // ║        ║    lunar-path-lbl(622) ecliptic-lbl(623)             ║
-  // ║        ║    meteor-labels(626)                                ║
-  // ║        ║    observer-greatcircle(627) locked body GC lines    ║
-  // ║        ║    eclipse-curves(629)                               ║
-  // ║        ║    eclipse-curves-points(630)  greatest-eclipse ✶   ║
-  // ║        ║    [631–699 reserved for eclipse text labels,        ║
-  // ║        ║             future comet labels]                     ║
-  // ║  700   ║  body-trajectory-markers: disk+time markers, kept    ║
-  // ║        ║    below all body panes so a body's own disk/label   ║
-  // ║        ║    always wins over a trajectory marker it passes    ║
-  // ║  719   ║  body-canvas: all bodies' glow + core (one bitmap,   ║
-  // ║        ║    painter's-ordered far→near; disks/labels above)   ║
-  // ║720–728 ║  outer planets (Neptune/Uranus/Saturn), far→near      ║
-  // ║729–731 ║  body-smoons label/glow/core (Saturn moons, TASS1.7,║
-  // ║        ║    just above Saturn; far-side culled geometrically)║
-  // ║732–734 ║  body-jupiter label/glow/core                       ║
-  // ║735–737 ║  body-jmoons label/glow/core (Galilean moons,       ║
-  // ║        ║    just above Jupiter; far-side culled geometrically)║
-  // ║738–740 ║  body-mars label/glow/core                          ║
-  // ║741–749 ║  Sun/Mercury/Venus dynamic zone: sorted by          ║
-  // ║        ║    geocentric distance each tick (3 z per body)      ║
-  // ║750–752 ║  body-moon label/glow/core (always closest)         ║
-  // ║800–899 ║  sat(800) satellites                                 ║
-  // ║900–999 ║  (reserved)                                         ║
-  // ║        ║  observer compass stack (bottom→top):               ║
-  // ║        ║    observer-pin(943) center pin marker               ║
-  // ║        ║    observer-compass(944) ring + envelope             ║
-  // ║        ║    …-lines(945) traces + dir/hover rays              ║
-  // ║        ║    …-cardinals(946) N/E/S/W                          ║
-  // ║        ║    …-planet(947) …-moon(948) …-sun(949) glyph+rim    ║
-  // ║        ║    …-fx(950) hover name + hit-targets                ║
-  // ║1000    ║  markerPane (other Leaflet markers)                  ║
-  // ║2000+   ║  tooltipPane(2000) popupPane(2010)                   ║
-  // ╚════════╩═══════════════════════════════════════════════════════╝
+  // ---- Pane Z-Index Band Allocation ----
   //
-  // Rules:
-  //   - Each body's glow pane sits exactly 1 below its core pane.
-  //   - Deep-sky labels (stars, asterisms) live in 600–604 sub-band
-  //     and ARE covered by the twilight day mask at 612.
-  //   - day-brighten (z=80) uses mix-blend-mode: soft-light (CSS). Tied to
-  //     twilightGroup (Sun layer on/off). Geometry uses antisolar holes;
-  //     night/moon/sky panes unaffected.
-  //   - Coordinate-grid lines + their labels sit at 615–623, ABOVE
-  //     the twilight mask, so they stay readable in daylight.
-  //   - Eclipse event curves (629) + visibility heatmap (628) sit
-  //     above the twilight mask so solar-eclipse paths are visible.
-  //   - Body name labels (body-X-label) sit alongside their bodies
-  //     in 720+; clip-path on those panes hides them in daytime.
-  //   - Sun/Mercury/Venus z-indices are reassigned by
-  //     updateInnerBodyZOrder() every tick based on distance.
+  // Authoritative reference: a new pane must land inside its category's band and
+  // be recorded here. Two orderings below are load-bearing and are asserted
+  // nowhere else in code — each body's glow pane is exactly its core pane minus
+  // one with nothing between them, and Sun / Mercury / Venus are re-sorted every
+  // tick by updateInnerBodyZOrder() so transits and superior conjunctions
+  // occlude correctly.
+  //
+  // 50    tilePane — base map tiles
+  // 80    day-brighten — soft-light blend on the day-side basemap
+  //
+  // 100-199  overlayPane(101), shadowPane(102), lp(150)
+  //   180    body-vis — celestial-body visible-range fills
+  //   190    ecliptic-hit — micro-tick hover bands, below the stars so bodies
+  //          and stars keep click priority
+  // 200-299  aurora(200)
+  // 300-399  clouds(300)
+  //
+  // 500-599  Deep-sky icons and frames, all BELOW the twilight mask
+  //   500    milkyway
+  //   505    sky-bounds, sky-lines
+  //   508    asterism
+  //   510    starlight — integrated-starlight underlight
+  //   520    sky-stars
+  //   521    dso-canvas — DsoCanvasLayer symbols
+  //   522-599  reserved (future comet icons)
+  //
+  // 600-699  Labels and reference lines, split by the veil pair
+  //   below the veil, so daylight covers them:
+  //     600  sky-labels
+  //     602  asterism-top
+  //   the veil pair:
+  //     611  moonlight-mask
+  //     612  twilight-mask
+  //   above the veil, so they stay readable in daylight:
+  //     615  equator
+  //     616  galactic-equator
+  //     617  lunar-path
+  //     618  ecliptic
+  //     619  body-trajectory — motion-trajectory ribbons
+  //     620  equator-lbl
+  //     621  galactic-lbl
+  //     622  lunar-path-lbl
+  //     623  ecliptic-lbl
+  //     626  meteor-labels
+  //     627  observer-greatcircle — locked-body great-circle lines
+  //     629  eclipse-curves
+  //     630  eclipse-curves-points — greatest-eclipse marker
+  //     631-699  reserved (eclipse text labels, future comet labels)
+  //
+  // 700   body-trajectory-markers — disk + time markers, kept below every body
+  //       pane so a body's own disk and label always win over a trajectory
+  //       marker it happens to pass
+  // 719   body-canvas — all bodies' glow + core in one bitmap, painter-ordered
+  //       far to near; disks and labels sit above
+  //
+  // 720-752  Solar-system bodies, each block label / glow / core
+  //   720-728  outer planets (Neptune, Uranus, Saturn), far to near
+  //   729-731  body-smoons — Saturn moons (TASS 1.7), just above Saturn;
+  //            far-side moons culled geometrically
+  //   732-734  body-jupiter
+  //   735-737  body-jmoons — Galilean moons, just above Jupiter;
+  //            far-side moons culled geometrically
+  //   738-740  body-mars
+  //   741-749  Sun / Mercury / Venus dynamic zone, sorted by geocentric
+  //            distance each tick (3 z per body)
+  //   750-752  body-moon, always closest
+  //
+  // 800-899  sat(800) — satellites
+  // 900-999  observer compass stack, bottom to top:
+  //   943    observer-pin — centre pin marker
+  //   944    observer-compass — ring + envelope
+  //   945    ...-lines — traces, direction and hover rays
+  //   946    ...-cardinals — N/E/S/W
+  //   947    ...-planet
+  //   948    ...-moon
+  //   949    ...-sun — glyph + rim
+  //   950    ...-fx — hover name + hit targets
+  //
+  // 1000  markerPane — other Leaflet markers
+  // 2000+ tooltipPane(2000), popupPane(2010)
 
   // ---- Override Leaflet Default Pane Z-Indices ----
   // Keep tiles at the very bottom; push tooltip/popup above all custom layers.
@@ -1838,6 +1682,9 @@ function initMap() {
   // rAF throttle — rebuild at most once per frame during continuous move/zoom.
   let lpClipRaf = 0;
   function scheduleNightClipUpdate() {
+    // Reprojecting the ring runs once per animation frame for the whole length of
+    // a drag; the switch takes it out so a pan's per-frame cost can be attributed.
+    if (Perf.flag('noclip')) return;
     if (!lpClipRaf) {
       lpClipRaf = requestAnimationFrame(() => {
         lpClipRaf = 0;
@@ -1861,24 +1708,51 @@ function initMap() {
   // ---- Basemaps ----
   // Default: CartoDB Dark Matter (split into nolabels base + only_labels overlay).
   // Splitting lets future "no-label screenshot" mode toggle labels independently.
+
+  // CARTO began requiring a key on the raster tile service in August 2026 —
+  // keyless requests still return 200 but come back stamped "API KEY REQUIRED".
+  // The key is necessarily public in a static site and CARTO offers no referrer
+  // allowlist, but the free tier carries no payment method, so the worst case of
+  // a leak is the watermark returning, not a bill. Left empty the query string is
+  // omitted entirely rather than sent blank, which would fork the Fastly cache
+  // key and forfeit every edge hit.
+  const CARTO_KEY = 'cb1_29kp_1_aeab4d954a96fb23556da6bb';
+  const cartoKeyParam = CARTO_KEY ? '?key=' + CARTO_KEY : '';
+
   const cartoAttribution =
     '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors © <a href="https://carto.com/">CARTO</a>' +
     ' | Stars: <a href="https://www.astronexus.com/hyg">HYG v4</a> (CC BY-SA)' +
     ' | Constellations: <a href="https://github.com/ofrohn/d3-celestial">d3-celestial</a> (BSD)' +
     ' | Chinese asterisms: <a href="https://github.com/Stellarium/stellarium-skycultures">Stellarium</a> (GPL)';
 
-  const baseDark = L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_nolabels/{z}/{x}/{y}{r}.png', {
+  // Leaflet defaults `updateWhenIdle` to true on touch devices, which suppresses
+  // every tile request until the pan ends — the single biggest reason a phone
+  // shows bare container grey mid-drag. The switch flips that (plus a deeper
+  // off-screen buffer) so the effect can be measured as a differential before
+  // it becomes the default.
+  const tileTuning = Perf.flag('tileidle0') ? { updateWhenIdle: false, updateWhenZooming: false, keepBuffer: 3 } : {};
+
+  // Every basemap and the light-pollution overlay goes through here so the tile
+  // scheduling policy lives in one place instead of seven option literals.
+  function tiles(url, opts) {
+    return L.tileLayer(url, Object.assign({}, tileTuning, opts));
+  }
+
+  const baseDark = tiles('https://{s}.basemaps.cartocdn.com/dark_nolabels/{z}/{x}/{y}{r}.png' + cartoKeyParam, {
     attribution: cartoAttribution,
     subdomains: 'abcd',
     maxZoom: 20,
   });
 
-  const baseDarkLabels = L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_only_labels/{z}/{x}/{y}{r}.png', {
-    subdomains: 'abcd',
-    maxZoom: 20,
-    pane: 'shadowPane',
-    opacity: 0.4,
-  });
+  const baseDarkLabels = tiles(
+    'https://{s}.basemaps.cartocdn.com/dark_only_labels/{z}/{x}/{y}{r}.png' + cartoKeyParam,
+    {
+      subdomains: 'abcd',
+      maxZoom: 20,
+      pane: 'shadowPane',
+      opacity: 0.4,
+    }
+  );
 
   // Group the two dark layers so the layer-control treats them as one option.
   // Adding the group (not individual layers) ensures both come/go together
@@ -1894,60 +1768,221 @@ function initMap() {
   const tilePane = map.getPane('tilePane');
   tilePane.style.isolation = 'isolate';
 
-  // Zoom-adaptive label opacity (CartoDB only)
+  // Zoom-adaptive label opacity, shared by every base+labels basemap pair. The
+  // first call and the zoomend binding live below the basemap declarations —
+  // the layers it reaches for are `const`, so invoking it from here would hit
+  // the temporal dead zone.
   function updateLabelOpacity() {
     const z = map.getZoom();
     const op = Math.max(0.15, Math.min(0.55, 0.15 + ((z - 3) * (0.55 - 0.15)) / 4));
     baseDarkLabels.setOpacity(op);
+    // Esri's reference layer is the same kind of labels-only overlay, so it gets
+    // the identical ramp — otherwise the comparison would confound cartography
+    // differences with a label-weight difference we introduced ourselves.
+    baseEsriDarkLabels.setOpacity(op);
   }
-  updateLabelOpacity();
-  map.on('zoomend', updateLabelOpacity);
 
   const stadiaAttribution =
     '© <a href="https://stadiamaps.com/">Stadia Maps</a> © <a href="https://openmaptiles.org/">OpenMapTiles</a> © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
 
-  const baseStadiaSmoothDark = L.tileLayer(
-    'https://tiles.stadiamaps.com/tiles/alidade_smooth_dark/{z}/{x}/{y}{r}.png',
-    {
-      attribution: stadiaAttribution,
-      maxZoom: 20,
-    }
-  );
+  const baseStadiaSmoothDark = tiles('https://tiles.stadiamaps.com/tiles/alidade_smooth_dark/{z}/{x}/{y}{r}.png', {
+    attribution: stadiaAttribution,
+    maxZoom: 20,
+  });
 
-  // Inject multiply overlay AFTER Stadia tiles so it sits above them in DOM
-  tilePane.appendChild(mulTileEl);
+  // Inject multiply overlay AFTER Stadia tiles so it sits above them in DOM.
+  // The switch omits it entirely, which isolates what a 9-viewport blend layer
+  // costs the compositor from what the layer's per-frame geometry writes cost.
+  if (!Perf.flag('nomulblend')) tilePane.appendChild(mulTileEl);
 
   // Keep the overlay anchored to the viewport regardless of map pan position.
   // tilePane lives inside _mapPane which translates with every pan, so static
   // vw-unit offsets drift off-screen when the user pans far right/left.
+  //
+  // Writing left/top/width/height on a blend layer every pan frame forces layout
+  // and repaint of the whole isolated tilePane; the switch moves it with a
+  // compositor-only transform instead. Size is cached either way — it changes
+  // only on resize, and the old code rewrote it on every frame of every pan.
+  const mulTileTransform = Perf.flag('multransform');
+  let mulTileW = 0;
+  let mulTileH = 0;
+
   function reanchorMulTile() {
+    const w = 3 * window.innerWidth;
+    const h = 3 * window.innerHeight;
+    if (w !== mulTileW || h !== mulTileH) {
+      mulTileW = w;
+      mulTileH = h;
+      mulTileEl.style.width = w + 'px';
+      mulTileEl.style.height = h + 'px';
+    }
     const pos = L.DomUtil.getPosition(map._mapPane);
-    mulTileEl.style.left = -pos.x - window.innerWidth + 'px';
-    mulTileEl.style.top = -pos.y - window.innerHeight + 'px';
-    mulTileEl.style.width = 3 * window.innerWidth + 'px';
-    mulTileEl.style.height = 3 * window.innerHeight + 'px';
+    const x = -pos.x - window.innerWidth;
+    const y = -pos.y - window.innerHeight;
+    if (mulTileTransform) {
+      mulTileEl.style.transform = 'translate3d(' + x + 'px, ' + y + 'px, 0)';
+      return;
+    }
+    mulTileEl.style.left = x + 'px';
+    mulTileEl.style.top = y + 'px';
   }
   map.on('move', reanchorMulTile);
   map.on('resize', reanchorMulTile);
   reanchorMulTile();
 
-  const baseStadiaTonerLite = L.tileLayer('https://tiles.stadiamaps.com/tiles/stamen_toner_lite/{z}/{x}/{y}{r}.png', {
+  const baseStadiaTonerLite = tiles('https://tiles.stadiamaps.com/tiles/stamen_toner_lite/{z}/{x}/{y}{r}.png', {
     attribution: stadiaAttribution,
     maxZoom: 20,
   });
 
   // Legacy options re-added per request: keep the dark default but offer the
   // previously-shipped light/standard layers under their canonical names.
-  const cartoPositron = L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
+  const cartoPositron = tiles('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png' + cartoKeyParam, {
     attribution: cartoAttribution,
     subdomains: 'abcd',
     maxZoom: 20,
   });
 
-  const osmStandard = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  const osmStandard = tiles('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
     attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
     maxZoom: 19,
   });
+
+  // ---- Keyless Dark Basemap Candidates ----
+  //
+  // CARTO's raster service now demands a key and is slated for retirement, so
+  // two replacements ride along for visual comparison. Both are keyless.
+
+  const esriAttribution =
+    'Tiles © <a href="https://www.esri.com/">Esri</a> — Esri, HERE, Garmin,' +
+    ' © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors, and the GIS user community';
+
+  // Esri splits base and labels the same way CARTO does, so the two-layer group
+  // and the zoom-ramped label opacity carry over unchanged — the only structural
+  // difference from Dark Matter is that tiles top out at native z16.
+  const baseEsriDark = tiles(
+    'https://services.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',
+    { attribution: esriAttribution, maxNativeZoom: 16, maxZoom: 20 }
+  );
+
+  const baseEsriDarkLabels = tiles(
+    'https://services.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}',
+    { maxNativeZoom: 16, maxZoom: 20, pane: 'shadowPane', opacity: 0.4 }
+  );
+
+  const baseEsriDarkGroup = L.layerGroup([baseEsriDark, baseEsriDarkLabels]);
+
+  // OpenFreeMap is vector-only, which drags in MapLibre plus a Leaflet bridge —
+  // roughly a megabyte of script for one of four basemap choices. Fetching it on
+  // first selection instead of at boot keeps that cost off every other visitor,
+  // and the promise is cached so re-selecting never refetches. Pinned to
+  // MapLibre 5 because 6 dropped the prebuilt UMD bundle, and a global-script
+  // injection is the only loader this build-stepless site has.
+  const MAPLIBRE_ASSETS = [
+    { css: 'https://cdn.jsdelivr.net/npm/maplibre-gl@5.9.0/dist/maplibre-gl.css' },
+    { js: 'https://cdn.jsdelivr.net/npm/maplibre-gl@5.9.0/dist/maplibre-gl.js' },
+    { js: 'https://cdn.jsdelivr.net/npm/@maplibre/maplibre-gl-leaflet@0.1.4/leaflet-maplibre-gl.js' },
+  ];
+  let maplibrePromise = null;
+
+  function loadMapLibre() {
+    if (maplibrePromise) return maplibrePromise;
+    maplibrePromise = MAPLIBRE_ASSETS.reduce(
+      (chain, asset) =>
+        chain.then(
+          () =>
+            new Promise((resolve, reject) => {
+              // The bridge reads a global `maplibregl`, so the two scripts must
+              // resolve in order rather than race as parallel injections.
+              const el = document.createElement(asset.css ? 'link' : 'script');
+              if (asset.css) {
+                el.rel = 'stylesheet';
+                el.href = asset.css;
+              } else {
+                el.src = asset.js;
+              }
+              el.onload = resolve;
+              el.onerror = () => reject(new Error('failed to load ' + (asset.css || asset.js)));
+              document.head.appendChild(el);
+            })
+        ),
+      Promise.resolve()
+    );
+    return maplibrePromise;
+  }
+
+  // OpenFreeMap's dark style leaves every symbol layer at minzoom 0, so at z3 the
+  // only thing thinning hamlets and road names out is tile content and collision
+  // — the whole planet arrives labelled. Raster basemaps bake the cartographer's
+  // zoom ladder into the pixels; a vector style hands that job to the consumer,
+  // so this is the ladder. Chosen to land near Dark Matter's density at each
+  // step, since the point of carrying both is comparing cartography rather than
+  // label counts.
+  const OFM_LABEL_MINZOOM = {
+    place_country_major: 1,
+    place_country_minor: 3,
+    place_country_other: 4,
+    place_state: 4,
+    place_city_large: 3,
+    place_city: 5,
+    place_town: 7,
+    place_village: 9,
+    place_suburb: 11,
+    place_other: 12,
+    water_name: 5,
+    highway_name_motorway: 10,
+    highway_name_other: 12,
+  };
+
+  // Retuning through setLayerZoomRange rather than forking the style JSON keeps
+  // upstream's cartography authoritative — a layer they rename or retire simply
+  // falls through the guard instead of silently reviving old rules from a copy.
+  function thinOpenFreeMapLabels(glMap) {
+    for (const id of Object.keys(OFM_LABEL_MINZOOM)) {
+      const layer = glMap.getLayer(id);
+      if (!layer) continue;
+      glMap.setLayerZoomRange(id, OFM_LABEL_MINZOOM[id], layer.maxzoom ?? 24);
+    }
+  }
+
+  // An empty group stands in for the GL layer until the scripts land, which lets
+  // the layer control and the permalink treat it like any other basemap. The
+  // bridge defaults its canvas to tilePane, so it lands inside the same isolated
+  // blend context as every raster basemap and the z-band table stays honest.
+  const baseOpenFreeMapDark = L.layerGroup();
+  let openFreeMapGL = null;
+
+  baseOpenFreeMapDark.on('add', function () {
+    loadMapLibre()
+      .then(() => {
+        if (!openFreeMapGL) {
+          openFreeMapGL = L.maplibreGL({
+            style: 'https://tiles.openfreemap.org/styles/dark',
+            attribution:
+              '© <a href="https://openfreemap.org/">OpenFreeMap</a> © <a href="https://www.openmaptiles.org/">OpenMapTiles</a>' +
+              ' © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+          });
+        }
+        // The reader can switch away during the fetch; adding then would leave a
+        // GL canvas painting under whichever basemap they actually chose.
+        if (!map.hasLayer(baseOpenFreeMapDark)) return;
+        baseOpenFreeMapDark.addLayer(openFreeMapGL);
+
+        // The bridge builds the GL map inside onAdd, so this is the earliest the
+        // handle exists; the style then parses asynchronously, and only after
+        // that does setLayerZoomRange have layers to find. `styledata` is the
+        // right hook rather than `load`, which additionally waits on a first
+        // rendered frame — a background tab gets no animation frames, so a
+        // reader who switches basemaps there would never see the ladder applied.
+        // Re-firing is harmless: the retune is idempotent.
+        const glMap = openFreeMapGL.getMaplibreMap();
+        glMap.on('styledata', () => thinOpenFreeMapLabels(glMap));
+      })
+      .catch((err) => console.warn('[basemap] MapLibre unavailable:', err.message));
+  });
+
+  updateLabelOpacity();
+  map.on('zoomend', updateLabelOpacity);
 
   // ---- Twilight Day-Side White Mask ----
   //
@@ -1960,29 +1995,9 @@ function initMap() {
   //   astronomical (-18→-12) ≈ 0.08
   //   true night         = 0      — no mask
   //
-  // The mask sits in the `twilight-mask` pane (z=685) so it covers stars,
+  // The mask sits in the `twilight-mask` pane (z=612) so it covers stars,
   // asterisms, deep-sky labels, and Milky Way, while coordinate grids
-  // (686–693) and body markers (720+) remain visible above it.
-  //
-  // ── PRESERVED FOR LATER ──────────────────────────────────────────────────
-  // Old blue night-side polygons (0°/-6°/-12°/-18° terminators) and their
-  // contour labels are kept commented below — they may be useful for an
-  // alternate "night atlas" view, but the current visual spec is the white
-  // day mask above.
-  //
-  //   const style0  = { weight: 2, color: '#6677cc', opacity: 0.5, ... fillOpacity: 0 };
-  //   const style6  = { weight: 0, ..., fillColor: '#5a6bc8', fillOpacity: 0.18 };
-  //   const style12 = { weight: 0, ..., fillColor: '#3a4a8c', fillOpacity: 0.22 };
-  //   const style18 = { weight: 0, ..., fillColor: '#1a2952', fillOpacity: 0.35 };
-  //   const pts0  = computeAltitudeContour(now,   0);
-  //   const pts6  = computeAltitudeContour(now,  -6);
-  //   const pts12 = computeAltitudeContour(now, -12);
-  //   const pts18 = computeAltitudeContour(now, -18);
-  //   const terminator0/6/12/18 = L.polygon(...)
-  //   placeLabels(pts0.slice(0,-2),  '0°',   labels0); ... etc.
-  // NOTE: `computeAltitudeContour` was removed; to revive, use
-  // `_computeAltitudeContourAround(antiSun.lat, antiSun.lng + w*360, altDeg)`
-  // for w∈{-3..+3} per the antisolar/holed-veil pattern.
+  // (615–623) and body markers (720+) remain visible above it.
 
   const now = TimeState.current;
   const ss = computeSubsolarPoint(now);
@@ -2162,7 +2177,10 @@ function initMap() {
   const moonMaskGroup = new VeilCanvasLayer({
     paneName: 'moonlight-mask',
     maxDpr: 1, // soft alpha gradient — full retina DPR just bloats GPU texture (see VeilCanvasLayer)
-    blur: 3, // Gaussian feather for the moonset/moonrise edge
+    // A CSS filter on a viewport-sized canvas re-rasterizes on every composite;
+    // the switch turns it off for measurement only — the feather is a deliberate
+    // visual, so a confirmed cost gets paid down by baking it into the draw.
+    blur: Perf.flag('noblur') ? 0 : 3, // Gaussian feather for the moonset/moonrise edge
     blurMaxZoom: 10, // off at z≥10; coarser zooms need no sub-px precision so the blur overhead is not worth it
     getBands: function () {
       const date = typeof TimeState !== 'undefined' && TimeState.current ? TimeState.current : new Date();
@@ -2331,7 +2349,8 @@ function initMap() {
   //
   // Outer ring (L4) deliberately uses a cool tint (#f5faff → #dcebff
   // transparent) so the very edge picks up a hint of sky-blue when sitting
-  // on dark night background — matches the user's reference exactly.
+  // on dark night background, which keeps the halo from reading as a flat
+  // white smear against the night side.
   function buildSunBloomHtml(fpPxEff, dA) {
     const bloomSz = Math.max(8, Math.round(fpPxEff * 2.6));
     const fade = Math.max(0, Math.min(1, dA));
@@ -2536,46 +2555,6 @@ function initMap() {
   });
   const antiParallelLabels = L.layerGroup();
 
-  // Subsolar latitude label — fixed to screen left, bottom-aligned above line.
-  // ── DISABLED: subsolar text label preserved for later but no longer
-  //    rendered (the white twilight veil + sun glyph make it redundant).
-  //    DOM element is still constructed so downstream references (display
-  //    toggles in layeradd / TimeState callbacks) don't crash; the
-  //    appendChild + positionLatLabel calls below are commented out.
-  const ssLatLabel = L.DomUtil.create('div', 'ss-lat-label');
-  ssLatLabel.style.cssText = [
-    'position:absolute',
-    'left:10px',
-    'z-index:1000',
-    'font-size:' + _labelFontSize() + 'px',
-    'color:#f59e0b',
-    'text-shadow:-1px -1px 0 rgba(255,255,255,0.8),1px -1px 0 rgba(255,255,255,0.8),-1px 1px 0 rgba(255,255,255,0.8),1px 1px 0 rgba(255,255,255,0.8)',
-    'padding:2px 6px',
-    'white-space:nowrap',
-    'pointer-events:none',
-    'transform:translateY(-100%)',
-  ].join(';');
-  // map.getContainer().appendChild(ssLatLabel);  // disabled — see comment above
-  ssLatLabel.style.display = 'none';
-
-  function positionLatLabel(lat) {
-    if (!map.hasLayer(twilightGroup)) {
-      ssLatLabel.style.display = 'none';
-      return;
-    }
-    const pt = map.latLngToContainerPoint([lat, 0]);
-    const ch = map.getContainer().clientHeight;
-    if (pt.y < -30 || pt.y > ch + 30) {
-      ssLatLabel.style.display = 'none';
-    } else {
-      ssLatLabel.style.display = '';
-      ssLatLabel.style.top = pt.y - 2 + 'px';
-    }
-  }
-
-  let currentSSLat = 0;
-  // map.on('move zoom', function () { positionLatLabel(currentSSLat); });  // disabled with ssLatLabel
-
   // ---- Dynamic Z-Order for Sun / Mercury / Venus ----
   // Re-sort by geocentric distance each tick so transits (planet closer than
   // Sun → higher z) and superior conjunctions (planet behind Sun → lower z)
@@ -2627,26 +2606,16 @@ function initMap() {
       'sun',
       1
     );
-    ssLatLabel.style.display = 'none';
-    currentSSLat = ss.lat;
   }
   updateInnerBodyZOrder(now);
 
-  // ── Sun "visible range" overlay — 0° boundary line + golden fill ────────
-  // Previously rendered every 6° between -90° and +90° (~25 contours per
-  // frame); current spec is a single bold 0° boundary plus a coloured fill
-  // mask in the body-vis pane (z=180).
-  //
-  // PRESERVED FOR LATER — old 6° altitude grid (computeAltitudeContour was
-  // removed; revive via `_computeAltitudeContourAround(antiSun.lat,
-  // antiSun.lng + w*360, a)` per wrap copy w ∈ {-3..+3}):
-  //   for (let a = -90; a <= 90; a += 6) {
-  //     if (a === 0 || a === -6 || a === -12 || a === -18) continue;
-  //     drawLabeledContour(computeAltitudeContour(now, a), a,
-  //       contourLinesGroup, contourLabelsGroup);
-  //   }
+  // ---- Sun Visible-Range Overlay ----
+  // A single bold 0° boundary line plus a coloured fill in the body-vis pane
+  // (z=180), rather than a family of labelled altitude contours: near the
+  // terminator the contours crowd together and their labels collide, so the
+  // extra lines cost a frame budget without answering anything the filled
+  // region does not.
   const contourLinesGroup = L.layerGroup();
-  const contourLabelsGroup = L.layerGroup(); // unused now — kept for layer-group structure stability
   const contourFillGroup = L.layerGroup();
   // Sun visibility-range styling: bright golden line + low-α gold fill.
   const SUN_VIS_CFG = { id: 'sun', color: '#f59e0b', labelColor: '#fde68a' };
@@ -2664,7 +2633,6 @@ function initMap() {
   // Sun-side taking priority).
   const twilightGroup = L.layerGroup([subsolarGroup]);
   // Twilight + contours off by default (Uranometria spec: only stars on)
-  // positionLatLabel(currentSSLat);  // ssLatLabel disabled — see §5 of plan
 
   // Contour mutual exclusion: only the most-recently-toggled celestial body shows contours.
   let activeContourLayer = twilightContourGroup;
@@ -3297,6 +3265,7 @@ function initMap() {
     if (_zoomEndTimer) clearTimeout(_zoomEndTimer);
     _zoomEndTimer = setTimeout(function () {
       _zoomEndTimer = null;
+      const tStart = performance.now();
       Planets.updateMarkerSizes(map, planetEntries);
 
       // Rebuild sun marker (disk size depends on zoom via footprintPx)
@@ -3325,10 +3294,11 @@ function initMap() {
       if (CelestialEquator.isOn()) _rebuildEquator(date);
       if (typeof BodyTrajectory !== 'undefined') BodyTrajectory.onViewChange();
       refreshTimeMasks(date);
+      Perf.fold('settle:zoomendRebuild', tStart);
     }, 150);
   });
 
-  // v3.1: ecliptic / lunar-path / galactic-equator now viewport-clip their
+  // ecliptic / lunar-path / galactic-equator viewport-clip their
   // wrap copies in _visibleOffsets(), so panning into a new world copy must
   // re-trigger their update() — otherwise the polylines stay anchored to
   // the previous viewport's wraps and look like they "disappeared" until
@@ -3345,6 +3315,7 @@ function initMap() {
     const key = GeoUtils.viewportRebuildKey(map);
     if (key === _lastWrapsKey) return;
     _lastWrapsKey = key;
+    const tStart = performance.now();
     const d = typeof TimeState !== 'undefined' && TimeState.current ? TimeState.current : new Date();
     if (Ecliptic.isOn()) Ecliptic.update(d);
     if (typeof LunarPath !== 'undefined' && LunarPath.isOn()) LunarPath.update(d);
@@ -3373,6 +3344,7 @@ function initMap() {
       1
     );
     refreshTimeMasks(d);
+    Perf.fold('settle:moveendRebuild', tStart);
   });
 
   // High-zoom only: the veil cap is densified to the viewport, so an intra-wrap
@@ -3477,13 +3449,9 @@ function initMap() {
       'sun',
       1
     );
-    currentSSLat = ss.lat;
 
     // Sun visibility-range — bold 0° boundary + golden fill.
-    // PRESERVED FOR LATER — old per-6° altitude grid loop (see comment
-    // around contourLinesGroup creation above).
     contourLinesGroup.clearLayers();
-    contourLabelsGroup.clearLayers();
     contourFillGroup.clearLayers();
     drawVisibilityRange(antiSunPoint(date), SUN_VIS_CFG, SUN_VIS_MAG, contourLinesGroup, contourFillGroup, {
       altThreshold: sunHorizonDeg(date),
@@ -3514,7 +3482,7 @@ function initMap() {
   // ---- Light Pollution Layer ----
   // mix-blend-mode: screen (via .lp-blend-screen class) makes city lights add
   // additively over the dark basemap, mirroring Lorenz's own black-bg site.
-  const lpLayer = L.tileLayer(LORENZ_TILES, {
+  const lpLayer = tiles(LORENZ_TILES, {
     pane: 'lp',
     attribution: 'Light pollution: <a href="https://djlorenz.github.io/astronomy/lp/">D.J. Lorenz 2024</a> (VIIRS)',
     opacity: 0.65,
@@ -3529,32 +3497,36 @@ function initMap() {
 
   // LP off by default (Uranometria spec: only stars on)
 
-  // Layer control (basemaps only). Canonical product names so users can
-  //     match what they see in tile-server documentation.
+  // One row per basemap, feeding both the layer control and the permalink.
+  // `applyBasemapOverlays` dispatches on the display name, so deriving the
+  // control's labels from the same table is what keeps the two from drifting.
+  // Canonical product names, so readers can match what they see in tile-server
+  // documentation. The first row is the default.
+  const BASEMAPS = [
+    { token: 'carto', name: 'CARTO Dark Matter', layer: baseDarkGroup },
+    { token: 'stadia', name: 'Stadia Alidade Smooth Dark', layer: baseStadiaSmoothDark },
+    { token: 'esri', name: 'Esri Dark Gray Canvas', layer: baseEsriDarkGroup },
+    { token: 'openfreemap', name: 'OpenFreeMap Dark', layer: baseOpenFreeMapDark },
+  ];
+
   const layerControl = L.control
-    .layers(
-      {
-        'CARTO Dark Matter': baseDarkGroup,
-        'Stadia Alidade Smooth Dark': baseStadiaSmoothDark,
-      },
-      null,
-      { position: 'topright' }
-    )
+    .layers(Object.fromEntries(BASEMAPS.map((b) => [b.name, b.layer])), null, { position: 'topright' })
     .addTo(map);
 
   if (typeof AppState !== 'undefined') {
     AppState.registerParam('base', {
-      get: () => (map.hasLayer(baseStadiaSmoothDark) ? 'stadia' : null),
+      get: () => {
+        const active = BASEMAPS.find((b) => map.hasLayer(b.layer));
+        // The default serializes as null so it stays out of the URL entirely.
+        return active && active !== BASEMAPS[0] ? active.token : null;
+      },
       set: (val) => {
-        if (val === 'stadia') {
-          map.removeLayer(baseDarkGroup);
-          map.addLayer(baseStadiaSmoothDark);
-          applyBasemapOverlays('Stadia Alidade Smooth Dark');
-        } else {
-          map.removeLayer(baseStadiaSmoothDark);
-          map.addLayer(baseDarkGroup);
-          applyBasemapOverlays('CARTO Dark Matter');
+        const next = BASEMAPS.find((b) => b.token === val) || BASEMAPS[0];
+        for (const b of BASEMAPS) {
+          if (b !== next) map.removeLayer(b.layer);
         }
+        map.addLayer(next.layer);
+        applyBasemapOverlays(next.name);
       },
     });
   }
@@ -4643,10 +4615,7 @@ function initMap() {
       (eclipseCtl && (e.layer === eclipseCtl.soloLayer || e.layer === eclipseCtl.eclipseListLayer))
     )
       toggleCtrl._update();
-    if (e.layer === twilightGroup) {
-      ssLatLabel.style.display = map.hasLayer(twilightGroup) ? '' : 'none';
-      refreshCelestialOverlays();
-    }
+    if (e.layer === twilightGroup) refreshCelestialOverlays();
     for (var m = 0; m < planetEntries.length; m++) {
       if (e.layer === planetEntries[m].markerLayer || e.layer === planetEntries[m].contourLayer) {
         toggleCtrl._update();

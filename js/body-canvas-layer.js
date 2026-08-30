@@ -39,6 +39,9 @@ const BodyCanvasLayer =
     ? L.Layer.extend({
         options: {
           paneName: 'body-canvas',
+          // null = never repainted mid-pan, only once the view settles. A handful of discs. Repainting for them cost more stalls than any other
+          // layer and bought the least.
+          refreshPriority: null,
           // Oversize the canvas so a mid-drag pan (CSS-translated until moveend)
           // does not expose a blank edge before the redraw. Matches SkyCanvasLayer.
           padding: 0.5,
@@ -90,10 +93,17 @@ const BodyCanvasLayer =
             },
             this
           );
+          // A pan can outrun the painted area entirely, and waiting for moveend
+          // then leaves the layer blank on screen for the rest of the gesture.
+          this._panTracker = CanvasRefresh.trackPan(this, this.options.refreshPriority);
           this._reset();
         },
 
         onRemove: function (map) {
+          if (this._panTracker) {
+            this._panTracker();
+            this._panTracker = null;
+          }
           if (this._canvas && this._canvas.parentNode) {
             this._canvas.parentNode.removeChild(this._canvas);
           }
@@ -186,14 +196,17 @@ const BodyCanvasLayer =
         _reset: function () {
           if (!this._map || !this._canvas) return;
           const size = this._map.getSize();
-          const padding = this.options.padding || 0;
+          // Resolution and oversize come from one shared policy, so the combined
+          // GPU working set of all canvas layers is owned in a single place.
+          const budget = CanvasBudget.resolve(this.options);
+          const padding = budget.padding;
           const padX = Math.round(size.x * padding);
           const padY = Math.round(size.y * padding);
           const tl = this._map.containerPointToLayerPoint([-padX, -padY]);
           L.DomUtil.setPosition(this._canvas, tl);
           this._canvas.style.transformOrigin = '0 0';
 
-          const dpr = window.devicePixelRatio || 1;
+          const dpr = budget.dpr;
           const w = size.x + padX * 2;
           const h = size.y + padY * 2;
           if (this._canvas.width !== w * dpr || this._canvas.height !== h * dpr) {

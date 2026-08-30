@@ -31,7 +31,7 @@ const Asterism = (() => {
     ω: 'Ome',
   };
 
-  // ---- Asterism catalog (spec §2.1) ----
+  // ---- Asterism Catalog ----
   const ASTERISMS = [
     {
       id: 'spring-triangle',

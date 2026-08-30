@@ -37,6 +37,13 @@ const Eclipse = (() => {
   // redraw can reuse it (redrawShadow's zoom-reuse gate shares this constant).
   const Z_CAP = 9;
 
+  // Zoom a selected eclipse lands on. Fixed, not max(current, n): the whole
+  // globe-scale story of an eclipse — both limits, the rise/set ring, where the
+  // path crosses the terminator — only fits at z3, and inheriting whatever zoom
+  // the user happened to be at drops them onto an unrecognisable patch of the
+  // path. A link to an event should always open the same view of it.
+  const SELECT_ZOOM = 3;
+
   // Longitude span of the current viewport, padded by marginDeg on each side.
   function viewportLngSpan(map, marginDeg) {
     const b = map.getBounds();
@@ -703,7 +710,7 @@ const Eclipse = (() => {
   // ground even though they're ~one grid cell apart in (ξ,η). We bisect IN (ξ,η)
   // and project each sub-vertex (grid-scale segments are locally straight in ξ,η,
   // so no contour re-snap is needed) until the on-map Mercator chord ≤ maxMercDeg
-  // — the same discipline as the cached densifyRiseSet (bessel.mjs:2238).
+  // — the same discipline as the cached densifyRiseSet (tools/lib/bessel.mjs).
   //   The off-chord guard (build densifyByTime) does double duty: when the (ξ,η)
   // midpoint does NOT project between its endpoints, the segment isn't a stretch
   // but a PROJECTION SINGULARITY (the contour passing the geographic pole, where
@@ -769,25 +776,18 @@ const Eclipse = (() => {
     // iso-mag densifyContour, terminatorArcs) bisects and re-projects until each
     // on-map segment chord ≤ maxMercDeg — needed because sec φ stretches polar arcs
     // by ~3× @70° / ~6× @80° so a uniform parameter sweep facets at high latitude.
-    // Mirrors the cached densifyRiseSet pattern (build-bessel-curves.mjs:2117).
-    //   maxMercDeg shrinks as 1/2^z, so the adaptive bisection depth (and the
-    // vertex count it emits) grows exponentially with zoom — at z≈12 it dominates
-    // the whole shadow redraw (measured ~4.4 s, ~83% of it densification). Past
-    // Z_CAP the curve is already sub-pixel-smooth and finer steps only insert
-    // invisible collinear vertices, so freeze the densification density at Z_CAP's
-    // value for all higher zooms. This is applied through the SINGLE maxMercDeg that
-    // drives the whole contour family (umbra, iso-mag, terminator) — uniform, no
-    // per-line special-casing. The contour SHAPE is set by the zoom-independent
-    // magnitude field (fieldStep below), so capping cannot move/jitter any line; the
-    // only visible effect is a faint facet on near-straight segments at z>Z_CAP.
-    // Z_CAP=9 chosen by measurement: at z=12 the eclipse redraw is densify-dominated
-    // (~160 ms @cap 10 → ~83 ms @cap 9, a clean halving), and the resulting on-map
-    // vertex gap stays ≤1.5 km — identical to cap 10 at the penumbra and ~1/130th of
-    // the 200 km QC ceiling, so the contours are pixel-identical at every zoom where
-    // the cap engages (z≥9, where each contour's on-screen radius is already huge so
-    // the coarser step is sub-pixel). 9 keeps more faceting headroom at extreme zoom
-    // (z≥13) than 8 while still removing ~half the densify cost.
-    // Z_CAP is module-scoped (shared with redrawShadow's zoom-reuse gate).
+    // Mirrors the cached densifyRiseSet pattern (tools/lib/bessel.mjs).
+    //   maxMercDeg shrinks as 1/2^z, so bisection depth — and the vertex count it
+    // emits — grows exponentially with zoom, until densification dominates the whole
+    // shadow redraw. Past Z_CAP the curve is already sub-pixel-smooth and finer steps
+    // only insert invisible collinear vertices, so the density is frozen at Z_CAP's
+    // value for every higher zoom. Freezing is safe because the contour SHAPE comes
+    // from the zoom-independent magnitude field (fieldStep below), never from the
+    // densifier: capping cannot move or jitter a line, only leave a faint facet on
+    // near-straight segments. One maxMercDeg drives the whole contour family (umbra,
+    // iso-mag, terminator), so there is no per-line special-casing, and the frozen
+    // geometry is what lets redrawShadow reuse its result across zooms — hence Z_CAP
+    // being module-scoped rather than local.
     const zEff = Math.min(z, Z_CAP);
     const maxMercDeg = (4 * 360) / (256 * Math.pow(2, zEff));
 
@@ -1890,7 +1890,7 @@ const Eclipse = (() => {
       const p4Iso = isSolar ? e.p4 : e.times && e.times.p4;
       const doResetTime = !opts || opts.resetTime !== false;
       if (doResetTime && p1Iso && p4Iso && TimeState.lockRange) {
-        TimeState.lockRange(new Date(p1Iso), new Date(p4Iso));
+        TimeState.lockRange(new Date(p1Iso), new Date(p4Iso), new Date(peakTime));
       } else if (doResetTime) {
         TimeState.resetTo(new Date(peakTime));
       }
@@ -1922,7 +1922,7 @@ const Eclipse = (() => {
           const centerLng = map.getCenter().lng;
           while (peakLng - centerLng > 180) peakLng -= 360;
           while (peakLng - centerLng < -180) peakLng += 360;
-          map.flyTo([peakLat, peakLng], Math.max(map.getZoom(), 4));
+          map.flyTo([peakLat, peakLng], SELECT_ZOOM);
         }
         Sidebar.showEclipse(e, clearSelection);
       } else {

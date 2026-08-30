@@ -466,7 +466,7 @@ body {
   min-width: 720px;
 }
 
-/* --- Left column: readout --- */
+/* ---- Left Column: Readout ---- */
 .rail-read {
   flex: none;
   width: auto;
@@ -485,7 +485,7 @@ body {
   align-items: center;
 }
 
-/* --- Segmented date/time fields with hover steppers --- */
+/* ---- Segmented Date/Time Fields With Hover Steppers ---- */
 .tc-field {
   position: relative;
   display: inline-block;
@@ -680,7 +680,7 @@ body {
   color: var(--text-low, #8b909a);
 }
 
-/* --- Center column: engraved scale --- */
+/* ---- Center Column: Engraved Scale ---- */
 .scale {
   flex: 1;
   position: relative;
@@ -793,7 +793,7 @@ body {
   display: none;
 }
 
-/* --- Right column: controls --- */
+/* ---- Right Column: Controls ---- */
 /* margin-left adds 18px beyond the 18px flex gap so the timeline↔-1y gap is 36px,
    roughly balancing the timeline↔readout gap on the left. Ignored on narrow where
    .rail-ctrl is display:contents. */
@@ -2917,10 +2917,16 @@ html[lang='ja'] .rail-lang-label {
   background: var(--gilt-calm);
   box-shadow: inset 0 1px 1px rgba(0, 0, 0, 0.45);
 }
+/* Leaflet ships its <label> rows with no vertical padding, while the custom
+   overlay rows carry 2px — same font and line-height, so the sections read as
+   two different rhythms stacked in one panel. Padding the native rows to match
+   settles both at a 23.5px pitch, and picks the looser of the two so the hit
+   target grows rather than shrinks. */
 .leaflet-control-layers label {
   color: var(--fg-muted) !important;
   font-family: var(--font-serif) !important;
   font-size: 13px !important;
+  padding: 2px 0;
 }
 
 /* Section titles inside layer-control dropdown (replicates .info-block-title) */
@@ -3443,8 +3449,9 @@ html[lang='ja'] .rail-lang-label {
    • ≥769px  : full single row, all jump buttons (incl. ±1y/±1m) stay visible.
    • ≤768px  : collapsible bottom-drawer (see next block). */
 
-/* ===== Narrow screens (≤768px): the bottom rail becomes a collapsible drawer.
-   Layout (user-defined):
+/* ---- Narrow Screens (≤768px): Rail as a Collapsible Drawer ---- */
+
+/* Layout:
    • Collapsed (default): row 1 = the 24h timeline (full width); row 2 = Now (left)
      · date/time readout (centre) · language (right).
    • Expanded (tap #tc-handle): adds row 3 = -1y -1m -1d -1h [play] +1h +1d +1m +1y.
@@ -3454,7 +3461,7 @@ html[lang='ja'] .rail-lang-label {
    .rail-inner and can be placed by `order` across the original nesting — no DOM
    restructuring or duplicated buttons. State is persisted (sessionStorage) in
    js/app.js (_setRailExpanded). The date/time readout stays click-to-edit in both
-   states, so the date is still settable while collapsed. ===== */
+   states, so the date is still settable while collapsed. */
 @media (max-width: 768px) {
   /* overflow-x:clip clips horizontally without creating a block-formatting context,
      so overflow-y:visible is respected — the handle notch can protrude above. */
@@ -3555,15 +3562,11 @@ html[lang='ja'] .rail-lang-label {
      pulled in from both edges). Symmetric horizontal padding on Now and language
      keeps each roughly equidistant from the group edge and its divider.
      Dividers via border-left (no extra DOM). */
-  /* Four equal internal gaps (Now→div1, div1→date, tz→div2, div2→lang) all = the
-     8px flex column-gap: with zero horizontal padding each item's box hugs its
-     visible text, so the outer gaps are the column-gap and the inner gaps are the
-     readout/lang padding-left (both 8px). Zeroing #tc-now's h-padding also shrinks
-     its brass border-bottom (the "now" highlight) down to the text width. */
-  /* Four equal gaps: A(Now→div1)=col-gap(8)+nowPadR(4)=12,
-     B(div1→date)=readPadL=12, C(tz→div2)=readPadR(4)+col-gap(8)=12,
-     D(div2→lang)=langPadL=12. */
-  /* margin-right (not padding) keeps brass border-bottom flush with text. */
+  /* All four internal gaps come out at 12px: A(Now→div1)=col-gap(8)+nowMarginR(4),
+     B(div1→date)=readPadL(12), C(tz→div2)=readPadR(4)+col-gap(8), D(div2→lang)=
+     langPadL(12). #tc-now carries margin-right rather than padding-right so its
+     brass border-bottom (the "now" highlight) stays flush with the text instead of
+     stretching past it. */
   #tc-now {
     order: 2;
     flex: 0 0 auto;
@@ -4105,7 +4108,7 @@ body.day-mask-active .star-glare > div {
   box-shadow: 0 0 0 1px var(--gilt-ring);
 }
 
-/* ======== Asterism layer (hover-reveal celestite overlay) ======== */
+/* ---- Asterism Layer (Hover-Reveal Celestite Overlay) ---- */
 .aster-line {
   stroke: var(--asterism);
   stroke-width: 1.5;

@@ -489,12 +489,18 @@ const TimeState = (() => {
     get lockedRange() {
       return this._lockedRange;
     },
-    lockRange(from, to) {
+    lockRange(from, to, anchor) {
       if (!(from instanceof Date) || !(to instanceof Date)) return;
       if (to <= from) return;
       this._lockedRange = { from: new Date(from), to: new Date(to) };
-      // Re-anchor baseline to the midpoint so ±slider stays centered on G
-      baseline = new Date((from.getTime() + to.getTime()) / 2);
+      // Anchor where the caller says the event peaks, not at the middle of the
+      // window. An eclipse is not symmetric about greatest eclipse: on 2050-05-20
+      // the P1-P4 midpoint falls 4.6 s late, which parks the clock far enough past
+      // the greatest-eclipse instant for the live umbra to have moved 2.9 km off
+      // the ✶ that marks it — a visible offset from zoom 9 up.
+      const mid = (from.getTime() + to.getTime()) / 2;
+      const at = anchor instanceof Date ? anchor.getTime() : mid;
+      baseline = new Date(Math.min(to.getTime(), Math.max(from.getTime(), at)));
       offsetMinutes = 0;
       _notify(_compute());
     },

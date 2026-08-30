@@ -730,11 +730,10 @@ const Sky = (() => {
 
   // Return the set of k*360 longitude offsets needed to cover the *visible*
   // wrapped range given a geometry whose longitudes span [minLon, maxLon]
-  // after unwrap. R11 §3 viewport culling extended to SVG path renderers:
-  // clamp west/east to map viewport ∩ MAP_LNG_WEST/EAST, so at high zoom we
-  // only emit polylines for wraps actually visible (z=10: 1 wrap; z=2: 3).
-  // Previously this was always ~3 regardless of zoom, which piled up to
-  // ~14.7k constellation-line paths at z≥10 — the dominant pan-time cost.
+  // after unwrap. Clamp west/east to the map viewport ∩ MAP_LNG_WEST/EAST so at
+  // high zoom only the wraps actually visible emit polylines (z=10: 1 wrap;
+  // z=2: 3). An unclamped ~3 wraps at every zoom piled up to ~14.7k
+  // constellation-line paths at z≥10, the dominant pan-time cost.
   function wrapOffsets(minLon, maxLon) {
     let west = MAP_LNG_WEST,
       east = MAP_LNG_EAST;

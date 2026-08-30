@@ -313,7 +313,7 @@ const BesselRT = (() => {
   // governed by chord distance in (lng, mercatorY) space — NOT ground km. Near
   // the poles dy/dφ = sec φ blows up, so a short polar ground segment can still
   // be a long visible chord. The cached rise/set curves use the same metric
-  // (see densifyRiseSet in build-bessel-curves.mjs:2117-2170).
+  // (densifyRiseSet, in the build's tools/lib/bessel.mjs).
   function mercatorY(lat) {
     const p = Math.max(-89.9, Math.min(89.9, lat));
     return RAD2DEG * Math.log(Math.tan(Math.PI / 4 + (p * DEG2RAD) / 2));
@@ -633,7 +633,7 @@ const BesselRT = (() => {
     // never null past the horizon, so it closes the lens exactly as fundamentalToGeoSphere did.
     // fundamentalToGeoSphere is a *different* (spherical) inverse and was found to displace the
     // totality edge by ~10 km over Spain (up to ~40 km at grazing cusps) versus the true
-    // ellipsoid boundary (mag=1 there by definition) — see dbg-grazing-umbra.mjs.
+    // ellipsoid boundary, where mag = 1 by definition.
     const useEllipsoid = !anyOff && maxRho2 <= 0.997 * 0.997;
     const proj = useEllipsoid
       ? (p) => {
@@ -811,10 +811,9 @@ const BesselRT = (() => {
   }
 
   // ---- Runtime Quality Control ----
-  // Port of the offline curve-audit metrics (tools/check-limit-nesting.mjs:99 et
-  // al.) so the rendered shadow can be checked numerically — not just by eye in a
-  // screenshot. A sawtooth shows up as a high maxTurnDeg; a break shows up as a
-  // large maxGapKm.
+  // Port of the offline curve-audit metrics (tools/check-limit-nesting.mjs) so the
+  // rendered shadow can be checked numerically — not just by eye in a screenshot.
+  // A sawtooth shows up as a high maxTurnDeg; a break shows up as a large maxGapKm.
   function _havKm(a, b) {
     const R = 6371;
     const dLat = (b[0] - a[0]) * DEG2RAD;

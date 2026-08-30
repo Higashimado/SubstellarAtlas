@@ -34,6 +34,9 @@ const SkyCanvasLayer =
           onContextMenu: null, // (entry, ev) — right-click on a canvas star
           blendMode: 'lighter', // additive; falls back to 'screen' if too bright
           paneName: 'sky-stars',
+          // null = never repainted mid-pan, only once the view settles. Stars are sparse enough that losing them at a screen edge mid-pan is
+          // not noticeable, and this is the most expensive layer to repaint.
+          refreshPriority: null,
           // Oversize canvas relative to viewport so mid-drag pans don't
           // expose blank strips (Leaflet keeps the canvas in place via CSS transform
           // during the drag; only moveend triggers a redraw at the new position).
@@ -89,11 +92,17 @@ const SkyCanvasLayer =
             this
           );
 
-          // Forward star click via the map-level click handler.
+          // A pan can outrun the painted area entirely, and waiting for moveend
+          // then leaves the layer blank on screen for the rest of the gesture.
+          this._panTracker = CanvasRefresh.trackPan(this, this.options.refreshPriority);
           this._reset();
         },
 
         onRemove: function (map) {
+          if (this._panTracker) {
+            this._panTracker();
+            this._panTracker = null;
+          }
           if (this._canvas && this._canvas.parentNode) {
             this._canvas.parentNode.removeChild(this._canvas);
           }
@@ -178,7 +187,10 @@ const SkyCanvasLayer =
         _reset: function () {
           if (!this._map || !this._canvas) return;
           const size = this._map.getSize();
-          const padding = this.options.padding || 0;
+          // Resolution and oversize come from one shared policy, so the combined
+          // GPU working set of all canvas layers is owned in a single place.
+          const budget = CanvasBudget.resolve(this.options);
+          const padding = budget.padding;
           const padX = Math.round(size.x * padding);
           const padY = Math.round(size.y * padding);
           // Position canvas at (-padX, -padY) container pt so its TL is
@@ -193,7 +205,7 @@ const SkyCanvasLayer =
           // once R6 added padding. transformOrigin still set for safety.
           this._canvas.style.transformOrigin = '0 0';
 
-          const dpr = window.devicePixelRatio || 1;
+          const dpr = budget.dpr;
           const w = size.x + padX * 2;
           const h = size.y + padY * 2;
           if (this._canvas.width !== w * dpr || this._canvas.height !== h * dpr) {
@@ -458,7 +470,8 @@ const SkyCanvasLayer =
             G = (n >> 8) & 0xff,
             B = n & 0xff;
           if (kind === 'glow') {
-            // Spec §5.2 stops — tinted PSF.
+            // Tinted PSF — the same stop positions as the CSS glow gradient in
+            // luminosity.js, so canvas and DOM stars look identical.
             grad.addColorStop(0, 'rgba(' + R + ',' + G + ',' + B + ',1)');
             grad.addColorStop(0.35, 'rgba(' + R + ',' + G + ',' + B + ',0.95)');
             grad.addColorStop(0.55, 'rgba(' + R + ',' + G + ',' + B + ',0.55)');

@@ -17,8 +17,9 @@ window.EclipseGlyph = (function () {
   const CX = 20,
     CY = 20; // disk center
 
-  // Sky-view transform (§1.1 / §3.2): east on the left, north up. P measured
-  // from celestial north counterclockwise toward east.
+  // Sky-view transform: east on the left, north up — the orientation of a naked-eye
+  // view facing the body, not a map. P is measured from celestial north
+  // counterclockwise toward east.
   const skyOffset = (amp, pa) => ({ dx: -amp * Math.sin(pa), dy: -amp * Math.cos(pa) });
 
   const f = (x) => (+x).toFixed(3);

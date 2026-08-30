@@ -30,8 +30,9 @@ const Lum = (() => {
   const A_SPIKE = 8.0; // ray length per lnB above onset (px, ×zoomScale)
   const R_SPIKE_MAX = 60;
 
-  // Zoom scaling — 1.15^(z-Z_REF), Z_REF anchored to map's minZoom=2.
-  // Replaces prior linear 1 + 0.10·(z-3); see STAR_RENDERING_SPEC plan §4.
+  // Zoom scaling — 1.15^(z-Z_REF), Z_REF anchored to map's minZoom=2. Geometric,
+  // not the linear 1 + 0.10·(z-3) it replaced: a linear ramp flattens out at high
+  // zoom, so bright stars stopped growing while the map kept expanding under them.
   const Z_REF = 2;
   const ZOOM_BASE = 1.15;
   const ZOOM_K = 0.1; // kept for API compat — not used by new zoomScale
@@ -267,7 +268,7 @@ const Lum = (() => {
     Callisto: { core: '#fffae5', halo: '#fffae5', disk: null }, // 1.0, 0.979, 0.897
   };
 
-  // ---- Per-channel clip core color (spec §5) ----
+  // ---- Per-Channel Clip Core Color ----
   // knobs read from Lum.params with fallback to module constants —
   // lets the A/B helper at the bottom flip behaviour live without restart.
   function coreColor(baseTintHex, mag, zS) {
@@ -297,7 +298,7 @@ const Lum = (() => {
     return { core, halo: c.halo, disk: c.disk };
   }
 
-  // ---- Radial gradient CSS generators (spec §3) ----
+  // ---- Radial Gradient CSS Generators ----
 
   function _rgba(hex, alpha) {
     const [r, g, b] = _parseColor(hex);
@@ -316,9 +317,9 @@ const Lum = (() => {
 
   function glowGradientCSS(coreCol, tint, coreR, glowR) {
     if (glowR <= 0) return '';
-    // Spec §5.2 PSF stops: solid white core out to ~35%, then taper, then
-    // a thin tinted halo, then transparent. Brings clearer "solid white core + thin tinted wings"
-    // separation than the prior monotonic ramp.
+    // PSF stops: solid white core out to ~35%, then a taper, then a thin tinted
+    // halo, then transparent. The shoulder is what separates "solid white core +
+    // thin tinted wings"; a monotonic ramp blurs the two into one soft blob.
     const cF = Math.round((100 * coreR) / Math.max(glowR, 0.001));
     const stop1 = Math.min(cF, 35); // end of solid white core
     const stop2 = Math.min(Math.max(cF + 15, 50), 55); // transition shoulder
@@ -372,7 +373,7 @@ const Lum = (() => {
     return '#' + h(lr) + h(lg) + h(lb);
   }
 
-  // ---- Runtime-tunable knobs (spec §10) ----
+  // ---- Runtime-Tunable Knobs ----
   // Live-editable from devtools, e.g.:
   //   Lum.params.chromaScale = 0.5; Sky.update(TimeState.current);
   // Not persisted — refresh resets to defaults.
