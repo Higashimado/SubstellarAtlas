@@ -1,31 +1,22 @@
 /**
- * dso-render.js — Shared DSO (deep-sky object) sizing, color, and shape math.
- * Pure functions, no DOM. Single source of truth for glyph radius/orientation
- * so the canvas-drawn symbol (dso-canvas-layer.js) and the DOM label's
- * edge-tracking gap (sky.js) always agree on the same on-screen radius —
- * two independent radius computations previously drifted and left labels
- * anchored to a stale center-offset while the symbol scaled up.
- * Consumed by sky.js, dso-canvas-layer.js.
+ * dso-render.js — Deep-sky object sizing, color, and shape math (pure functions, no DOM).
+ *
+ * drawOpts is the only source of glyph radius for both the canvas symbol (dso-canvas-layer.js)
+ * and the label gap (sky.js); never compute a radius anywhere else.
  */
-const DsoRender = (() => {
-  // ---- Tuneable constants ----
 
-  // Fixed-glyph semi-axis (px) used once an object is scaled toward its true
-  // angular size (see drawOpts). Objects whose true angular radius in pixels
-  // exceeds this threshold are rendered at their true apparent size.
+const DsoRender = (() => {
+  // Glyph semi-axis (px); objects whose true angular radius exceeds it are drawn at true size.
   const GLYPH_R = 6;
 
-  // Maximum fill-opacity applied when a DSO reaches full angular size.
+  // Fill opacity at full angular size.
   const MAX_FILL = 0.2;
 
-  // Objects with major axis smaller than this (arcmin) can never reach GLYPH_R
-  // at any map zoom, so dynamic scaling is skipped for them.
+  // Objects with a major axis (arcmin) at or below this keep their per-type glyph radius.
   const SCALE_MIN_ARCMIN = 2;
 
-  // Pixel gap between a DSO glyph/disc edge and its name label.
+  // Pixel gap between a DSO glyph or disc edge and its name label.
   const LABEL_GAP = 3;
-
-  // ---- Type classification ----
 
   function isGalaxy(type) {
     return type === 'G' || type === 'GGroup' || type === 'GPair' || type === 'GTripl';
@@ -39,9 +30,6 @@ const DsoRender = (() => {
     return type === 'Neb' || type === 'HII' || type === 'SNR' || type === 'RfN';
   }
 
-  // ---- Color ----
-
-  // DSO color by type. GCl must be checked before the generic isGalaxy guard.
   function color(type) {
     if (type === 'GCl') return '#FFAA55';
     if (isDashedCircle(type)) return '#80C0FF';
@@ -50,10 +38,7 @@ const DsoRender = (() => {
     return '#AABBDD'; // Neb, HII, SNR, RfN, Other
   }
 
-  // Base glyph radius (px) for an object that hasn't crossed SCALE_MIN_ARCMIN's
-  // true-size threshold — a per-type default chosen for visual balance (PN's
-  // circle+spokes reads busy above r=3; the plain circle/square shapes carry
-  // more radius before crowding).
+  // Per-type glyph radius (px) for objects not scaled to true size.
   function baseR(type) {
     if (type === 'PN') return 3;
     if (isSquare(type)) return 5;
@@ -62,10 +47,7 @@ const DsoRender = (() => {
     return 5; // Nova/Other fallback (diamond)
   }
 
-  // ---- Angular size ----
-
-  // Major half-axis pixel radius for a DSO at a given Leaflet zoom, using the
-  // latitude (Dec) projection scale of the Web Mercator CRS.
+  // Major half-axis pixel radius at a Leaflet zoom, measured along Dec in Web Mercator.
   function angularPxR(map, d, zoom) {
     if (!d.size || !map) return 0;
     const halfDeg = d.size / 120; // arcmin → deg, halved
@@ -74,11 +56,7 @@ const DsoRender = (() => {
     return Math.abs(pt1.y - pt0.y);
   }
 
-  // ---- Shape / draw opts ----
-
-  // Fully-resolved draw geometry for a DSO at the given zoom: axis ratio,
-  // rotation, fill opacity, and radius. The single call both the canvas
-  // symbol and the DOM label's gap read, so they can never disagree.
+  // Draw geometry at a zoom: axis ratio, rotation, fill opacity, radius.
   function drawOpts(map, d, zoom) {
     const galaxy = isGalaxy(d.type);
     const sizedEntry = d.size != null && d.size > SCALE_MIN_ARCMIN;
@@ -86,7 +64,8 @@ const DsoRender = (() => {
     if (sizedEntry) {
       const pxR = angularPxR(map, d, zoom);
       r = Math.max(GLYPH_R, pxR);
-      // Fill ramps from 0 (glyph size) to MAX_FILL (one glyph-radius beyond threshold).
+
+      // Fill ramps from 0 at GLYPH_R to MAX_FILL at 2 × GLYPH_R.
       fillOpacity = MAX_FILL * Math.min(1, Math.max(0, (pxR - GLYPH_R) / GLYPH_R));
     } else {
       r = galaxy ? GLYPH_R : baseR(d.type);
@@ -94,8 +73,8 @@ const DsoRender = (() => {
     }
     if (galaxy) {
       const ar = d.minAx != null && d.size ? Math.max(0.15, Math.min(1, d.minAx / d.size)) : 0.5;
-      // PosAng (N→E) → rotation: rotDeg = PA − 90. SVG and canvas share the
-      // same Y-down clockwise-positive rotation convention, so no sign flip.
+
+      // Position angle (N→E) to rotation: rotDeg = PA − 90, clockwise-positive with Y down.
       const rotDeg = d.pa != null ? d.pa - 90 : 0;
       return { ar, rotDeg, fillOpacity, r, sizedEntry };
     }

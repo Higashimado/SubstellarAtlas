@@ -1,8 +1,10 @@
 /** places.js — GeoNames place search, reverse geocoding, and coordinate parsing. */
+
 const Places = (() => {
   const _t = typeof I18n !== 'undefined' ? I18n.t.bind(I18n) : (k) => k;
 
-  // ── State ──
+  // ---- State ----
+
   let _data = null;
   let _admin1Dict = null; // { "CN.30": ["Guangdong", "Province de...", ...] }
   let _loading = null;
@@ -11,7 +13,8 @@ const Places = (() => {
   let _lastReverse = null; // {row, dist, bearing, lat, lng}
   let _map = null;
 
-  // ── Locale helpers ──
+  // ---- Locale Helpers ----
+
   const LANG_IDX = { en: 0, fr: 1, es: 2, ja: 3, 'zh-Hans': 4, 'zh-Hant': 5 };
 
   function _langIndex() {
@@ -35,7 +38,8 @@ const Places = (() => {
     return names[idx] || names[0] || code;
   }
 
-  // ── Lazy loading ──
+  // ---- Lazy Loading ----
+
   function ensureLoaded() {
     if (_data) return Promise.resolve();
     if (_loading) return _loading;
@@ -58,7 +62,8 @@ const Places = (() => {
     _buildSearchIndex();
   }
 
-  // ── Spatial grid ──
+  // ---- Spatial Grid ----
+
   function _buildGrid() {
     _grid = new Map();
     const rows = _data.rows;
@@ -80,7 +85,7 @@ const Places = (() => {
     const highLat = Math.abs(lat) > 70;
 
     if (highLat) {
-      // At high latitudes, scan all longitudes in the latitude band
+      // Meridians converge here, so scan every longitude in the latitude band.
       for (let dLat = -1; dLat <= 1; dLat++) {
         const bLat = baseLat + dLat;
         for (let bLon = -180; bLon < 180; bLon++) {
@@ -92,6 +97,7 @@ const Places = (() => {
       for (let dLat = -1; dLat <= 1; dLat++) {
         for (let dLon = -1; dLon <= 1; dLon++) {
           let bLon = baseLon + dLon;
+
           // Antimeridian wrap
           if (bLon > 179) bLon -= 360;
           if (bLon < -180) bLon += 360;
@@ -103,7 +109,8 @@ const Places = (() => {
     return indices;
   }
 
-  // ── Reverse geocoding ──
+  // ---- Reverse Geocoding ----
+
   const COMPASS_KEYS = [
     'compass.n',
     'compass.ne',
@@ -149,12 +156,15 @@ const Places = (() => {
     return nf.format(km) + ' ' + _t('unit.km');
   }
 
-  function reverse(lat, lng) {
+  // Nearest catalogued place to a point, as { row, dist, bearing, lat, lng }; null before the
+  // catalog loads.
+  function _nearest(lat, lng) {
     if (!_data) return null;
     const lon = GeoUtils.normLng(lng);
 
     let candidates = _getCandidates(lat, lon);
-    // Fallback: if grid returns nothing (ocean/remote), brute-force all rows
+
+    // The grid is empty over ocean and remote areas; fall back to all rows.
     if (candidates.length === 0) {
       candidates = [];
       for (let i = 0; i < _data.rows.length; i++) candidates.push(i);
@@ -175,26 +185,36 @@ const Places = (() => {
     const row = _data.rows[bestIdx];
     const brng = _bearing(row[0], row[1], lat, lon);
 
-    _lastReverse = { row, dist: bestDist, bearing: brng, lat, lng };
-    return _lastReverse;
+    return { row, dist: bestDist, bearing: brng, lat, lng };
+  }
+
+  function reverse(lat, lng) {
+    const r = _nearest(lat, lng);
+    if (r) _lastReverse = r;
+    return r;
+  }
+
+  // "Xi'an" within 20 km of the city, else "36 km NE of Xi'an".
+  function _placeText({ row, dist, bearing }) {
+    const city = _cityName(row);
+    if (dist < 20) return city;
+    const dir = _compassDirWithPrefix(bearing);
+    const loc = typeof I18n !== 'undefined' ? I18n.getLocale() : 'en';
+    const isCJK = loc === 'zh-Hans' || loc === 'zh-CN' || loc === 'zh-Hant' || loc === 'zh-TW';
+    const cityVal = isCJK && /[A-Za-z]$/.test(city) ? city + ' ' : city;
+    return _t('place.bearing', { city: cityVal, dir, dist: _formatDist(dist) });
+  }
+
+  // The place line for a point other than the observer's, as plain text; '' before the catalog
+  // loads. Leaves the observer's place line alone.
+  function placeText(lat, lng) {
+    const r = _nearest(lat, lng);
+    return r ? _placeText(r) : '';
   }
 
   function getPlaceLineHtml() {
     if (!_lastReverse) return '';
-    const { row, dist, bearing } = _lastReverse;
-    const city = _cityName(row);
-
-    let text;
-    if (dist < 20) {
-      text = city;
-    } else {
-      const dir = _compassDirWithPrefix(bearing);
-      const loc = typeof I18n !== 'undefined' ? I18n.getLocale() : 'en';
-      const isCJK = loc === 'zh-Hans' || loc === 'zh-CN' || loc === 'zh-Hant' || loc === 'zh-TW';
-      const cityVal = isCJK && /[A-Za-z]$/.test(city) ? city + ' ' : city;
-      text = _t('place.bearing', { city: cityVal, dir, dist: _formatDist(dist) });
-    }
-    return '<div class="place-name">' + text + '</div>';
+    return '<div class="place-name">' + _placeText(_lastReverse) + '</div>';
   }
 
   function reverseAndRender(lat, lng) {
@@ -207,7 +227,8 @@ const Places = (() => {
     if (el) el.innerHTML = _lastReverse ? getPlaceLineHtml() : '';
   }
 
-  // ── Search index ──
+  // ---- Search Index ----
+
   function _normalize(str) {
     return str.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
   }
@@ -229,7 +250,8 @@ const Places = (() => {
         seen.add(ascii);
         _searchEntries.push({ norm: _normalize(ascii), original: ascii, rowIdx: i });
       }
-      // Extra search names (native name + other languages like de, pt, etc.)
+
+      // Extra names, such as the native name and other languages.
       const extras = rows[i][8];
       if (extras) {
         for (const ex of extras) {
@@ -248,7 +270,8 @@ const Places = (() => {
     return 0;
   }
 
-  // ── Coordinate parsing ──
+  // ---- Coordinate Parsing ----
+
   function _deg(axis) {
     return `(?<${axis}_deg>[+-]?\\d+\\.\\d+)°?`;
   }
@@ -301,10 +324,12 @@ const Places = (() => {
         const aAbs = Math.abs(a),
           bAbs = Math.abs(b);
         if (aAbs > 180 || bAbs > 180) return null;
+
         // One value > 90 → must be longitude
         if (aAbs > 90 && bAbs <= 90) return { lat: b, lon: a };
         if (bAbs > 90 && aAbs <= 90) return { lat: a, lon: b };
         if (aAbs > 90 && bAbs > 90) return null; // both > 90, invalid
+
         // Both ≤ 90 → ambiguous
         return {
           ambiguous: true,
@@ -379,7 +404,8 @@ const Places = (() => {
     });
   }
 
-  // ── Search box UI ──
+  // ---- Search Box UI ----
+
   function mountSearchBox(map) {
     _map = map;
 
@@ -398,10 +424,8 @@ const Places = (() => {
         input.setAttribute('aria-controls', 'places-results');
         input.setAttribute('aria-label', _t('search.placeholder'));
 
-        // Outer box owns the visual slab (background/ring/max-height) and holds
-        // two independent flex children — the scrollable option list and the
-        // credit footer below it — so the footer has its own reserved space
-        // instead of overlaying results that haven't scrolled into view yet.
+        // The outer box holds two flex children, the scrollable option list and the credit footer,
+        // so the footer never overlays results.
         const wrap = L.DomUtil.create('div', 'places-results', container);
         wrap.hidden = true;
 
@@ -441,11 +465,8 @@ const Places = (() => {
           return h + 'h ' + String(m).padStart(2, '0') + 'm, ' + sign + Math.abs(dec).toFixed(3) + '°';
         }
 
-        // Persistent GeoNames attribution — a `wrap` sibling of `list`, not a list
-        // <li>, so it sits in its own reserved footer space below the scrollable
-        // results rather than overlaying them. Not role="option" so keyboard
-        // navigation skips it. One node reused across renders (content re-set,
-        // not recreated) so a language switch mid-session still lands.
+        // GeoNames attribution. Not a list item, so keyboard navigation skips it; the node is
+        // reused and its content re-set on each render so a language switch takes effect.
         const credit = L.DomUtil.create('div', 'places-credit', wrap);
         credit.setAttribute('aria-hidden', 'true');
         credit.hidden = true;
@@ -478,8 +499,8 @@ const Places = (() => {
             if (r.isCelestial) {
               li.className = 'places-celestial';
               const meta = r.meta ? '<span class="places-meta">（' + r.meta + '）</span>' : '';
-              // Eclipses carry a ground point (umbral centre / sub-lunar point at
-              // greatest eclipse), not a fixed RA/Dec — show it as a geographic coord.
+
+              // Eclipses carry a ground point (sub-lunar at greatest eclipse), not RA/Dec.
               const coord =
                 r.kind === 'eclipse' && r.lat != null ? _fmtGeoCoord(r.lat, r.lng) : _fmtCelCoord(r.ra, r.dec);
               li.innerHTML =
@@ -551,27 +572,14 @@ const Places = (() => {
             window.enterLocationMode(r.lat, r.lng);
           }
 
-          // Lock + show the compass immediately (marker placed just above). The compass
-          // follows the flyTo via its own map 'move' subscription and re-syncs on moveend,
-          // so deferring to moveend is unnecessary — and unsafe: a near-zero flyTo may
-          // never fire moveend, leaving the observer unlocked (no c=1 in the permalink).
+          // Lock the compass now, never on moveend: a near-zero flyTo may not fire moveend and
+          // would leave the observer unlocked.
           if (typeof Observer !== 'undefined' && Observer.lockAndShowCompass) {
             Observer.lockAndShowCompass();
           }
           if (typeof Sidebar !== 'undefined' && Sidebar.show) {
             Sidebar.show(r.lat, r.lng);
           }
-          if (typeof LightPollution !== 'undefined' && LightPollution.fetch) {
-            LightPollution.fetch(r.lat, r.lng, 2024, (err, data) => {
-              if (err) {
-                Sidebar.showLightPollution({ outOfBounds: false, error: err.message });
-              } else {
-                Sidebar.showLightPollution(data);
-              }
-            });
-          }
-          // Reverse-geocode is funnelled through enterLocationMode (above) →
-          // Observer.place → onPlace, so it is not duplicated here.
         }
 
         function doSearch() {
@@ -593,7 +601,7 @@ const Places = (() => {
 
           const myId = ++queryId;
 
-          // Celestial results (gated by active layers) appear above place results.
+          // Celestial results, when their layers are active, precede place results.
           const celActive = typeof CelestialSearch !== 'undefined' && CelestialSearch.isActive();
           const celP = celActive
             ? CelestialSearch.ensureLoaded()
@@ -638,11 +646,10 @@ const Places = (() => {
           ensureLoaded().catch(() => {});
           if (input.value.trim()) doSearch();
         });
-        // Close on a mousedown outside the search container. NOT on input blur —
-        // blur-close would wipe the dropdown the instant the user presses the mouse
-        // on the credit text to select/copy it. Leaflet's disableClickPropagation
-        // (applied above) stops in-dropdown mousedowns from reaching document, so
-        // selecting text inside the dropdown keeps it open.
+
+        // Close on a mousedown outside the container, never on input blur: blur would close the
+        // dropdown while the user selects the credit text. disableClickPropagation keeps
+        // in-dropdown mousedowns from reaching document.
         document.addEventListener('mousedown', (e) => {
           if (!wrap.hidden && !container.contains(e.target)) closeDropdown();
         });
@@ -675,14 +682,11 @@ const Places = (() => {
 
     const ctrl = new SearchControl();
     ctrl.addTo(map);
-
-    // Store ref for i18n updates
     _searchCtrl = ctrl;
   }
 
   let _searchCtrl = null;
 
-  // ── i18n subscription ──
   if (typeof I18n !== 'undefined') {
     I18n.subscribe(() => {
       _updatePlaceLine();
@@ -697,6 +701,7 @@ const Places = (() => {
     reverse,
     reverseAndRender,
     getPlaceLineHtml,
+    placeText,
     search,
     mountSearchBox,
   };

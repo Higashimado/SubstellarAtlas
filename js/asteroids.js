@@ -1,19 +1,12 @@
 /**
- * asteroids.js — Plots numbered main-belt asteroids from Keplerian elements.
+ * asteroids.js — Numbered main-belt asteroids plotted from Keplerian elements.
  *
- * Solves each elliptical orbit, converts to geocentric RA/Dec and a sub-stellar
- * map point, and draws a magnitude-scaled point + optional label + info popup on
- * the shared sky panes. The roster is the closed set of asteroids whose peak
- * opposition brightness rivals the star catalog's depth (data/asteroids/
- * elements.json, built by tools/build-asteroids.mjs); a body fades in and out at
- * the same zoom-adaptive magnitude cutoff as a star of equal brightness, so the
- * layer stays coherent with the surrounding sky.
- *
- * Brightness uses the IAU H–G phase system (not the comet total-magnitude law),
- * so a solar-phase dimming is applied on top of the inverse-square distance term.
- *
- * Data sources: JPL Small-Body Database / MPC (orbital elements, H, G).
+ * Brightness follows the IAU two-parameter H–G phase system (Bowell et al. 1989).
+ * The roster is the offline asteroid builder's data/asteroids/elements.json (JPL
+ * Small-Body Database / MPC elements, H, G); a body appears at the same
+ * zoom-adaptive magnitude cutoff as a star of equal brightness.
  */
+
 const Asteroids = (() => {
   const _t =
     typeof I18n !== 'undefined'
@@ -32,23 +25,15 @@ const Asteroids = (() => {
   const AU_KM = 149597870.7;
   const COPY_OFFSETS = [-360, 0, 360];
 
-  // Traditional astronomical symbols for the first four numbered asteroids
-  // (Unicode Miscellaneous Symbols block U+26B3–26B6).
+  // Astronomical symbols for asteroids 1–4 (Unicode U+26B3–26B6).
   const SYMBOLS = { 1: '⚳', 2: '⚴', 3: '⚵', 4: '⚶' };
 
-  // Only the brightest asteroids get a standing label; below this the roster is
-  // too dense to name without clutter (the point still shows and stays clickable).
+  // Fainter asteroids keep their point but get no standing label (clutter).
   const LABEL_MAG_MAX = 8.5;
 
-  // High-zoom engraving reveal for Ceres/Vesta/Pallas (num ∈ {1,2,4}). The disk
-  // is sized off real apparent diameter through the planets' own footprint chain
-  // (diamKm → ground-footprint km → footprintPx), so it tracks distance (larger
-  // near opposition) and body size (Ceres > Vesta ≈ Pallas). Asteroid true disks
-  // are sub-pixel (< 1″) at every map zoom, so a fixed magnification lifts them
-  // into the visible range; the factor is held well below a planet disk so an
-  // asteroid never outsizes a planet. Reveal is keyed to the resulting px (not
-  // zoom), so a bright near body shows its disk before a faint far one — the same
-  // size-driven emergence the planet disks use.
+  // Engraving disk for Ceres/Vesta/Pallas (num 1, 2, 4), sized from apparent diameter.
+  // True disks are sub-pixel, so AST_DISK_MAGNIFY scales them up; keep it below planet disks.
+  // The reveal is keyed to the resulting px, not to zoom.
   const EARTH_R_KM = 6371.0;
   const AST_DISK_MAGNIFY = 26;
   const AST_REVEAL_FP_LO = 3; // px: disk begins to fade in
@@ -108,7 +93,7 @@ const Asteroids = (() => {
     return { x, y, z, r };
   }
 
-  // Earth heliocentric ecliptic position (Astronomy Engine when present).
+  // Earth heliocentric position, equatorial J2000 (Astronomy Engine when present).
   function earthPosition(jd) {
     if (typeof Astronomy !== 'undefined') {
       const time = Astronomy.MakeTime(new Date((jd - 2440587.5) * 86400000));
@@ -119,11 +104,8 @@ const Asteroids = (() => {
     return { x: -Math.cos(L), y: -Math.sin(L), z: 0 };
   }
 
-  // Geocentric equatorial RA/Dec (degrees). The asteroid arrives in heliocentric
-  // *ecliptic* coordinates (elements are ecliptic-referenced) while `earth` is the
-  // *equatorial* J2000 vector from Astronomy.HelioVector, so the asteroid must be
-  // rotated into the equatorial frame before differencing — mixing the two frames
-  // (subtract-then-rotate) throws the position off by tens of degrees.
+  // Geocentric equatorial RA/Dec (degrees). The asteroid is ecliptic and `earth` is
+  // equatorial: rotate the asteroid into the equatorial frame first, then subtract.
   function toRaDec(hx, hy, hz, earth) {
     const eps = 23.4393 * DEG;
     const axEq = hx;
@@ -138,8 +120,7 @@ const Asteroids = (() => {
     return { ra, dec, dist };
   }
 
-  // IAU H–G apparent visual magnitude. The phase term dims the body away from
-  // opposition; alpha is the Sun–asteroid–Earth angle (radians).
+  // IAU H–G apparent visual magnitude; alpha is the Sun–asteroid–Earth angle (radians).
   function apparentMag(a, r, delta, alpha) {
     const t = Math.tan(alpha / 2);
     const phi1 = Math.exp(-3.33 * Math.pow(t, 0.63));
@@ -148,15 +129,15 @@ const Asteroids = (() => {
     return a.H + 5 * Math.log10(r * delta) - 2.5 * Math.log10((1 - G) * phi1 + G * phi2);
   }
 
-  // Full propagated state: heliocentric position, RA/Dec, phase angle, magnitude.
-  // `earth` is optional: the per-frame batch render passes it once so 90+ bodies
-  // don't each recompute the same (relatively costly) Earth vector.
+  // Full state: heliocentric position, RA/Dec, phase angle, magnitude.
+  // `earth` is optional so the batch render can compute the Earth vector once.
   function _computeState(a, date, earth) {
     const jd = jdFromDate(date);
     if (!earth) earth = earthPosition(jd);
     const pos = asteroidPosition(a, jd);
     const rd = toRaDec(pos.x, pos.y, pos.z, earth);
     const R = Math.sqrt(earth.x * earth.x + earth.y * earth.y + earth.z * earth.z);
+
     // Law of cosines on the Sun–asteroid–Earth triangle for the phase angle.
     const cosAlpha = (pos.r * pos.r + rd.dist * rd.dist - R * R) / (2 * pos.r * rd.dist);
     const alpha = Math.acos(Math.max(-1, Math.min(1, cosAlpha)));
@@ -300,7 +281,7 @@ const Asteroids = (() => {
     _popup.setLatLng(latlng).setContent(_popupBuilder()).openOn(_map);
   }
 
-  // Open the info popup at `latlng` (used by celestial search).
+  // Open the info popup at `latlng`.
   function showSearchPopup(a, date, latlng, map) {
     const m = map || _map;
     if (!m) return;
@@ -341,8 +322,8 @@ const Asteroids = (() => {
         const hasEngraving =
           isMain && typeof Planets !== 'undefined' && typeof Planets.buildEngravingIconLOD === 'function';
         const astId = a.name.toLowerCase();
-        // Ground footprint (km) subtended by the disk, then screen px via the
-        // planets' chain, magnified into the visible range (see constants above).
+
+        // Ground footprint (km) subtended by the disk, then screen px via Lum.footprintPx.
         const fpKm = hasEngraving && a.diamKm ? (EARTH_R_KM * a.diamKm) / (st.rd.dist * AU_KM) : 0;
         const fpPx = fpKm ? Math.round(Lum.footprintPx(zoom, fpKm, lat) * AST_DISK_MAGNIFY) : 0;
         const reveal = fpPx ? Lum.smoothstep(AST_REVEAL_FP_LO, AST_REVEAL_FP_HI, fpPx) : 0;
@@ -435,7 +416,7 @@ const Asteroids = (() => {
             });
             const lblM = L.marker(latlng, {
               icon: lblIcon,
-              pane: 'sky-labels',
+              pane: 'small-body-labels',
               interactive: false,
               keyboard: false,
             });
@@ -480,9 +461,8 @@ const Asteroids = (() => {
     return _loadPromise;
   }
 
-  // Sub-stellar point {lat,lng} for a named asteroid (by `id` = name.toLowerCase()),
-  // used by Planets.getSearchLatLng for trajectory sampling and event-card jumps.
-  // Returns null if the element is not in the loaded roster.
+  // Sub-stellar point {lat,lng} for the asteroid whose `id` is name.toLowerCase().
+  // Returns null if it is not in the loaded roster.
   function subPointById(id, date) {
     const a = _asteroids.find((x) => x.name.toLowerCase() === id);
     if (!a) {
@@ -543,12 +523,8 @@ const Asteroids = (() => {
     }
   }
 
-  // Whether the on-map dot/engraving for asteroid `id` actually paints at the
-  // current instant and zoom: the layer must be shown AND the body must clear the
-  // zoom-adaptive magnitude cutoff (the same gate _render applies per frame). The
-  // body-trajectory overlay queries this to decide whether to draw a tick at the
-  // anchor (current) date — normally suppressed so it never occludes the body's own
-  // marker, but when no dot renders the ribbon would otherwise have no "you are here".
+  // Whether asteroid `id` paints now: the layer is on and the body clears the
+  // same magnitude cutoff _render applies.
   function isDotVisible(id, date) {
     if (!isOn()) return false;
     const a = _asteroids.find((x) => x.name.toLowerCase() === id);

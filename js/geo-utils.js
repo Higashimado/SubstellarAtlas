@@ -1,18 +1,20 @@
 /**
  * geo-utils.js — Shared geographic computation utilities.
+ *
+ * Longitude is east-positive; the map's world-wrap range is −200°…+520°. Unwrap longitudes
+ * against the previous point, never per point on its own.
  */
+
 const GeoUtils = (() => {
   const DEG = Math.PI / 180;
+
   // ` data-gloss="…"` attribute for a term label (shared themed glossary tooltip).
   function _glossAttr(slug) {
     return typeof I18n !== 'undefined' ? I18n.glossAttr(slug) : '';
   }
 
-  // Split a polyline at:
-  //   – null-lng sentinels (a sample at the pole where lng is undefined — callers
-  //     emit these so the renderer leaves a clean gap, not an arbitrary pole chord),
-  //   – antimeridian crossings (|ΔLng| > 180°),
-  //   – polar wraps (both ends within 15° of a pole + ΔLng > 60°).
+  // Splits at null-lng sentinels (leave a renderer gap), antimeridian jumps (|ΔLng| > 180°) and
+  // polar wraps (both ends within 15° of a pole, ΔLng > 60°).
   function splitAtAntimeridian(pts) {
     const out = [];
     let cur = [];
@@ -38,10 +40,12 @@ const GeoUtils = (() => {
     return out;
   }
 
+  // Normalises longitude to [-180, 180).
   function normLng(lng) {
     return (((lng % 360) + 540) % 360) - 180;
   }
 
+  // Offsets k·360 for which [minLon, maxLon] intersects the world-wrap range −200…+520.
   function wrapOffsets(minLon, maxLon) {
     const offsets = [];
     for (let k = -1; k <= 2; k++) {
@@ -52,6 +56,7 @@ const GeoUtils = (() => {
     return offsets;
   }
 
+  // Great-circle distance in km (haversine, R = 6371 km).
   function haversine(lat1, lng1, lat2, lng2) {
     const dLat = (lat2 - lat1) * DEG;
     const dLng = (lng2 - lng1) * DEG;
@@ -59,6 +64,7 @@ const GeoUtils = (() => {
     return 6371 * 2 * Math.asin(Math.sqrt(a));
   }
 
+  // Point distKm along a bearing from (lat, lng) on a sphere; returns [lat, lng].
   function destination(lat, lng, bearingDeg, distKm) {
     const R = 6371;
     const d = distKm / R;
@@ -87,12 +93,9 @@ const GeoUtils = (() => {
     try {
       const time = Astronomy.MakeTime(date);
       const observer = new Astronomy.Observer(obs.lat, obs.lng, 0);
-      // A resolvable body (sun/moon/planet): take its topocentric apparent altitude
-      // via Equator (observer + of-date + aberration) → Horizon 'normal' (refraction),
-      // so the card matches the compass ray. This folds in horizontal parallax —
-      // ~0.9° for the Moon — which a geocentric altitude would miss. Fixed inputs
-      // (stars/DSOs, planetary moons) pass no body: a direction at infinity, taken
-      // straight to the horizon.
+
+      // With a body: topocentric apparent altitude (parallax, aberration, refraction) so the card
+      // matches the compass ray. Without: a fixed direction at infinity (stars, DSOs, moons).
       const hor =
         body != null
           ? (function () {
@@ -115,8 +118,7 @@ const GeoUtils = (() => {
     return d + '° ' + String(m).padStart(2, '0') + '′ ' + String(s).padStart(2, '0') + '″';
   }
 
-  // Right ascension: degrees → "hh h mm m ss s" (sidereal hours).
-  // Carries seconds → minutes → hours when rounding pushes a component to 60.
+  // Right ascension degrees → "05h 03m 04s"; rounding carries into minutes and hours.
   function fmtRA(deg) {
     let h = deg / 15;
     h = ((h % 24) + 24) % 24;
@@ -155,8 +157,9 @@ const GeoUtils = (() => {
   }
 
   function compassDir(az) {
-    const dirs = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];
-    return dirs[Math.round((((az % 360) + 360) % 360) / 22.5) % 16];
+    const dirs = ['n', 'nne', 'ne', 'ene', 'e', 'ese', 'se', 'sse', 's', 'ssw', 'sw', 'wsw', 'w', 'wnw', 'nw', 'nnw'];
+    const dir = dirs[Math.round((((az % 360) + 360) % 360) / 22.5) % 16];
+    return typeof I18n !== 'undefined' ? I18n.t('compass.' + dir) : dir.toUpperCase();
   }
 
   function buildSkyInfoHTML(raDeg, decDeg, date, _t, body) {
@@ -167,10 +170,8 @@ const GeoUtils = (() => {
     date = date || (typeof TimeState !== 'undefined' ? TimeState.current : new Date());
     let html = '';
 
-    // For a resolvable body the sub-point must use OF-DATE geocentric RA/Dec (rotate
-    // the EQJ vector to EQD) so it pairs with GAST inside subStellarPoint and lands
-    // where the body glyph is drawn; the raDeg/decDeg passed in are J2000 (catalog
-    // convention for the displayed RA/Dec rows) and would trail by ~0.4° precession.
+    // A body's sub-point needs of-date RA/Dec (EQJ → EQD) to pair with GAST in subStellarPoint;
+    // the J2000 raDeg/decDeg passed in would trail by precession.
     let subRa = raDeg,
       subDec = decDeg;
     if (body != null) {
@@ -221,9 +222,9 @@ const GeoUtils = (() => {
       try {
         const aTime = Astronomy.MakeTime(date);
         const observer = new Astronomy.Observer(obs.observer.lat, obs.observer.lng, 0);
-        // Rise/set from the real body when resolvable — the Moon moves ~0.5°/h, so a
-        // frozen fixed-star at its current RA/Dec mistimes moonrise/set by tens of
-        // minutes. Stars/DSOs (no body) use the fixed-direction DefineStar path.
+
+        // Rise/set from the real body when given: a fixed star at the Moon's current RA/Dec would
+        // mistime it. Stars/DSOs use the fixed-direction DefineStar path.
         let rise, set;
         if (body != null) {
           rise = Astronomy.SearchRiseSet(body, observer, +1, aTime, 1);
@@ -322,10 +323,8 @@ const GeoUtils = (() => {
     return html;
   }
 
-  // Data-source attribution footer for celestial info cards. `sources` is an
-  // array of { name, url }; names are language-neutral proper nouns (catalog /
-  // engine names) joined by ' · '. Falsy entries are skipped so callers can
-  // pass a conditional source inline (e.g. Stellarium only in zh locales).
+  // Attribution footer for info cards. `sources` is [{ name, url }] joined by ' · '; falsy
+  // entries are skipped.
   function cardCredits(sources) {
     const parts = (sources || []).filter(Boolean).map(function (s) {
       return s.url ? '<a href="' + s.url + '" target="_blank" rel="noopener">' + s.name + '</a>' : s.name;
@@ -359,15 +358,9 @@ const GeoUtils = (() => {
     return '#' + ((1 << 24) | (r << 16) | (g << 8) | bl).toString(16).slice(1);
   }
 
-  // Split a continuous (unwrapped) polyline into runs of near-constant day
-  // strength so each run can be stroked with its own night→day lerped colour
-  // (an SVG polyline has a single stroke colour). Adjacent runs share their
-  // boundary vertex so there is no visual gap. Returns [{ pts, t }] where t is
-  // the run's representative dayStrength (0=night .. 1=day). When the day mask
-  // is hidden or no date is available, returns a single run with t=0 — i.e.
-  // pixel-identical to the pre-existing fixed-colour rendering, zero extra
-  // trig. The subsolar point is fetched once and the altitude formula inlined,
-  // since per-point sunAltAtPoint would re-run the (expensive) astronomy ops.
+  // Splits an unwrapped polyline into runs of near-constant dayStrength: [{ pts, t }], t 0 (night)
+  // to 1 (day). Adjacent runs share a boundary vertex. Day mask hidden or no date: one run, t=0.
+  // The altitude formula is inlined: per-point sunAltAtPoint would repeat the subsolar lookup.
   function dayStrengthRuns(pts, date, bucket) {
     bucket = bucket || 0.15;
     if (!pts || pts.length < 2 || !window._dayMaskVisible || !date || typeof window.getSubsolarLatLng !== 'function') {
@@ -393,8 +386,8 @@ const GeoUtils = (() => {
     for (let i = 1; i < pts.length; i++) {
       const idx = bIdx(pts[i]);
       if (idx !== curIdx) {
-        runs.push(mkRun(pts.slice(start, i + 1))); // include boundary vertex
-        start = i; // next run shares it
+        runs.push(mkRun(pts.slice(start, i + 1)));
+        start = i;
         curIdx = idx;
       }
     }
@@ -402,9 +395,7 @@ const GeoUtils = (() => {
     return runs;
   }
 
-  // Day strength (0..1) at a short segment's midpoint — for tick marks too
-  // small to be worth splitting. Guarded like dayStrengthRuns: 0 when the day
-  // mask is hidden, so callers fall back to the night colour.
+  // dayStrength at a short segment's midpoint; 0 when the day mask is hidden.
   function dayStrengthAtMid(pts, date) {
     if (!pts || !pts.length || !window._dayMaskVisible || !date || typeof window.getSubsolarLatLng !== 'function')
       return 0;
@@ -412,14 +403,14 @@ const GeoUtils = (() => {
     return dayStrength(sunAltAtPoint(m[0], m[1], date));
   }
 
-  // Filter [-720,-360,0,360,720] to wraps whose lng range intersects the viewport.
-  // Mirrors map.js visibleWrapsFromBounds; placed here so factory modules loaded
-  // before map.js can call GeoUtils.visibleWrapsFromBounds without a load-order dep.
-  function visibleWrapsFromBounds(m) {
+  // Wrap offsets from [-720, -360, 0, 360, 720] whose lng range, widened by padDeg (default 0),
+  // intersects the viewport. MUST equal visibleWrapsFromBounds in map.js.
+  function visibleWrapsFromBounds(m, padDeg) {
     if (!m || typeof m.getBounds !== 'function') return [0];
+    const pad = padDeg || 0;
     const b = m.getBounds();
-    const west = b.getWest(),
-      east = b.getEast();
+    const west = b.getWest() - pad,
+      east = b.getEast() + pad;
     const ALL = [-720, -360, 0, 360, 720];
     const out = [];
     for (let i = 0; i < ALL.length; i++) {
@@ -429,38 +420,51 @@ const GeoUtils = (() => {
     return out.length ? out : [0];
   }
 
-  // A moveend-rebuild key for viewport-culled overlays. visibleWrapsFromBounds alone is
-  // too coarse: it only changes when a pan crosses a 360° world-copy boundary, so an
-  // intra-wrap pan that reveals new sky was silently skipped. When the viewport spans
-  // less than 360° (i.e. culling is live), a coarse 256px viewport bucket is folded
-  // into the key so intra-wrap pans that scroll new objects into view still trigger
-  // a rebuild; full-globe views stay viewport-agnostic and negligible pans short-circuit.
+  // Screen pixels the view centre may drift before viewportRebuildKey changes.
+  const REBUILD_BUCKET_PX = 256;
+
+  // Rebuild key for viewport-culled overlays. Wraps alone change only across 360° copies, so a
+  // 256px viewport bucket is added when the viewport spans less than 360°; full-globe views
+  // stay viewport-agnostic.
   function viewportRebuildKey(m) {
     const wraps = visibleWrapsFromBounds(m).join(',');
     if (!m || typeof m.getBounds !== 'function') return wraps;
     const b = m.getBounds();
     if (b.getEast() - b.getWest() >= 360) return wraps;
     const ctr = m.project(m.getCenter());
-    return wraps + '|' + m.getZoom() + ':' + Math.round(ctr.x / 256) + ':' + Math.round(ctr.y / 256);
+    return (
+      wraps +
+      '|' +
+      m.getZoom() +
+      ':' +
+      Math.round(ctr.x / REBUILD_BUCKET_PX) +
+      ':' +
+      Math.round(ctr.y / REBUILD_BUCKET_PX)
+    );
+  }
+
+  // Degrees of longitude in one rebuild bucket at the current zoom. A layer gated by
+  // viewportRebuildKey MUST cull with at least this much slack per side, or a pan that stays
+  // inside one bucket exposes a strip the last rebuild skipped.
+  function rebuildSlackDeg(m) {
+    if (!m || typeof m.getZoom !== 'function') return 0;
+    return (REBUILD_BUCKET_PX * 360) / (256 * Math.pow(2, m.getZoom()));
   }
 
   // ---- Great-Circle Overlay Helpers ----
-  // These three were byte-identical clones inside great-circle-layer.js and
-  // ecliptic.js; consolidated here so the single curve-rendering recipe has one home.
-
-  // Project an [[ra,dec],…] table to [[lat,lng],…] sub-stellar points at `date`.
+  // Project an [[ra,dec],…] table to [[lat,lng],…] sub-stellar points at `date`. Sidereal time is
+  // evaluated once: per-row subStellarPoint calls would repeat it hundreds of times per tick.
   function projectSubStellarTable(table, date) {
+    const gmst = Astronomy.SiderealTime(date) * 15;
     const pts = new Array(table.length);
     for (let i = 0; i < table.length; i++) {
-      const sp = subStellarPoint(table[i][0], table[i][1], date);
-      pts[i] = [sp.lat, sp.lng];
+      pts[i] = [table[i][1], normLng(table[i][0] - gmst)];
     }
     return pts;
   }
 
-  // Unwrap a polyline's longitudes for adjacent-point continuity (each point takes
-  // the ±360 representative nearest its predecessor) so a curve crossing the
-  // antimeridian stays continuous when Leaflet draws it.
+  // Each point takes the ±360 representative of its longitude nearest its predecessor, so a
+  // curve crossing the antimeridian stays continuous.
   function unwrapLngContinuity(pts) {
     const out = new Array(pts.length);
     out[0] = pts[0];
@@ -475,18 +479,17 @@ const GeoUtils = (() => {
     return out;
   }
 
-  // World-copy offsets (multiples of 360°) at which `base` (an unwrapped [lat,lng]
-  // table) overlaps the visible span — viewport bounds clamped to MAP_LNG_WEST/EAST.
-  // `map` may be null (then only the map-span clamp applies). At z≈10 typically 1 wrap.
+  // World-copy offsets (multiples of 360°) at which `base` overlaps the viewport widened by one
+  // viewport width per side, clamped to MAP_LNG_WEST/EAST (−200…+520). The slack draws the next
+  // copy ahead of a drag and exceeds the 256px bucket of viewportRebuildKey. `map` may be null.
   function visibleWrapOffsets(base, map) {
     let W = typeof MAP_LNG_WEST !== 'undefined' ? MAP_LNG_WEST : -200;
     let E = typeof MAP_LNG_EAST !== 'undefined' ? MAP_LNG_EAST : 520;
     if (map) {
       const b = map.getBounds();
-      const vw = b.getWest(),
-        ve = b.getEast();
-      if (vw > W) W = vw;
-      if (ve < E) E = ve;
+      const span = b.getEast() - b.getWest();
+      W = Math.max(W, b.getWest() - span);
+      E = Math.min(E, b.getEast() + span);
     }
     let lo = Infinity,
       hi = -Infinity;
@@ -502,6 +505,322 @@ const GeoUtils = (() => {
       out.push(off);
     }
     return out.length ? out : [0];
+  }
+
+  // ---- Polyline Pool ----
+
+  // Reuses the polylines of `group` slot by slot in draw order across rebuilds. Every polyline in
+  // one pool MUST share pane and interactivity, which setStyle cannot change. onCreate(polyline)
+  // runs once per new slot.
+  function createPolylinePool(group, onCreate) {
+    const pool = [];
+    let used = 0;
+    return {
+      begin() {
+        used = 0;
+      },
+      line(latlngs, style) {
+        let pl = pool[used];
+        if (pl) {
+          pl.setLatLngs(latlngs);
+          const o = pl.options;
+          if (o.color !== style.color || o.weight !== style.weight || o.opacity !== style.opacity) pl.setStyle(style);
+        } else {
+          pl = L.polyline(latlngs, style).addTo(group);
+          pool.push(pl);
+          if (onCreate) onCreate(pl);
+        }
+        used++;
+        return pl;
+      },
+
+      // Drops the slots this rebuild did not use.
+      end() {
+        while (pool.length > used) group.removeLayer(pool.pop());
+      },
+    };
+  }
+
+  // ---- Settle Reveal ----
+
+  // A zoom or pan settle rebuilds sky overlays wholesale, so the part a culled build had not drawn
+  // appears in one frame. While settling() runs, newly drawn pieces fade in instead; time steps and
+  // toggles rebuild outside it and stay instant.
+  let _settleDepth = 0;
+  let _pendingReveal = [];
+
+  // Paths fading in, keyed to their box: { box, g, observer, closed }.
+  const _boxed = new Map();
+  const REVEAL_BOX_MAX_MS = 1000;
+
+  function settling(fn) {
+    _settleDepth++;
+    try {
+      return fn();
+    } finally {
+      if (--_settleDepth === 0) _flushReveals();
+    }
+  }
+
+  function isSettling() {
+    return _settleDepth > 0;
+  }
+
+  // One-shot CSS fade-in; the class comes off at animationend, so a later re-insertion does not
+  // replay it.
+  function _fadeEl(el) {
+    if (el.classList.contains('sky-reveal')) return;
+    el.classList.add('sky-reveal');
+    el.addEventListener('animationend', () => el.classList.remove('sky-reveal'), { once: true });
+  }
+
+  // Fades a layer's element in; during a settle it is queued until the settle ends.
+  function revealLayer(layer) {
+    const el = layer && layer.getElement && layer.getElement();
+    if (!el) return;
+    if (_settleDepth > 0) _pendingReveal.push(el);
+    else _fadeEl(el);
+  }
+
+  // HTML labels fade one by one. SVG paths cannot: any opacity change inside an <svg> repaints all
+  // of it every frame. A settle's new paths move into a twin <svg> in a box div beside their own,
+  // and the box fades as one layer.
+  function _flushReveals() {
+    if (_reducedMotion()) {
+      _pendingReveal = [];
+      return;
+    }
+    const bySvg = new Map();
+    for (const el of _pendingReveal) {
+      if (!el.isConnected) continue;
+      const svg = el instanceof SVGElement ? el.ownerSVGElement : null;
+      if (!svg) {
+        _fadeEl(el);
+        continue;
+      }
+      if (!bySvg.has(svg)) bySvg.set(svg, []);
+      bySvg.get(svg).push(el);
+    }
+    _pendingReveal = [];
+    for (const [svg, paths] of bySvg) _boxPaths(svg, paths);
+  }
+
+  function _reducedMotion() {
+    return typeof LayerFade !== 'undefined' && LayerFade.reducedMotion();
+  }
+
+  function _boxPaths(svg, paths) {
+    const home = svg.firstChild;
+    if (!home) return;
+    const twin = svg.cloneNode(false);
+    const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+    twin.appendChild(g);
+    const box = document.createElement('div');
+    box.className = 'sky-reveal-box sky-reveal';
+    box.appendChild(twin);
+    svg.parentNode.insertBefore(box, svg.nextSibling);
+
+    // The renderer moves and resizes its <svg> on each view change, the zoom animation included;
+    // mirroring each changed attribute keeps the twin's coordinate frame identical.
+    const observer = new MutationObserver((records) => {
+      for (const { attributeName: name } of records) {
+        const value = svg.getAttribute(name);
+        if (value === null) twin.removeAttribute(name);
+        else twin.setAttribute(name, value);
+      }
+    });
+    observer.observe(svg, { attributes: true });
+
+    // A placeholder holds each path's place, so the paths return in their original paint order.
+    const rec = { box, g, observer };
+    const frag = document.createDocumentFragment();
+    for (const p of paths) {
+      if (_boxed.has(p)) continue;
+      p._revealHold = document.createComment('');
+      p.replaceWith(p._revealHold);
+      frag.appendChild(p);
+      _boxed.set(p, rec);
+    }
+    g.appendChild(frag);
+
+    // The timer covers a page whose animations never end, e.g. one in a hidden tab.
+    box.addEventListener('animationend', () => _closeBox(rec), { once: true });
+    setTimeout(() => _closeBox(rec), REVEAL_BOX_MAX_MS);
+  }
+
+  // Returns one path to its placeholder; a path the renderer removed meanwhile drops it.
+  function _unbox(p) {
+    const rec = _boxed.get(p);
+    if (!rec) return;
+    _boxed.delete(p);
+    const hold = p._revealHold;
+    p._revealHold = null;
+    if (p.parentNode === rec.g) hold.replaceWith(p);
+    else hold.remove();
+  }
+
+  function _closeBox(rec) {
+    if (rec.closed) return;
+    rec.closed = true;
+    rec.observer.disconnect();
+    for (const p of [...rec.g.childNodes]) _unbox(p);
+    for (const [p, r] of _boxed) if (r === rec) _unbox(p);
+    rec.box.remove();
+  }
+
+  // Cuts a polyline at longitudes W and E, interpolating a vertex on each crossing so the pieces
+  // abut without overlap. Returns [{ pts, inside }] in draw order.
+  function _splitAtSpan(pts, W, E) {
+    const P = [pts[0]];
+    for (let i = 1; i < pts.length; i++) {
+      const a = pts[i - 1];
+      const b = pts[i];
+      const cuts = [];
+      for (const x of [W, E]) {
+        if ((a[1] - x) * (b[1] - x) < 0) cuts.push((x - a[1]) / (b[1] - a[1]));
+      }
+      cuts.sort((p, q) => p - q);
+      for (const t of cuts) P.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
+      P.push(b);
+    }
+
+    // Classify by segment midpoint, which a vertex sitting exactly on W or E cannot mislead.
+    const out = [];
+    let cur = [P[0]];
+    let curIn = null;
+    for (let i = 1; i < P.length; i++) {
+      const mid = (P[i - 1][1] + P[i][1]) / 2;
+      const inside = mid >= W && mid <= E;
+      if (curIn === null) curIn = inside;
+      else if (inside !== curIn) {
+        out.push({ pts: cur, inside: curIn });
+        cur = [P[i - 1]];
+        curIn = inside;
+      }
+      cur.push(P[i]);
+    }
+    out.push({ pts: cur, inside: curIn !== false });
+    return out;
+  }
+
+  // Per-layer memory of the previous build. Ticks and labels are matched by identity key; rails and
+  // curves by the longitude window [west, east] the previous build drew them across.
+  function createRevealTracker() {
+    let prevKeys = null;
+    let keys = new Set();
+    let prevSpan = null;
+
+    // A pooled path may come back holding an old piece while its last fade still runs; end its fade
+    // so it shows at once.
+    function settle(layer, fresh) {
+      if (fresh && _settleDepth > 0) {
+        revealLayer(layer);
+        return;
+      }
+
+      // Runs for every piece of every time-step rebuild, so it writes nothing that is not set:
+      // classList.remove rewrites the class attribute even when the token is absent.
+      const el = layer && layer.getElement && layer.getElement();
+      if (!el) return;
+      if (el.classList.contains('sky-reveal')) el.classList.remove('sky-reveal');
+      if (_boxed.size) _unbox(el);
+    }
+
+    return {
+      begin() {
+        keys = new Set();
+      },
+
+      // Records a keyed piece; on a settle it fades in when the previous build lacked the key.
+      mark(key, layer) {
+        keys.add(key);
+        settle(layer, prevKeys !== null && !prevKeys.has(key));
+        return layer;
+      },
+
+      // Pieces of a rail polyline; outside the previous window they fade in on a settle. Outside a
+      // settle the polyline comes back whole.
+      split(pts) {
+        if (_settleDepth === 0 || !prevSpan || pts.length < 2) return [{ pts, inside: true }];
+        return _splitAtSpan(pts, prevSpan[0], prevSpan[1]);
+      },
+
+      // Draws a piece returned by split().
+      piece(layer, piece) {
+        settle(layer, !piece.inside);
+        return layer;
+      },
+
+      // west and east bound what this build drew its rails across.
+      end(west, east) {
+        prevKeys = keys;
+        prevSpan = [west, east];
+      },
+    };
+  }
+
+  // ---- Sky Drift ----
+
+  // A star-fixed point sits at longitude RA − GMST, so a time step shifts all star-fixed overlays
+  // by one pixel offset; the panes translate by it instead of rebuilding. The panes MUST hold
+  // nothing else and MUST NOT carry a clip-path (it would travel with them).
+  function createSkyDrift(map, paneNames) {
+    let baseGmst = null;
+    let baseZoom = null;
+    let baseOriginX = 0;
+    let dx = 0;
+
+    function apply(px) {
+      dx = px;
+      const t = px ? 'translate3d(' + px + 'px,0,0)' : '';
+      for (const name of paneNames) {
+        const pane = map.getPane(name);
+        if (!pane) continue;
+        pane.style.transform = t;
+
+        // Read by consumers that place elements from layer points, e.g. the label collider.
+        pane._driftX = px;
+      }
+    }
+
+    function reach() {
+      return Math.min(REBUILD_BUCKET_PX * 0.75, map.getSize().x * 0.4);
+    }
+
+    // Pixel offset of the drawn geometry from the viewport it was culled to.
+    function lag() {
+      return map.getPixelBounds().min.x - baseOriginX - dx;
+    }
+
+    return {
+      // Records the GMST and view a full build drew for, and clears the offset.
+      reset(gmst) {
+        baseGmst = gmst;
+        baseZoom = map.getZoom();
+        baseOriginX = map.getPixelBounds().min.x;
+        if (dx) apply(0);
+      },
+
+      // Translates the panes to `gmst`; false when the owner must rebuild instead.
+      shift(gmst) {
+        if (baseGmst === null || map.getZoom() !== baseZoom) return false;
+        const dLng = -(((((gmst - baseGmst) % 360) + 540) % 360) - 180);
+        const px = (dLng * 256 * Math.pow(2, baseZoom)) / 360;
+        if (Math.abs(map.getPixelBounds().min.x - baseOriginX - px) > reach()) return false;
+        apply(px);
+        return true;
+      },
+
+      // Current offset in px; 0 when the panes show their geometry where it was built.
+      offset() {
+        return dx;
+      },
+
+      // Whether the drifted geometry still spans the viewport after a pan.
+      covers() {
+        return Math.abs(lag()) <= reach();
+      },
+    };
   }
 
   return {
@@ -525,8 +844,15 @@ const GeoUtils = (() => {
     dayStrengthAtMid,
     visibleWrapsFromBounds,
     viewportRebuildKey,
+    rebuildSlackDeg,
     projectSubStellarTable,
     unwrapLngContinuity,
     visibleWrapOffsets,
+    createPolylinePool,
+    settling,
+    isSettling,
+    revealLayer,
+    createRevealTracker,
+    createSkyDrift,
   };
 })();

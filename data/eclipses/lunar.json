@@ -11,7 +11,7 @@
       "u4": "2000-01-21T06:25:25Z",
       "p4": "2000-01-21T07:22:52Z"
     },
-    "magnitude": 1,
+    "magnitude": 1.3339,
     "obscuration": 1,
     "subLunar": {
       "lat": 19.7589,
@@ -47,8 +47,8 @@
         "lng": -106.352
       }
     },
-    "umbralMag": 1,
-    "penumbralMag": null,
+    "umbralMag": 1.3339,
+    "penumbralMag": 2.3348,
     "totalDurSec": 4667,
     "partialDurSec": 12237,
     "penumbralDurSec": 19131,
@@ -73,7 +73,7 @@
       "u4": "2000-07-16T15:53:52Z",
       "p4": "2000-07-16T17:03:05Z"
     },
-    "magnitude": 1,
+    "magnitude": 1.7771,
     "obscuration": 1,
     "subLunar": {
       "lat": -21.2254,
@@ -109,8 +109,8 @@
         "lng": 107.261
       }
     },
-    "umbralMag": 1,
-    "penumbralMag": null,
+    "umbralMag": 1.7771,
+    "penumbralMag": 2.8676,
     "totalDurSec": 6426,
     "partialDurSec": 14201,
     "penumbralDurSec": 22507,
@@ -135,7 +135,7 @@
       "u4": "2001-01-09T21:59:01Z",
       "p4": "2001-01-09T22:56:23Z"
     },
-    "magnitude": 1,
+    "magnitude": 1.1978,
     "obscuration": 1,
     "subLunar": {
       "lat": 22.3818,
@@ -171,8 +171,8 @@
         "lng": 19.417
       }
     },
-    "umbralMag": 1,
-    "penumbralMag": null,
+    "umbralMag": 1.1978,
+    "penumbralMag": 2.1902,
     "totalDurSec": 3718,
     "partialDurSec": 11816,
     "penumbralDurSec": 18701,
@@ -197,7 +197,7 @@
       "u4": "2001-07-05T16:15:22Z",
       "p4": "2001-07-05T17:38:10Z"
     },
-    "magnitude": 0.6785,
+    "magnitude": 0.5031,
     "obscuration": 0.4603,
     "subLunar": {
       "lat": -23.4077,
@@ -227,8 +227,8 @@
         "lng": 97.981
       }
     },
-    "umbralMag": 0.6785,
-    "penumbralMag": null,
+    "umbralMag": 0.5031,
+    "penumbralMag": 1.577,
     "totalDurSec": null,
     "partialDurSec": 9615,
     "penumbralDurSec": 19551,
@@ -253,7 +253,7 @@
       "u4": null,
       "p4": "2001-12-30T12:31:33Z"
     },
-    "magnitude": 0,
+    "magnitude": 0.9218,
     "obscuration": 0,
     "subLunar": {
       "lat": 24.2068,
@@ -277,8 +277,8 @@
         "lng": 173.924
       }
     },
-    "umbralMag": 0,
-    "penumbralMag": 0,
+    "umbralMag": -0.1072,
+    "penumbralMag": 0.9218,
     "totalDurSec": null,
     "partialDurSec": null,
     "penumbralDurSec": 14661,
@@ -303,7 +303,7 @@
       "u4": null,
       "p4": "2002-05-26T13:51:56Z"
     },
-    "magnitude": 0,
+    "magnitude": 0.7173,
     "obscuration": 0,
     "subLunar": {
       "lat": -20.0207,
@@ -327,8 +327,8 @@
         "lng": 152.593
       }
     },
-    "umbralMag": 0,
-    "penumbralMag": 0,
+    "umbralMag": -0.2803,
+    "penumbralMag": 0.7173,
     "totalDurSec": null,
     "partialDurSec": null,
     "penumbralDurSec": 13046,
@@ -353,7 +353,7 @@
       "u4": null,
       "p4": "2002-06-24T22:32:11Z"
     },
-    "magnitude": 0,
+    "magnitude": 0.2375,
     "obscuration": 0,
     "subLunar": {
       "lat": -24.7849,
@@ -377,8 +377,8 @@
         "lng": 23.045
       }
     },
-    "umbralMag": 0,
-    "penumbralMag": 0,
+    "umbralMag": -0.7844,
+    "penumbralMag": 0.2375,
     "totalDurSec": null,
     "partialDurSec": null,
     "penumbralDurSec": 7834,
@@ -403,7 +403,7 @@
       "u4": null,
       "p4": "2002-11-20T03:59:16Z"
     },
-    "magnitude": 0,
+    "magnitude": 0.8892,
     "obscuration": 0,
     "subLunar": {
       "lat": 18.6458,
@@ -427,8 +427,8 @@
         "lng": -62.104
       }
     },
-    "umbralMag": 0,
-    "penumbralMag": 0,
+    "umbralMag": -0.2187,
+    "penumbralMag": 0.8892,
     "totalDurSec": null,
     "partialDurSec": null,
     "penumbralDurSec": 15913,
@@ -453,7 +453,7 @@
       "u4": "2003-05-16T05:17:21Z",
       "p4": "2003-05-16T06:13:40Z"
     },
-    "magnitude": 1,
+    "magnitude": 1.1371,
     "obscuration": 1,
     "subLunar": {
       "lat": -18.5808,
@@ -489,8 +489,8 @@
         "lng": -92.714
       }
     },
-    "umbralMag": 1,
-    "penumbralMag": null,
+    "umbralMag": 1.1371,
+    "penumbralMag": 2.1032,
     "totalDurSec": 3154,
     "partialDurSec": 11672,
     "penumbralDurSec": 18429,
@@ -515,7 +515,7 @@
       "u4": "2003-11-09T03:04:38Z",
       "p4": "2003-11-09T04:20:29Z"
     },
-    "magnitude": 1,
+    "magnitude": 1.0259,
     "obscuration": 1,
     "subLunar": {
       "lat": 16.3148,
@@ -551,8 +551,8 @@
         "lng": -67.748
       }
     },
-    "umbralMag": 1,
-    "penumbralMag": null,
+    "umbralMag": 1.0259,
+    "penumbralMag": 2.1437,
     "totalDurSec": 1510,
     "partialDurSec": 12730,
     "penumbralDurSec": 21833,
@@ -577,7 +577,7 @@
       "u4": "2004-05-04T22:12:07Z",
       "p4": "2004-05-04T23:08:22Z"
     },
-    "magnitude": 1,
+    "magnitude": 1.3126,
     "obscuration": 1,
     "subLunar": {
       "lat": -16.5215,
@@ -613,8 +613,8 @@
         "lng": 13.374
       }
     },
-    "umbralMag": 1,
-    "penumbralMag": null,
+    "umbralMag": 1.3126,
+    "penumbralMag": 2.2909,
     "totalDurSec": 4575,
     "partialDurSec": 12229,
     "penumbralDurSec": 18981,
@@ -639,7 +639,7 @@
       "u4": "2004-10-28T04:53:46Z",
       "p4": "2004-10-28T06:01:19Z"
     },
-    "magnitude": 1,
+    "magnitude": 1.3165,
     "obscuration": 1,
     "subLunar": {
       "lat": 13.4188,
@@ -675,8 +675,8 @@
         "lng": -93.216
       }
     },
-    "umbralMag": 1,
-    "penumbralMag": null,
+    "umbralMag": 1.3165,
+    "penumbralMag": 2.3931,
     "totalDurSec": 4879,
     "partialDurSec": 13161,
     "penumbralDurSec": 21266,
@@ -701,7 +701,7 @@
       "u4": null,
       "p4": "2005-04-24T11:58:08Z"
     },
-    "magnitude": 0,
+    "magnitude": 0.8932,
     "obscuration": 0,
     "subLunar": {
       "lat": -13.8838,
@@ -725,8 +725,8 @@
         "lng": -179.531
       }
     },
-    "umbralMag": 0,
-    "penumbralMag": 0,
+    "umbralMag": -0.1353,
+    "penumbralMag": 0.8932,
     "totalDurSec": null,
     "partialDurSec": null,
     "penumbralDurSec": 14788,
@@ -751,7 +751,7 @@
       "u4": "2005-10-17T12:32:22Z",
       "p4": "2005-10-17T14:13:33Z"
     },
-    "magnitude": 0.1585,
+    "magnitude": 0.0707,
     "obscuration": 0.0251,
     "subLunar": {
       "lat": 10.2198,
@@ -781,8 +781,8 @@
         "lng": 143.497
       }
     },
-    "umbralMag": 0.1585,
-    "penumbralMag": null,
+    "umbralMag": 0.0707,
+    "penumbralMag": 1.0866,
     "totalDurSec": null,
     "partialDurSec": 3490,
     "penumbralDurSec": 15633,
@@ -807,7 +807,7 @@
       "u4": null,
       "p4": "2006-03-15T02:11:44Z"
     },
-    "magnitude": 0,
+    "magnitude": 1.0596,
     "obscuration": 0,
     "subLunar": {
       "lat": 3.122,
@@ -831,8 +831,8 @@
         "lng": -29.34
       }
     },
-    "umbralMag": 0,
-    "penumbralMag": 0,
+    "umbralMag": -0.0524,
+    "penumbralMag": 1.0596,
     "totalDurSec": null,
     "partialDurSec": null,
     "penumbralDurSec": 17299,
@@ -857,7 +857,7 @@
       "u4": "2006-09-07T19:37:31Z",
       "p4": "2006-09-07T20:58:51Z"
     },
-    "magnitude": 0.3398,
+    "magnitude": 0.1929,
     "obscuration": 0.1155,
     "subLunar": {
       "lat": -6.7762,
@@ -887,8 +887,8 @@
         "lng": 46.255
       }
     },
-    "umbralMag": 0.3398,
-    "penumbralMag": null,
+    "umbralMag": 0.1929,
+    "penumbralMag": 1.161,
     "totalDurSec": null,
     "partialDurSec": 5546,
     "penumbralDurSec": 15306,
@@ -913,7 +913,7 @@
       "u4": "2007-03-04T01:11:45Z",
       "p4": "2007-03-04T02:23:56Z"
     },
-    "magnitude": 1,
+    "magnitude": 1.241,
     "obscuration": 1,
     "subLunar": {
       "lat": 6.9718,
@@ -949,8 +949,8 @@
         "lng": -31.721
       }
     },
-    "umbralMag": 1,
-    "penumbralMag": null,
+    "umbralMag": 1.241,
+    "penumbralMag": 2.3486,
     "totalDurSec": 4462,
     "partialDurSec": 13307,
     "penumbralDurSec": 21967,
@@ -975,7 +975,7 @@
       "u4": "2007-08-28T12:23:46Z",
       "p4": "2007-08-28T13:21:18Z"
     },
-    "magnitude": 1,
+    "magnitude": 1.4852,
     "obscuration": 1,
     "subLunar": {
       "lat": -9.9939,
@@ -1011,8 +1011,8 @@
         "lng": 161.377
       }
     },
-    "umbralMag": 1,
-    "penumbralMag": null,
+    "umbralMag": 1.4852,
+    "penumbralMag": 2.4812,
     "totalDurSec": 5443,
     "partialDurSec": 12769,
     "penumbralDurSec": 19674,
@@ -1037,7 +1037,7 @@
       "u4": "2008-02-21T05:09:07Z",
       "p4": "2008-02-21T06:15:52Z"
     },
-    "magnitude": 1,
+    "magnitude": 1.1144,
     "obscuration": 1,
     "subLunar": {
       "lat": 10.5093,
@@ -1073,8 +1073,8 @@
         "lng": -89.507
       }
     },
-    "umbralMag": 1,
-    "penumbralMag": null,
+    "umbralMag": 1.1144,
+    "penumbralMag": 2.1739,
     "totalDurSec": 3062,
     "partialDurSec": 12367,
     "penumbralDurSec": 20378,
@@ -1099,7 +1099,7 @@
       "u4": "2008-08-16T22:44:33Z",
       "p4": "2008-08-16T23:55:43Z"
     },
-    "magnitude": 0.9206,
+    "magnitude": 0.8159,
     "obscuration": 0.8475,
     "subLunar": {
       "lat": -12.9646,
@@ -1129,8 +1129,8 @@
         "lng": 3.018
       }
     },
-    "umbralMag": 0.9206,
-    "penumbralMag": null,
+    "umbralMag": 0.8159,
+    "penumbralMag": 1.8655,
     "totalDurSec": null,
     "partialDurSec": 11333,
     "penumbralDurSec": 19872,
@@ -1155,7 +1155,7 @@
       "u4": null,
       "p4": "2009-02-09T16:37:55Z"
     },
-    "magnitude": 0,
+    "magnitude": 0.9276,
     "obscuration": 0,
     "subLunar": {
       "lat": 13.568,
@@ -1179,8 +1179,8 @@
         "lng": 114.568
       }
     },
-    "umbralMag": 0,
-    "penumbralMag": 0,
+    "umbralMag": -0.0797,
+    "penumbralMag": 0.9276,
     "totalDurSec": null,
     "partialDurSec": null,
     "penumbralDurSec": 14375,
@@ -1205,7 +1205,7 @@
       "u4": null,
       "p4": "2009-07-07T10:40:19Z"
     },
-    "magnitude": 0,
+    "magnitude": 0.1854,
     "obscuration": 0,
     "subLunar": {
       "lat": -23.8753,
@@ -1229,8 +1229,8 @@
         "lng": -158.182
       }
     },
-    "umbralMag": 0,
-    "penumbralMag": 0,
+    "umbralMag": -0.9053,
+    "penumbralMag": 0.1854,
     "totalDurSec": null,
     "partialDurSec": null,
     "penumbralDurSec": 7409,
@@ -1255,7 +1255,7 @@
       "u4": null,
       "p4": "2009-08-06T02:14:38Z"
     },
-    "magnitude": 0,
+    "magnitude": 0.4304,
     "obscuration": 0,
     "subLunar": {
       "lat": -15.614,
@@ -1279,8 +1279,8 @@
         "lng": -32.095
       }
     },
-    "umbralMag": 0,
-    "penumbralMag": 0,
+    "umbralMag": -0.6588,
+    "penumbralMag": 0.4304,
     "totalDurSec": null,
     "partialDurSec": null,
     "penumbralDurSec": 11454,
@@ -1305,7 +1305,7 @@
       "u4": "2009-12-31T19:53:46Z",
       "p4": "2009-12-31T21:28:39Z"
     },
-    "magnitude": 0.1829,
+    "magnitude": 0.0853,
     "obscuration": 0.0334,
     "subLunar": {
       "lat": 24.0298,
@@ -1335,8 +1335,8 @@
         "lng": 40.01
       }
     },
-    "umbralMag": 0.1829,
-    "penumbralMag": null,
+    "umbralMag": 0.0853,
+    "penumbralMag": 1.0841,
     "totalDurSec": null,
     "partialDurSec": 3725,
     "penumbralDurSec": 15109,
@@ -1361,7 +1361,7 @@
       "u4": "2010-06-26T13:00:18Z",
       "p4": "2010-06-26T14:19:50Z"
     },
-    "magnitude": 0.7167,
+    "magnitude": 0.5454,
     "obscuration": 0.5136,
     "subLunar": {
       "lat": -24.0069,
@@ -1391,8 +1391,8 @@
         "lng": 147.095
       }
     },
-    "umbralMag": 0.7167,
-    "penumbralMag": null,
+    "umbralMag": 0.5454,
+    "penumbralMag": 1.6067,
     "totalDurSec": null,
     "partialDurSec": 9829,
     "penumbralDurSec": 19372,
@@ -1417,7 +1417,7 @@
       "u4": "2010-12-21T10:01:37Z",
       "p4": "2010-12-21T11:04:50Z"
     },
-    "magnitude": 1,
+    "magnitude": 1.265,
     "obscuration": 1,
     "subLunar": {
       "lat": 23.7457,
@@ -1453,8 +1453,8 @@
         "lng": -165.222
       }
     },
-    "umbralMag": 1,
-    "penumbralMag": null,
+    "umbralMag": 1.265,
+    "penumbralMag": 2.3099,
     "totalDurSec": 4397,
     "partialDurSec": 12562,
     "penumbralDurSec": 20148,
@@ -1479,7 +1479,7 @@
       "u4": "2011-06-15T22:02:32Z",
       "p4": "2011-06-15T23:00:57Z"
     },
-    "magnitude": 1,
+    "magnitude": 1.7087,
     "obscuration": 1,
     "subLunar": {
       "lat": -23.2242,
@@ -1515,8 +1515,8 @@
         "lng": 16.357
       }
     },
-    "umbralMag": 1,
-    "penumbralMag": null,
+    "umbralMag": 1.7087,
+    "penumbralMag": 2.7152,
     "totalDurSec": 6050,
     "partialDurSec": 13194,
     "penumbralDurSec": 20204,
@@ -1541,7 +1541,7 @@
       "u4": "2011-12-10T16:18:15Z",
       "p4": "2011-12-10T17:30:18Z"
     },
-    "magnitude": 1,
+    "magnitude": 1.1141,
     "obscuration": 1,
     "subLunar": {
       "lat": 22.5392,
@@ -1577,8 +1577,8 @@
         "lng": 96.951
       }
     },
-    "umbralMag": 1,
-    "penumbralMag": null,
+    "umbralMag": 1.1141,
+    "penumbralMag": 2.2155,
     "totalDurSec": 3147,
     "partialDurSec": 12777,
     "penumbralDurSec": 21424,
@@ -1603,7 +1603,7 @@
       "u4": "2012-06-04T12:06:58Z",
       "p4": "2012-06-04T13:18:35Z"
     },
-    "magnitude": 0.5568,
+    "magnitude": 0.3791,
     "obscuration": 0.3101,
     "subLunar": {
       "lat": -21.6457,
@@ -1633,8 +1633,8 @@
         "lng": 161.215
       }
     },
-    "umbralMag": 0.5568,
-    "penumbralMag": null,
+    "umbralMag": 0.3791,
+    "penumbralMag": 1.3459,
     "totalDurSec": null,
     "partialDurSec": 7649,
     "penumbralDurSec": 16242,
@@ -1659,7 +1659,7 @@
       "u4": null,
       "p4": "2012-11-28T16:51:26Z"
     },
-    "magnitude": 0,
+    "magnitude": 0.9445,
     "obscuration": 0,
     "subLunar": {
       "lat": 20.4326,
@@ -1683,8 +1683,8 @@
         "lng": 105.177
       }
     },
-    "umbralMag": 0,
-    "penumbralMag": 0,
+    "umbralMag": -0.1802,
+    "penumbralMag": 0.9445,
     "totalDurSec": null,
     "partialDurSec": null,
     "penumbralDurSec": 16610,
@@ -1709,7 +1709,7 @@
       "u4": "2013-04-25T20:23:20Z",
       "p4": "2013-04-25T22:11:50Z"
     },
-    "magnitude": 0.0642,
+    "magnitude": 0.0238,
     "obscuration": 0.0041,
     "subLunar": {
       "lat": -14.3639,
@@ -1739,8 +1739,8 @@
         "lng": 27.254
       }
     },
-    "umbralMag": 0.0642,
-    "penumbralMag": null,
+    "umbralMag": 0.0238,
+    "penumbralMag": 1.015,
     "totalDurSec": null,
     "partialDurSec": 1889,
     "penumbralDurSec": 14910,
@@ -1765,7 +1765,7 @@
       "u4": null,
       "p4": "2013-05-25T04:29:00Z"
     },
-    "magnitude": 0,
+    "magnitude": 0.0427,
     "obscuration": 0,
     "subLunar": {
       "lat": -19.3788,
@@ -1789,8 +1789,8 @@
         "lng": -67.872
       }
     },
-    "umbralMag": 0,
-    "penumbralMag": 0,
+    "umbralMag": -0.9254,
+    "penumbralMag": 0.0427,
     "totalDurSec": null,
     "partialDurSec": null,
     "penumbralDurSec": 2266,
@@ -1815,7 +1815,7 @@
       "u4": null,
       "p4": "2013-10-19T01:50:10Z"
     },
-    "magnitude": 0,
+    "magnitude": 0.7936,
     "obscuration": 0,
     "subLunar": {
       "lat": 10.9323,
@@ -1839,8 +1839,8 @@
         "lng": -30.782
       }
     },
-    "umbralMag": 0,
-    "penumbralMag": 0,
+    "umbralMag": -0.2638,
+    "penumbralMag": 0.7936,
     "totalDurSec": null,
     "partialDurSec": null,
     "penumbralDurSec": 14400,
@@ -1865,7 +1865,7 @@
       "u4": "2014-04-15T09:33:20Z",
       "p4": "2014-04-15T10:37:56Z"
     },
-    "magnitude": 1,
+    "magnitude": 1.2995,
     "obscuration": 1,
     "subLunar": {
       "lat": -9.9768,
@@ -1901,8 +1901,8 @@
         "lng": -158.307
       }
     },
-    "umbralMag": 1,
-    "penumbralMag": null,
+    "umbralMag": 1.2995,
+    "penumbralMag": 2.3475,
     "totalDurSec": 4722,
     "partialDurSec": 12924,
     "penumbralDurSec": 20675,
@@ -1927,7 +1927,7 @@
       "u4": "2014-10-08T12:34:39Z",
       "p4": "2014-10-08T13:33:55Z"
     },
-    "magnitude": 1,
+    "magnitude": 1.1751,
     "obscuration": 1,
     "subLunar": {
       "lat": 6.2274,
@@ -1963,8 +1963,8 @@
         "lng": 154.55
       }
     },
-    "umbralMag": 1,
-    "penumbralMag": null,
+    "umbralMag": 1.1751,
+    "penumbralMag": 2.1745,
     "totalDurSec": 3593,
     "partialDurSec": 12011,
     "penumbralDurSec": 19122,
@@ -1989,7 +1989,7 @@
       "u4": "2015-04-04T13:45:06Z",
       "p4": "2015-04-04T14:59:21Z"
     },
-    "magnitude": 1,
+    "magnitude": 1.0088,
     "obscuration": 1,
     "subLunar": {
       "lat": -5.2065,
@@ -2025,8 +2025,8 @@
         "lng": 137.165
       }
     },
-    "umbralMag": 1,
-    "penumbralMag": null,
+    "umbralMag": 1.0088,
+    "penumbralMag": 2.1085,
     "totalDurSec": 769,
     "partialDurSec": 12585,
     "penumbralDurSec": 21494,
@@ -2051,7 +2051,7 @@
       "u4": "2015-09-28T04:27:23Z",
       "p4": "2015-09-28T05:22:48Z"
     },
-    "magnitude": 1,
+    "magnitude": 1.2855,
     "obscuration": 1,
     "subLunar": {
       "lat": 1.4471,
@@ -2087,8 +2087,8 @@
         "lng": -81.615
       }
     },
-    "umbralMag": 1,
-    "penumbralMag": null,
+    "umbralMag": 1.2855,
+    "penumbralMag": 2.2579,
     "totalDurSec": 4362,
     "partialDurSec": 12029,
     "penumbralDurSec": 18678,
@@ -2113,7 +2113,7 @@
       "u4": null,
       "p4": "2016-03-23T13:55:17Z"
     },
-    "magnitude": 0,
+    "magnitude": 0.8034,
     "obscuration": 0,
     "subLunar": {
       "lat": -0.216,
@@ -2137,8 +2137,8 @@
         "lng": 153.822
       }
     },
-    "umbralMag": 0,
-    "penumbralMag": 0,
+    "umbralMag": -0.3047,
+    "penumbralMag": 0.8034,
     "totalDurSec": null,
     "partialDurSec": null,
     "penumbralDurSec": 15374,
@@ -2163,7 +2163,7 @@
       "u4": null,
       "p4": "2016-09-16T20:54:26Z"
     },
-    "magnitude": 0,
+    "magnitude": 0.9358,
     "obscuration": 0,
     "subLunar": {
       "lat": -3.3523,
@@ -2187,8 +2187,8 @@
         "lng": 46.224
       }
     },
-    "umbralMag": 0,
-    "penumbralMag": 0,
+    "umbralMag": -0.0551,
+    "penumbralMag": 0.9358,
     "totalDurSec": null,
     "partialDurSec": null,
     "penumbralDurSec": 14402,
@@ -2213,7 +2213,7 @@
       "u4": null,
       "p4": "2017-02-11T02:53:47Z"
     },
-    "magnitude": 0,
+    "magnitude": 1.0177,
     "obscuration": 0,
     "subLunar": {
       "lat": 13.1316,
@@ -2237,8 +2237,8 @@
         "lng": -39.219
       }
     },
-    "umbralMag": 0,
-    "penumbralMag": 0,
+    "umbralMag": -0.0265,
+    "penumbralMag": 1.0177,
     "totalDurSec": null,
     "partialDurSec": null,
     "penumbralDurSec": 15602,
@@ -2263,7 +2263,7 @@
       "u4": "2017-08-07T19:18:48Z",
       "p4": "2017-08-07T20:51:22Z"
     },
-    "magnitude": 0.418,
+    "magnitude": 0.2548,
     "obscuration": 0.1747,
     "subLunar": {
       "lat": -15.4945,
@@ -2293,8 +2293,8 @@
         "lng": 49.407
       }
     },
-    "umbralMag": 0.418,
-    "penumbralMag": null,
+    "umbralMag": 0.2548,
+    "penumbralMag": 1.3178,
     "totalDurSec": null,
     "partialDurSec": 6994,
     "penumbralDurSec": 18101,
@@ -2319,7 +2319,7 @@
       "u4": "2018-01-31T15:11:26Z",
       "p4": "2018-01-31T16:08:41Z"
     },
-    "magnitude": 1,
+    "magnitude": 1.3249,
     "obscuration": 1,
     "subLunar": {
       "lat": 17.0662,
@@ -2355,8 +2355,8 @@
         "lng": 122.468
       }
     },
-    "umbralMag": 1,
-    "penumbralMag": null,
+    "umbralMag": 1.3249,
+    "penumbralMag": 2.323,
     "totalDurSec": 4614,
     "partialDurSec": 12202,
     "penumbralDurSec": 19072,
@@ -2381,7 +2381,7 @@
       "u4": "2018-07-27T22:19:19Z",
       "p4": "2018-07-27T23:28:57Z"
     },
-    "magnitude": 1,
+    "magnitude": 1.6173,
     "obscuration": 1,
     "subLunar": {
       "lat": -19.0323,
@@ -2417,8 +2417,8 @@
         "lng": 10.594
       }
     },
-    "umbralMag": 1,
-    "penumbralMag": null,
+    "umbralMag": 1.6173,
+    "penumbralMag": 2.7092,
     "totalDurSec": 6220,
     "partialDurSec": 14114,
     "penumbralDurSec": 22470,
@@ -2443,7 +2443,7 @@
       "u4": "2019-01-21T06:50:57Z",
       "p4": "2019-01-21T07:48:19Z"
     },
-    "magnitude": 1,
+    "magnitude": 1.2042,
     "obscuration": 1,
     "subLunar": {
       "lat": 20.3951,
@@ -2479,8 +2479,8 @@
         "lng": -112.881
       }
     },
-    "umbralMag": 1,
-    "penumbralMag": null,
+    "umbralMag": 1.2042,
+    "penumbralMag": 2.1967,
     "totalDurSec": 3774,
     "partialDurSec": 11843,
     "penumbralDurSec": 18728,
@@ -2505,7 +2505,7 @@
       "u4": "2019-07-16T23:00:06Z",
       "p4": "2019-07-17T00:17:55Z"
     },
-    "magnitude": 0.8131,
+    "magnitude": 0.6615,
     "obscuration": 0.6611,
     "subLunar": {
       "lat": -21.9289,
@@ -2535,8 +2535,8 @@
         "lng": -1.778
       }
     },
-    "umbralMag": 0.8131,
-    "penumbralMag": null,
+    "umbralMag": 0.6615,
+    "penumbralMag": 1.7329,
     "totalDurSec": null,
     "partialDurSec": 10729,
     "penumbralDurSec": 20068,
@@ -2561,7 +2561,7 @@
       "u4": null,
       "p4": "2020-01-10T21:12:45Z"
     },
-    "magnitude": 0,
+    "magnitude": 0.9239,
     "obscuration": 0,
     "subLunar": {
       "lat": 23.0415,
@@ -2585,8 +2585,8 @@
         "lng": 44.652
       }
     },
-    "umbralMag": 0,
-    "penumbralMag": 0,
+    "umbralMag": -0.1078,
+    "penumbralMag": 0.9239,
     "totalDurSec": null,
     "partialDurSec": null,
     "penumbralDurSec": 14722,
@@ -2611,7 +2611,7 @@
       "u4": null,
       "p4": "2020-06-05T21:04:27Z"
     },
-    "magnitude": 0,
+    "magnitude": 0.5962,
     "obscuration": 0,
     "subLunar": {
       "lat": -21.4224,
@@ -2635,8 +2635,8 @@
         "lng": 44.489
       }
     },
-    "umbralMag": 0,
-    "penumbralMag": 0,
+    "umbralMag": -0.3968,
+    "penumbralMag": 0.5962,
     "totalDurSec": null,
     "partialDurSec": null,
     "penumbralDurSec": 11950,
@@ -2661,7 +2661,7 @@
       "u4": null,
       "p4": "2020-07-05T05:52:53Z"
     },
-    "magnitude": 0,
+    "magnitude": 0.3827,
     "obscuration": 0,
     "subLunar": {
       "lat": -24.083,
@@ -2685,8 +2685,8 @@
         "lng": -86.563
       }
     },
-    "umbralMag": 0,
-    "penumbralMag": 0,
+    "umbralMag": -0.6353,
+    "penumbralMag": 0.3827,
     "totalDurSec": null,
     "partialDurSec": null,
     "penumbralDurSec": 9971,
@@ -2711,7 +2711,7 @@
       "u4": null,
       "p4": "2020-11-30T11:53:53Z"
     },
-    "magnitude": 0,
+    "magnitude": 0.8583,
     "obscuration": 0,
     "subLunar": {
       "lat": 20.7015,
@@ -2735,8 +2735,8 @@
         "lng": 179.749
       }
     },
-    "umbralMag": 0,
-    "penumbralMag": 0,
+    "umbralMag": -0.254,
+    "penumbralMag": 0.8583,
     "totalDurSec": null,
     "partialDurSec": null,
     "penumbralDurSec": 15717,
@@ -2761,7 +2761,7 @@
       "u4": "2021-05-26T12:52:43Z",
       "p4": "2021-05-26T13:50:01Z"
     },
-    "magnitude": 1,
+    "magnitude": 1.0192,
     "obscuration": 1,
     "subLunar": {
       "lat": -20.6846,
@@ -2797,8 +2797,8 @@
         "lng": 153.143
       }
     },
-    "umbralMag": 1,
-    "penumbralMag": null,
+    "umbralMag": 1.0192,
+    "penumbralMag": 1.9826,
     "totalDurSec": 1097,
     "partialDurSec": 11286,
     "penumbralDurSec": 18161,
@@ -2823,7 +2823,7 @@
       "u4": "2021-11-19T10:47:30Z",
       "p4": "2021-11-19T12:04:01Z"
     },
-    "magnitude": 0.997,
+    "magnitude": 0.9826,
     "obscuration": 0.994,
     "subLunar": {
       "lat": 19.0845,
@@ -2853,8 +2853,8 @@
         "lng": 176.552
       }
     },
-    "umbralMag": 0.997,
-    "penumbralMag": null,
+    "umbralMag": 0.9826,
+    "penumbralMag": 2.1022,
     "totalDurSec": null,
     "partialDurSec": 12550,
     "penumbralDurSec": 21733,
@@ -2879,7 +2879,7 @@
       "u4": "2022-05-16T05:55:20Z",
       "p4": "2022-05-16T06:51:04Z"
     },
-    "magnitude": 1,
+    "magnitude": 1.4229,
     "obscuration": 1,
     "subLunar": {
       "lat": -19.2523,
@@ -2915,8 +2915,8 @@
         "lng": -102.537
       }
     },
-    "umbralMag": 1,
-    "penumbralMag": null,
+    "umbralMag": 1.4229,
+    "penumbralMag": 2.4008,
     "totalDurSec": 5135,
     "partialDurSec": 12471,
     "penumbralDurSec": 19158,
@@ -2941,7 +2941,7 @@
       "u4": "2022-11-08T12:49:22Z",
       "p4": "2022-11-08T13:56:23Z"
     },
-    "magnitude": 1,
+    "magnitude": 1.3671,
     "obscuration": 1,
     "subLunar": {
       "lat": 16.759,
@@ -2977,8 +2977,8 @@
         "lng": 147.829
       }
     },
-    "umbralMag": 1,
-    "penumbralMag": null,
+    "umbralMag": 1.3671,
+    "penumbralMag": 2.4435,
     "totalDurSec": 5146,
     "partialDurSec": 13230,
     "penumbralDurSec": 21272,
@@ -3003,7 +3003,7 @@
       "u4": null,
       "p4": "2023-05-05T19:32:06Z"
     },
-    "magnitude": 0,
+    "magnitude": 0.9921,
     "obscuration": 0,
     "subLunar": {
       "lat": -17.1454,
@@ -3027,8 +3027,8 @@
         "lng": 66.514
       }
     },
-    "umbralMag": 0,
-    "penumbralMag": 0,
+    "umbralMag": -0.0374,
+    "penumbralMag": 0.9921,
     "totalDurSec": null,
     "partialDurSec": null,
     "penumbralDurSec": 15499,
@@ -3053,7 +3053,7 @@
       "u4": "2023-10-28T20:53:28Z",
       "p4": "2023-10-28T22:26:36Z"
     },
-    "magnitude": 0.2539,
+    "magnitude": 0.1307,
     "obscuration": 0.0645,
     "subLunar": {
       "lat": 13.9709,
@@ -3083,8 +3083,8 @@
         "lng": 19.702
       }
     },
-    "umbralMag": 0.2539,
-    "penumbralMag": null,
+    "umbralMag": 0.1307,
+    "penumbralMag": 1.1466,
     "totalDurSec": null,
     "partialDurSec": 4744,
     "penumbralDurSec": 15919,
@@ -3109,7 +3109,7 @@
       "u4": null,
       "p4": "2024-03-25T09:32:49Z"
     },
-    "magnitude": 0,
+    "magnitude": 0.985,
     "obscuration": 0,
     "subLunar": {
       "lat": -1.0677,
@@ -3133,8 +3133,8 @@
         "lng": -140.664
       }
     },
-    "umbralMag": 0,
-    "penumbralMag": 0,
+    "umbralMag": -0.1247,
+    "penumbralMag": 0.985,
     "totalDurSec": null,
     "partialDurSec": null,
     "penumbralDurSec": 16799,
@@ -3159,7 +3159,7 @@
       "u4": "2024-09-18T03:16:32Z",
       "p4": "2024-09-18T04:47:41Z"
     },
-    "magnitude": 0.1966,
+    "magnitude": 0.0938,
     "obscuration": 0.0387,
     "subLunar": {
       "lat": -2.7277,
@@ -3189,8 +3189,8 @@
         "lng": -72.166
       }
     },
-    "umbralMag": 0.1966,
-    "penumbralMag": null,
+    "umbralMag": 0.0938,
+    "penumbralMag": 1.0651,
     "totalDurSec": null,
     "partialDurSec": 3882,
     "penumbralDurSec": 14821,
@@ -3215,7 +3215,7 @@
       "u4": "2025-03-14T08:48:11Z",
       "p4": "2025-03-14T10:00:21Z"
     },
-    "magnitude": 1,
+    "magnitude": 1.1867,
     "obscuration": 1,
     "subLunar": {
       "lat": 2.8212,
@@ -3251,8 +3251,8 @@
         "lng": -146.75
       }
     },
-    "umbralMag": 1,
-    "penumbralMag": null,
+    "umbralMag": 1.1867,
+    "penumbralMag": 2.2893,
     "totalDurSec": 3990,
     "partialDurSec": 13138,
     "penumbralDurSec": 21799,
@@ -3277,7 +3277,7 @@
       "u4": "2025-09-07T19:56:42Z",
       "p4": "2025-09-07T20:55:20Z"
     },
-    "magnitude": 1,
+    "magnitude": 1.3714,
     "obscuration": 1,
     "subLunar": {
       "lat": -6.1412,
@@ -3313,8 +3313,8 @@
         "lng": 46.756
       }
     },
-    "umbralMag": 1,
-    "penumbralMag": null,
+    "umbralMag": 1.3714,
+    "penumbralMag": 2.373,
     "totalDurSec": 4973,
     "partialDurSec": 12603,
     "penumbralDurSec": 19638,
@@ -3339,7 +3339,7 @@
       "u4": "2026-03-03T13:17:35Z",
       "p4": "2026-03-03T14:23:18Z"
     },
-    "magnitude": 1,
+    "magnitude": 1.1591,
     "obscuration": 1,
     "subLunar": {
       "lat": 6.5413,
@@ -3375,8 +3375,8 @@
         "lng": 147.917
       }
     },
-    "umbralMag": 1,
-    "penumbralMag": null,
+    "umbralMag": 1.1591,
+    "penumbralMag": 2.2128,
     "totalDurSec": 3565,
     "partialDurSec": 12470,
     "penumbralDurSec": 20357,
@@ -3401,7 +3401,7 @@
       "u4": "2026-08-28T05:52:14Z",
       "p4": "2026-08-28T07:02:02Z"
     },
-    "magnitude": 0.9829,
+    "magnitude": 0.9381,
     "obscuration": 0.9661,
     "subLunar": {
       "lat": -9.4368,
@@ -3431,8 +3431,8 @@
         "lng": -104.491
       }
     },
-    "umbralMag": 0.9829,
-    "penumbralMag": null,
+    "umbralMag": 0.9381,
+    "penumbralMag": 1.9934,
     "totalDurSec": null,
     "partialDurSec": 11931,
     "penumbralDurSec": 20306,
@@ -3457,7 +3457,7 @@
       "u4": null,
       "p4": "2027-02-21T01:13:36Z"
     },
-    "magnitude": 0,
+    "magnitude": 0.9545,
     "obscuration": 0,
     "subLunar": {
       "lat": 9.9234,
@@ -3481,8 +3481,8 @@
         "lng": -14.776
       }
     },
-    "umbralMag": 0,
-    "penumbralMag": 0,
+    "umbralMag": -0.0485,
+    "penumbralMag": 0.9545,
     "totalDurSec": null,
     "partialDurSec": null,
     "penumbralDurSec": 14504,
@@ -3507,7 +3507,7 @@
       "u4": null,
       "p4": "2027-07-18T16:15:36Z"
     },
-    "magnitude": 0,
+    "magnitude": 0.0308,
     "obscuration": 0,
     "subLunar": {
       "lat": -22.4116,
@@ -3531,8 +3531,8 @@
         "lng": 117.786
       }
     },
-    "umbralMag": 0,
-    "penumbralMag": 0,
+    "umbralMag": -1.0597,
+    "penumbralMag": 0.0308,
     "totalDurSec": null,
     "partialDurSec": null,
     "penumbralDurSec": 1523,
@@ -3557,7 +3557,7 @@
       "u4": null,
       "p4": "2027-08-17T09:03:30Z"
     },
-    "magnitude": 0,
+    "magnitude": 0.5739,
     "obscuration": 0,
     "subLunar": {
       "lat": -12.5384,
@@ -3581,8 +3581,8 @@
         "lng": -134.932
       }
     },
-    "umbralMag": 0,
-    "penumbralMag": 0,
+    "umbralMag": -0.5184,
+    "penumbralMag": 0.5739,
     "totalDurSec": null,
     "partialDurSec": null,
     "penumbralDurSec": 13172,
@@ -3607,7 +3607,7 @@
       "u4": "2028-01-12T04:42:08Z",
       "p4": "2028-01-12T06:18:44Z"
     },
-    "magnitude": 0.1658,
+    "magnitude": 0.0752,
     "obscuration": 0.0275,
     "subLunar": {
       "lat": 22.7493,
@@ -3637,8 +3637,8 @@
         "lng": -91.544
       }
     },
-    "umbralMag": 0.1658,
-    "penumbralMag": null,
+    "umbralMag": 0.0752,
+    "penumbralMag": 1.0753,
     "totalDurSec": null,
     "partialDurSec": 3496,
     "penumbralDurSec": 15088,
@@ -3663,7 +3663,7 @@
       "u4": "2028-07-06T19:30:57Z",
       "p4": "2028-07-06T20:55:21Z"
     },
-    "magnitude": 0.5765,
+    "magnitude": 0.3981,
     "obscuration": 0.3323,
     "subLunar": {
       "lat": -23.3324,
@@ -3693,8 +3693,8 @@
         "lng": 48.469
       }
     },
-    "umbralMag": 0.5765,
-    "penumbralMag": null,
+    "umbralMag": 0.3981,
+    "penumbralMag": 1.4561,
     "totalDurSec": null,
     "partialDurSec": 8558,
     "penumbralDurSec": 18686,
@@ -3719,7 +3719,7 @@
       "u4": "2028-12-31T18:36:39Z",
       "p4": "2028-12-31T19:40:21Z"
     },
-    "magnitude": 1,
+    "magnitude": 1.2552,
     "obscuration": 1,
     "subLunar": {
       "lat": 23.3586,
@@ -3755,8 +3755,8 @@
         "lng": 66.969
       }
     },
-    "umbralMag": 1,
-    "penumbralMag": null,
+    "umbralMag": 1.2552,
+    "penumbralMag": 2.3036,
     "totalDurSec": 4336,
     "partialDurSec": 12570,
     "penumbralDurSec": 20214,
@@ -3781,7 +3781,7 @@
       "u4": "2029-06-26T05:12:11Z",
       "p4": "2029-06-26T06:10:00Z"
     },
-    "magnitude": 1,
+    "magnitude": 1.8524,
     "obscuration": 1,
     "subLunar": {
       "lat": -23.3497,
@@ -3817,8 +3817,8 @@
         "lng": -90.59
       }
     },
-    "umbralMag": 1,
-    "penumbralMag": null,
+    "umbralMag": 1.8524,
+    "penumbralMag": 2.855,
     "totalDurSec": 6151,
     "partialDurSec": 13209,
     "penumbralDurSec": 20147,
@@ -3843,7 +3843,7 @@
       "u4": "2029-12-21T00:28:54Z",
       "p4": "2029-12-21T01:41:14Z"
     },
-    "magnitude": 1,
+    "magnitude": 1.1253,
     "obscuration": 1,
     "subLunar": {
       "lat": 23.0825,
@@ -3879,8 +3879,8 @@
         "lng": -24.778
       }
     },
-    "umbralMag": 1,
-    "penumbralMag": null,
+    "umbralMag": 1.1253,
+    "penumbralMag": 2.2303,
     "totalDurSec": 3297,
     "partialDurSec": 12840,
     "penumbralDurSec": 21520,
@@ -3905,7 +3905,7 @@
       "u4": "2030-06-15T19:45:49Z",
       "p4": "2030-06-15T20:52:41Z"
     },
-    "magnitude": 0.6862,
+    "magnitude": 0.5113,
     "obscuration": 0.4708,
     "subLunar": {
       "lat": -22.5453,
@@ -3935,8 +3935,8 @@
         "lng": 47.959
       }
     },
-    "umbralMag": 0.6862,
-    "penumbralMag": null,
+    "umbralMag": 0.5113,
+    "penumbralMag": 1.4755,
     "totalDurSec": null,
     "partialDurSec": 8710,
     "penumbralDurSec": 16733,
@@ -3961,7 +3961,7 @@
       "u4": null,
       "p4": "2030-12-10T00:47:35Z"
     },
-    "magnitude": 0,
+    "magnitude": 0.9709,
     "obscuration": 0,
     "subLunar": {
       "lat": 21.8782,
@@ -3985,8 +3985,8 @@
         "lng": -13.094
       }
     },
-    "umbralMag": 0,
-    "penumbralMag": 0,
+    "umbralMag": -0.1555,
+    "penumbralMag": 0.9709,
     "totalDurSec": null,
     "partialDurSec": null,
     "penumbralDurSec": 16805,
@@ -4011,7 +4011,7 @@
       "u4": null,
       "p4": "2031-05-07T05:49:53Z"
     },
-    "magnitude": 0,
+    "magnitude": 0.9097,
     "obscuration": 0,
     "subLunar": {
       "lat": -17.6648,
@@ -4035,8 +4035,8 @@
         "lng": -87.818
       }
     },
-    "umbralMag": 0,
-    "penumbralMag": 0,
+    "umbralMag": -0.0815,
+    "penumbralMag": 0.9097,
     "totalDurSec": null,
     "partialDurSec": null,
     "penumbralDurSec": 14291,
@@ -4061,7 +4061,7 @@
       "u4": null,
       "p4": "2031-06-05T12:32:38Z"
     },
-    "magnitude": 0,
+    "magnitude": 0.1563,
     "obscuration": 0,
     "subLunar": {
       "lat": -21.004,
@@ -4085,8 +4085,8 @@
         "lng": 171.544
       }
     },
-    "umbralMag": 0,
-    "penumbralMag": 0,
+    "umbralMag": -0.8117,
+    "penumbralMag": 0.1563,
     "totalDurSec": null,
     "partialDurSec": null,
     "penumbralDurSec": 5830,
@@ -4111,7 +4111,7 @@
       "u4": null,
       "p4": "2031-10-30T09:41:40Z"
     },
-    "magnitude": 0,
+    "magnitude": 0.745,
     "obscuration": 0,
     "subLunar": {
       "lat": 14.6837,
@@ -4135,8 +4135,8 @@
         "lng": -149.219
       }
     },
-    "umbralMag": 0,
-    "penumbralMag": 0,
+    "umbralMag": -0.3121,
+    "penumbralMag": 0.745,
     "totalDurSec": null,
     "partialDurSec": null,
     "penumbralDurSec": 13962,
@@ -4161,7 +4161,7 @@
       "u4": "2032-04-25T16:59:26Z",
       "p4": "2032-04-25T18:05:03Z"
     },
-    "magnitude": 1,
+    "magnitude": 1.2004,
     "obscuration": 1,
     "subLunar": {
       "lat": -13.6848,
@@ -4197,8 +4197,8 @@
         "lng": 89.128
       }
     },
-    "umbralMag": 1,
-    "penumbralMag": null,
+    "umbralMag": 1.2004,
+    "penumbralMag": 2.2487,
     "totalDurSec": 3997,
     "partialDurSec": 12713,
     "penumbralDurSec": 20587,
@@ -4223,7 +4223,7 @@
       "u4": "2032-10-18T20:40:40Z",
       "p4": "2032-10-18T21:40:24Z"
     },
-    "magnitude": 1,
+    "magnitude": 1.1119,
     "obscuration": 1,
     "subLunar": {
       "lat": 10.2575,
@@ -4259,8 +4259,8 @@
         "lng": 32.058
       }
     },
-    "umbralMag": 1,
-    "penumbralMag": null,
+    "umbralMag": 1.1119,
+    "penumbralMag": 2.1117,
     "totalDurSec": 2903,
     "partialDurSec": 11795,
     "penumbralDurSec": 18964,
@@ -4285,7 +4285,7 @@
       "u4": "2033-04-14T21:00:22Z",
       "p4": "2033-04-14T22:13:27Z"
     },
-    "magnitude": 1,
+    "magnitude": 1.1023,
     "obscuration": 1,
     "subLunar": {
       "lat": -9.2157,
@@ -4321,8 +4321,8 @@
         "lng": 27.677
       }
     },
-    "umbralMag": 1,
-    "penumbralMag": null,
+    "umbralMag": 1.1023,
+    "penumbralMag": 2.2004,
     "totalDurSec": 3034,
     "partialDurSec": 12942,
     "penumbralDurSec": 21713,
@@ -4347,7 +4347,7 @@
       "u4": "2033-10-08T12:36:33Z",
       "p4": "2033-10-08T13:31:40Z"
     },
-    "magnitude": 1,
+    "magnitude": 1.359,
     "obscuration": 1,
     "subLunar": {
       "lat": 5.628,
@@ -4383,8 +4383,8 @@
         "lng": 155.09
       }
     },
-    "umbralMag": 1,
-    "penumbralMag": null,
+    "umbralMag": 1.359,
+    "penumbralMag": 2.3342,
     "totalDurSec": 4773,
     "partialDurSec": 12181,
     "penumbralDurSec": 18795,
@@ -4409,7 +4409,7 @@
       "u4": null,
       "p4": "2034-04-03T21:18:42Z"
     },
-    "magnitude": 0,
+    "magnitude": 0.8833,
     "obscuration": 0,
     "subLunar": {
       "lat": -4.4096,
@@ -4433,8 +4433,8 @@
         "lng": 41.936
       }
     },
-    "umbralMag": 0,
-    "penumbralMag": 0,
+    "umbralMag": -0.2203,
+    "penumbralMag": 0.8833,
     "totalDurSec": null,
     "partialDurSec": null,
     "penumbralDurSec": 15976,
@@ -4459,7 +4459,7 @@
       "u4": "2034-09-28T03:01:48Z",
       "p4": "2034-09-28T04:51:02Z"
     },
-    "magnitude": 0.0626,
+    "magnitude": 0.023,
     "obscuration": 0.0039,
     "subLunar": {
       "lat": 0.8576,
@@ -4489,8 +4489,8 @@
         "lng": -74.089
       }
     },
-    "umbralMag": 0.0626,
-    "penumbralMag": null,
+    "umbralMag": 0.023,
+    "penumbralMag": 1.019,
     "totalDurSec": null,
     "partialDurSec": 1859,
     "penumbralDurSec": 14966,
@@ -4515,7 +4515,7 @@
       "u4": null,
       "p4": "2035-02-22T11:12:58Z"
     },
-    "magnitude": 0,
+    "magnitude": 0.9939,
     "obscuration": 0,
     "subLunar": {
       "lat": 9.4072,
@@ -4539,8 +4539,8 @@
         "lng": -164.508
       }
     },
-    "umbralMag": 0,
-    "penumbralMag": 0,
+    "umbralMag": -0.0448,
+    "penumbralMag": 0.9939,
     "totalDurSec": null,
     "partialDurSec": null,
     "penumbralDurSec": 15391,
@@ -4565,7 +4565,7 @@
       "u4": "2035-08-19T01:50:09Z",
       "p4": "2035-08-19T03:36:15Z"
     },
-    "magnitude": 0.226,
+    "magnitude": 0.1119,
     "obscuration": 0.0511,
     "subLunar": {
       "lat": -12.1963,
@@ -4595,8 +4595,8 @@
         "lng": -52.662
       }
     },
-    "umbralMag": 0.226,
-    "penumbralMag": null,
+    "umbralMag": 0.1119,
+    "penumbralMag": 1.1797,
     "totalDurSec": null,
     "partialDurSec": 4708,
     "penumbralDurSec": 17439,
@@ -4621,7 +4621,7 @@
       "u4": "2036-02-11T23:53:01Z",
       "p4": "2036-02-12T00:50:05Z"
     },
-    "magnitude": 1,
+    "magnitude": 1.3089,
     "obscuration": 1,
     "subLunar": {
       "lat": 13.7825,
@@ -4657,8 +4657,8 @@
         "lng": -8.001
       }
     },
-    "umbralMag": 1,
-    "penumbralMag": null,
+    "umbralMag": 1.3089,
+    "penumbralMag": 2.3039,
     "totalDurSec": 4519,
     "partialDurSec": 12154,
     "penumbralDurSec": 19003,
@@ -4683,7 +4683,7 @@
       "u4": "2036-08-07T04:47:08Z",
       "p4": "2036-08-07T05:57:32Z"
     },
-    "magnitude": 1,
+    "magnitude": 1.4626,
     "obscuration": 1,
     "subLunar": {
       "lat": -16.2461,
@@ -4719,8 +4719,8 @@
         "lng": -87.048
       }
     },
-    "umbralMag": 1,
-    "penumbralMag": null,
+    "umbralMag": 1.4626,
+    "penumbralMag": 2.5562,
     "totalDurSec": 5765,
     "partialDurSec": 13921,
     "penumbralDurSec": 22369,
@@ -4745,7 +4745,7 @@
       "u4": "2037-01-31T15:39:18Z",
       "p4": "2037-01-31T16:36:37Z"
     },
-    "magnitude": 1,
+    "magnitude": 1.2162,
     "obscuration": 1,
     "subLunar": {
       "lat": 17.6875,
@@ -4781,8 +4781,8 @@
         "lng": 115.349
       }
     },
-    "umbralMag": 1,
-    "penumbralMag": null,
+    "umbralMag": 1.2162,
+    "penumbralMag": 2.2085,
     "totalDurSec": 3874,
     "partialDurSec": 11885,
     "penumbralDurSec": 18764,
@@ -4807,7 +4807,7 @@
       "u4": "2037-07-27T05:45:04Z",
       "p4": "2037-07-27T06:59:14Z"
     },
-    "magnitude": 0.9219,
+    "magnitude": 0.818,
     "obscuration": 0.8499,
     "subLunar": {
       "lat": -19.7655,
@@ -4837,8 +4837,8 @@
         "lng": -102.213
       }
     },
-    "umbralMag": 0.9219,
-    "penumbralMag": null,
+    "umbralMag": 0.818,
+    "penumbralMag": 1.8876,
     "totalDurSec": null,
     "partialDurSec": 11593,
     "penumbralDurSec": 20493,
@@ -4863,7 +4863,7 @@
       "u4": null,
       "p4": "2038-01-21T05:51:54Z"
     },
-    "magnitude": 0,
+    "magnitude": 0.9276,
     "obscuration": 0,
     "subLunar": {
       "lat": 21.0483,
@@ -4887,8 +4887,8 @@
         "lng": -84.4
       }
     },
-    "umbralMag": 0,
-    "penumbralMag": 0,
+    "umbralMag": -0.1062,
+    "penumbralMag": 0.9276,
     "totalDurSec": null,
     "partialDurSec": null,
     "penumbralDurSec": 14793,
@@ -4913,7 +4913,7 @@
       "u4": null,
       "p4": "2038-06-17T04:12:11Z"
     },
-    "magnitude": 0,
+    "magnitude": 0.47,
     "obscuration": 0,
     "subLunar": {
       "lat": -22.0695,
@@ -4937,8 +4937,8 @@
         "lng": -62.332
       }
     },
-    "umbralMag": 0,
-    "penumbralMag": 0,
+    "umbralMag": -0.5188,
+    "penumbralMag": 0.47,
     "totalDurSec": null,
     "partialDurSec": null,
     "penumbralDurSec": 10642,
@@ -4963,7 +4963,7 @@
       "u4": null,
       "p4": "2038-07-16T13:11:05Z"
     },
-    "magnitude": 0,
+    "magnitude": 0.5278,
     "obscuration": 0,
     "subLunar": {
       "lat": -22.6241,
@@ -4987,8 +4987,8 @@
         "lng": 164.222
       }
     },
-    "umbralMag": 0,
-    "penumbralMag": 0,
+    "umbralMag": -0.487,
+    "penumbralMag": 0.5278,
     "totalDurSec": null,
     "partialDurSec": null,
     "penumbralDurSec": 11606,
@@ -5013,7 +5013,7 @@
       "u4": null,
       "p4": "2038-12-11T19:53:25Z"
     },
-    "magnitude": 0,
+    "magnitude": 0.8344,
     "obscuration": 0,
     "subLunar": {
       "lat": 21.9747,
@@ -5037,8 +5037,8 @@
         "lng": 60.663
       }
     },
-    "umbralMag": 0,
-    "penumbralMag": 0,
+    "umbralMag": -0.2811,
+    "penumbralMag": 0.8344,
     "totalDurSec": null,
     "partialDurSec": null,
     "penumbralDurSec": 15567,
@@ -5063,7 +5063,7 @@
       "u4": "2039-06-06T20:23:00Z",
       "p4": "2039-06-06T21:21:42Z"
     },
-    "magnitude": 0.9635,
+    "magnitude": 0.8941,
     "obscuration": 0.9283,
     "subLunar": {
       "lat": -22.0877,
@@ -5093,8 +5093,8 @@
         "lng": 40.363
       }
     },
-    "umbralMag": 0.9635,
-    "penumbralMag": null,
+    "umbralMag": 0.8941,
+    "penumbralMag": 1.8554,
     "totalDurSec": null,
     "partialDurSec": 10800,
     "penumbralDurSec": 17843,
@@ -5119,7 +5119,7 @@
       "u4": "2039-11-30T18:38:27Z",
       "p4": "2039-11-30T19:55:27Z"
     },
-    "magnitude": 0.9877,
+    "magnitude": 0.9508,
     "obscuration": 0.9756,
     "subLunar": {
       "lat": 21.1906,
@@ -5149,8 +5149,8 @@
         "lng": 59.257
       }
     },
-    "umbralMag": 0.9877,
-    "penumbralMag": null,
+    "umbralMag": 0.9508,
+    "penumbralMag": 2.0717,
     "totalDurSec": null,
     "partialDurSec": 12408,
     "penumbralDurSec": 21649,
@@ -5175,7 +5175,7 @@
       "u4": "2040-05-26T13:30:37Z",
       "p4": "2040-05-26T14:25:57Z"
     },
-    "magnitude": 1,
+    "magnitude": 1.5442,
     "obscuration": 1,
     "subLunar": {
       "lat": -21.3578,
@@ -5211,8 +5211,8 @@
         "lng": 143.755
       }
     },
-    "umbralMag": 1,
-    "penumbralMag": null,
+    "umbralMag": 1.5442,
+    "penumbralMag": 2.5224,
     "totalDurSec": 5574,
     "partialDurSec": 12680,
     "penumbralDurSec": 19320,
@@ -5237,7 +5237,7 @@
       "u4": "2040-11-18T20:53:46Z",
       "p4": "2040-11-18T22:00:20Z"
     },
-    "magnitude": 1,
+    "magnitude": 1.4055,
     "obscuration": 1,
     "subLunar": {
       "lat": 19.574,
@@ -5273,8 +5273,8 @@
         "lng": 27.059
       }
     },
-    "umbralMag": 1,
-    "penumbralMag": null,
+    "umbralMag": 1.4055,
+    "penumbralMag": 2.4816,
     "totalDurSec": 5316,
     "partialDurSec": 13266,
     "penumbralDurSec": 21255,
@@ -5299,7 +5299,7 @@
       "u4": "2041-05-16T01:12:07Z",
       "p4": "2041-05-16T02:56:56Z"
     },
-    "magnitude": 0.1627,
+    "magnitude": 0.0732,
     "obscuration": 0.0265,
     "subLunar": {
       "lat": -19.8835,
@@ -5329,8 +5329,8 @@
         "lng": -44.884
       }
     },
-    "umbralMag": 0.1627,
-    "penumbralMag": null,
+    "umbralMag": 0.0732,
+    "penumbralMag": 1.1035,
     "totalDurSec": null,
     "partialDurSec": 3654,
     "penumbralDurSec": 16232,
@@ -5355,7 +5355,7 @@
       "u4": "2041-11-08T05:19:22Z",
       "p4": "2041-11-08T06:47:52Z"
     },
-    "magnitude": 0.3205,
+    "magnitude": 0.1781,
     "obscuration": 0.1027,
     "subLunar": {
       "lat": 17.3391,
@@ -5385,8 +5385,8 @@
         "lng": -105.772
       }
     },
-    "umbralMag": 0.3205,
-    "penumbralMag": null,
+    "umbralMag": 0.1781,
+    "penumbralMag": 1.1939,
     "totalDurSec": null,
     "partialDurSec": 5505,
     "penumbralDurSec": 16125,
@@ -5411,7 +5411,7 @@
       "u4": null,
       "p4": "2042-04-05T16:43:29Z"
     },
-    "magnitude": 0,
+    "magnitude": 0.8974,
     "obscuration": 0,
     "subLunar": {
       "lat": -5.1631,
@@ -5435,8 +5435,8 @@
         "lng": 110.606
       }
     },
-    "umbralMag": 0,
-    "penumbralMag": 0,
+    "umbralMag": -0.2098,
+    "penumbralMag": 0.8974,
     "totalDurSec": null,
     "partialDurSec": null,
     "penumbralDurSec": 16161,
@@ -5461,7 +5461,7 @@
       "u4": "2042-09-29T10:49:28Z",
       "p4": "2042-09-29T12:44:00Z"
     },
-    "magnitude": 0.0122,
+    "magnitude": 0.0061,
     "obscuration": 0.0001,
     "subLunar": {
       "lat": 1.3992,
@@ -5491,8 +5491,8 @@
         "lng": 167.56
       }
     },
-    "umbralMag": 0.0122,
-    "penumbralMag": null,
+    "umbralMag": 0.0061,
+    "penumbralMag": 0.981,
     "totalDurSec": null,
     "partialDurSec": 614,
     "penumbralDurSec": 14358,
@@ -5517,7 +5517,7 @@
       "u4": "2043-03-25T16:18:18Z",
       "p4": "2043-03-25T17:30:37Z"
     },
-    "magnitude": 1,
+    "magnitude": 1.1226,
     "obscuration": 1,
     "subLunar": {
       "lat": -1.3763,
@@ -5553,8 +5553,8 @@
         "lng": 99.666
       }
     },
-    "umbralMag": 1,
-    "penumbralMag": null,
+    "umbralMag": 1.1226,
+    "penumbralMag": 2.2198,
     "totalDurSec": 3289,
     "partialDurSec": 12922,
     "penumbralDurSec": 21598,
@@ -5579,7 +5579,7 @@
       "u4": "2043-09-19T03:33:44Z",
       "p4": "2043-09-19T04:33:35Z"
     },
-    "magnitude": 1,
+    "magnitude": 1.2651,
     "obscuration": 1,
     "subLunar": {
       "lat": -2.1018,
@@ -5615,8 +5615,8 @@
         "lng": -69.003
       }
     },
-    "umbralMag": 1,
-    "penumbralMag": null,
+    "umbralMag": 1.2651,
+    "penumbralMag": 2.2723,
     "totalDurSec": 4360,
     "partialDurSec": 12401,
     "penumbralDurSec": 19584,
@@ -5641,7 +5641,7 @@
       "u4": "2044-03-13T21:21:55Z",
       "p4": "2044-03-13T22:26:34Z"
     },
-    "magnitude": 1,
+    "magnitude": 1.2113,
     "obscuration": 1,
     "subLunar": {
       "lat": 2.3842,
@@ -5677,8 +5677,8 @@
         "lng": 26.196
       }
     },
-    "umbralMag": 1,
-    "penumbralMag": null,
+    "umbralMag": 1.2113,
+    "penumbralMag": 2.2589,
     "totalDurSec": 4041,
     "partialDurSec": 12584,
     "penumbralDurSec": 20342,
@@ -5703,7 +5703,7 @@
       "u4": "2044-09-07T13:02:44Z",
       "p4": "2044-09-07T14:11:38Z"
     },
-    "magnitude": 1,
+    "magnitude": 1.0534,
     "obscuration": 1,
     "subLunar": {
       "lat": -5.6071,
@@ -5739,8 +5739,8 @@
         "lng": 147.011
       }
     },
-    "umbralMag": 1,
-    "penumbralMag": null,
+    "umbralMag": 1.0534,
+    "penumbralMag": 2.1144,
     "totalDurSec": 2140,
     "partialDurSec": 12412,
     "penumbralDurSec": 20681,
@@ -5765,7 +5765,7 @@
       "u4": null,
       "p4": "2045-03-03T09:44:10Z"
     },
-    "magnitude": 0,
+    "magnitude": 0.9902,
     "obscuration": 0,
     "subLunar": {
       "lat": 5.9544,
@@ -5789,8 +5789,8 @@
         "lng": -143.123
       }
     },
-    "umbralMag": 0,
-    "penumbralMag": 0,
+    "umbralMag": -0.0085,
+    "penumbralMag": 0.9902,
     "totalDurSec": null,
     "partialDurSec": null,
     "penumbralDurSec": 14681,
@@ -5815,7 +5815,7 @@
       "u4": null,
       "p4": "2045-08-27T15:54:36Z"
     },
-    "magnitude": 0,
+    "magnitude": 0.7109,
     "obscuration": 0,
     "subLunar": {
       "lat": -9.0454,
@@ -5839,8 +5839,8 @@
         "lng": 121.425
       }
     },
-    "umbralMag": 0,
-    "penumbralMag": 0,
+    "umbralMag": -0.3848,
+    "penumbralMag": 0.7109,
     "totalDurSec": null,
     "partialDurSec": null,
     "penumbralDurSec": 14554,
@@ -5865,7 +5865,7 @@
       "u4": "2046-01-22T13:27:41Z",
       "p4": "2046-01-22T15:06:38Z"
     },
-    "magnitude": 0.1429,
+    "magnitude": 0.0622,
     "obscuration": 0.0204,
     "subLunar": {
       "lat": 20.6556,
@@ -5895,8 +5895,8 @@
         "lng": 137.138
       }
     },
-    "umbralMag": 0.1429,
-    "penumbralMag": null,
+    "umbralMag": 0.0622,
+    "penumbralMag": 1.0631,
     "totalDurSec": null,
     "partialDurSec": 3174,
     "penumbralDurSec": 15047,
@@ -5921,7 +5921,7 @@
       "u4": "2046-07-18T02:02:30Z",
       "p4": "2046-07-18T03:34:00Z"
     },
-    "magnitude": 0.418,
+    "magnitude": 0.2548,
     "obscuration": 0.1747,
     "subLunar": {
       "lat": -21.9087,
@@ -5951,8 +5951,8 @@
         "lng": -51.111
       }
     },
-    "umbralMag": 0.418,
-    "penumbralMag": null,
+    "umbralMag": 0.2548,
+    "penumbralMag": 1.3101,
     "totalDurSec": null,
     "partialDurSec": 6959,
     "penumbralDurSec": 17937,
@@ -5977,7 +5977,7 @@
       "u4": "2047-01-12T03:09:32Z",
       "p4": "2047-01-12T04:13:42Z"
     },
-    "magnitude": 1,
+    "magnitude": 1.2429,
     "obscuration": 1,
     "subLunar": {
       "lat": 22.0918,
@@ -6013,8 +6013,8 @@
         "lng": -60.476
       }
     },
-    "umbralMag": 1,
-    "penumbralMag": null,
+    "umbralMag": 1.2429,
+    "penumbralMag": 2.2941,
     "totalDurSec": 4257,
     "partialDurSec": 12573,
     "penumbralDurSec": 20273,
@@ -6039,7 +6039,7 @@
       "u4": "2047-07-07T12:23:49Z",
       "p4": "2047-07-07T13:21:18Z"
     },
-    "magnitude": 1,
+    "magnitude": 1.7611,
     "obscuration": 1,
     "subLunar": {
       "lat": -22.6934,
@@ -6075,8 +6075,8 @@
         "lng": 161.841
       }
     },
-    "umbralMag": 1,
-    "penumbralMag": null,
+    "umbralMag": 1.7611,
+    "penumbralMag": 2.7602,
     "totalDurSec": 6088,
     "partialDurSec": 13149,
     "penumbralDurSec": 20046,
@@ -6101,7 +6101,7 @@
       "u4": "2048-01-01T08:39:53Z",
       "p4": "2048-01-01T09:52:28Z"
     },
-    "magnitude": 1,
+    "magnitude": 1.1358,
     "obscuration": 1,
     "subLunar": {
       "lat": 22.7301,
@@ -6137,8 +6137,8 @@
         "lng": -146.577
       }
     },
-    "umbralMag": 1,
-    "penumbralMag": null,
+    "umbralMag": 1.1358,
+    "penumbralMag": 2.2435,
     "totalDurSec": 3428,
     "partialDurSec": 12898,
     "penumbralDurSec": 21608,
@@ -6163,7 +6163,7 @@
       "u4": "2048-06-26T03:20:55Z",
       "p4": "2048-06-26T04:24:10Z"
     },
-    "magnitude": 0.8022,
+    "magnitude": 0.6475,
     "obscuration": 0.6436,
     "subLunar": {
       "lat": -22.6696,
@@ -6193,8 +6193,8 @@
         "lng": -64.608
       }
     },
-    "umbralMag": 0.8022,
-    "penumbralMag": null,
+    "umbralMag": 0.6475,
+    "penumbralMag": 1.61,
     "totalDurSec": null,
     "partialDurSec": 9593,
     "penumbralDurSec": 17182,
@@ -6219,7 +6219,7 @@
       "u4": null,
       "p4": "2048-12-20T08:47:30Z"
     },
-    "magnitude": 0,
+    "magnitude": 0.991,
     "obscuration": 0,
     "subLunar": {
       "lat": 22.4702,
@@ -6243,8 +6243,8 @@
         "lng": -132.124
       }
     },
-    "umbralMag": 0,
-    "penumbralMag": 0,
+    "umbralMag": -0.1363,
+    "penumbralMag": 0.991,
     "totalDurSec": null,
     "partialDurSec": null,
     "penumbralDurSec": 16947,
@@ -6269,7 +6269,7 @@
       "u4": null,
       "p4": "2049-05-17T13:17:46Z"
     },
-    "magnitude": 0,
+    "magnitude": 0.7924,
     "obscuration": 0,
     "subLunar": {
       "lat": -20.4394,
@@ -6293,8 +6293,8 @@
         "lng": 159.909
       }
     },
-    "umbralMag": 0,
-    "penumbralMag": 0,
+    "umbralMag": -0.1993,
+    "penumbralMag": 0.7924,
     "totalDurSec": null,
     "partialDurSec": null,
     "penumbralDurSec": 13511,
@@ -6319,7 +6319,7 @@
       "u4": null,
       "p4": "2049-06-15T20:19:16Z"
     },
-    "magnitude": 0,
+    "magnitude": 0.2779,
     "obscuration": 0,
     "subLunar": {
       "lat": -21.8902,
@@ -6343,8 +6343,8 @@
         "lng": 55.232
       }
     },
-    "umbralMag": 0,
-    "penumbralMag": 0,
+    "umbralMag": -0.6906,
+    "penumbralMag": 0.2779,
     "totalDurSec": null,
     "partialDurSec": null,
     "penumbralDurSec": 7984,
@@ -6369,7 +6369,7 @@
       "u4": null,
       "p4": "2049-11-09T17:44:00Z"
     },
-    "magnitude": 0,
+    "magnitude": 0.7097,
     "obscuration": 0,
     "subLunar": {
       "lat": 18.0227,
@@ -6393,8 +6393,8 @@
         "lng": 90.038
       }
     },
-    "umbralMag": 0,
-    "penumbralMag": 0,
+    "umbralMag": -0.347,
+    "penumbralMag": 0.7097,
     "totalDurSec": null,
     "partialDurSec": null,
     "penumbralDurSec": 13621,
@@ -6419,7 +6419,7 @@
       "u4": "2050-05-07T00:13:47Z",
       "p4": "2050-05-07T01:20:48Z"
     },
-    "magnitude": 1,
+    "magnitude": 1.0858,
     "obscuration": 1,
     "subLunar": {
       "lat": -16.9756,
@@ -6455,8 +6455,8 @@
         "lng": -20.37
       }
     },
-    "umbralMag": 1,
-    "penumbralMag": null,
+    "umbralMag": 1.0858,
+    "penumbralMag": 2.1346,
     "totalDurSec": 2692,
     "partialDurSec": 12403,
     "penumbralDurSec": 20444,
@@ -6481,7 +6481,7 @@
       "u4": "2050-10-30T04:56:57Z",
       "p4": "2050-10-30T05:57:05Z"
     },
-    "magnitude": 1,
+    "magnitude": 1.063,
     "obscuration": 1,
     "subLunar": {
       "lat": 14.0119,
@@ -6517,8 +6517,8 @@
         "lng": -92.657
       }
     },
-    "umbralMag": 1,
-    "penumbralMag": null,
+    "umbralMag": 1.063,
+    "penumbralMag": 2.0632,
     "totalDurSec": 2177,
     "partialDurSec": 11612,
     "penumbralDurSec": 18827,
@@ -6543,7 +6543,7 @@
       "u4": "2051-04-26T04:05:41Z",
       "p4": "2051-04-26T05:17:40Z"
     },
-    "magnitude": 1,
+    "magnitude": 1.2098,
     "obscuration": 1,
     "subLunar": {
       "lat": -12.9261,
@@ -6579,8 +6579,8 @@
         "lng": -79.172
       }
     },
-    "umbralMag": 1,
-    "penumbralMag": null,
+    "umbralMag": 1.2098,
+    "penumbralMag": 2.3063,
     "totalDurSec": 4231,
     "partialDurSec": 13292,
     "penumbralDurSec": 21929,
@@ -6605,7 +6605,7 @@
       "u4": "2051-10-19T20:52:42Z",
       "p4": "2051-10-19T21:47:40Z"
     },
-    "magnitude": 1,
+    "magnitude": 1.4211,
     "obscuration": 1,
     "subLunar": {
       "lat": 9.654,
@@ -6641,8 +6641,8 @@
         "lng": 30.223
       }
     },
-    "umbralMag": 1,
-    "penumbralMag": null,
+    "umbralMag": 1.4211,
+    "penumbralMag": 2.3992,
     "totalDurSec": 5055,
     "partialDurSec": 12293,
     "penumbralDurSec": 18889,
@@ -6667,7 +6667,7 @@
       "u4": null,
       "p4": "2052-04-14T04:34:48Z"
     },
-    "magnitude": 0,
+    "magnitude": 0.9751,
     "obscuration": 0,
     "subLunar": {
       "lat": -8.4257,
@@ -6691,8 +6691,8 @@
         "lng": -68.044
       }
     },
-    "umbralMag": 0,
-    "penumbralMag": 0,
+    "umbralMag": -0.1235,
+    "penumbralMag": 0.9751,
     "totalDurSec": null,
     "partialDurSec": null,
     "penumbralDurSec": 16608,
@@ -6717,7 +6717,7 @@
       "u4": "2052-10-08T11:16:59Z",
       "p4": "2052-10-08T12:53:04Z"
     },
-    "magnitude": 0.1917,
+    "magnitude": 0.0906,
     "obscuration": 0.0368,
     "subLunar": {
       "lat": 5.0302,
@@ -6747,8 +6747,8 @@
         "lng": 164.333
       }
     },
-    "umbralMag": 0.1917,
-    "penumbralMag": null,
+    "umbralMag": 0.0906,
+    "penumbralMag": 1.0923,
     "totalDurSec": null,
     "partialDurSec": 3912,
     "penumbralDurSec": 15442,
@@ -6773,7 +6773,7 @@
       "u4": null,
       "p4": "2053-03-04T19:26:27Z"
     },
-    "magnitude": 0,
+    "magnitude": 0.9614,
     "obscuration": 0,
     "subLunar": {
       "lat": 5.3702,
@@ -6797,8 +6797,8 @@
         "lng": 71.345
       }
     },
-    "umbralMag": 0,
-    "penumbralMag": 0,
+    "umbralMag": -0.0717,
+    "penumbralMag": 0.9614,
     "totalDurSec": null,
     "partialDurSec": null,
     "penumbralDurSec": 15118,
@@ -6823,7 +6823,7 @@
       "u4": null,
       "p4": "2053-08-29T10:23:32Z"
     },
-    "magnitude": 0,
+    "magnitude": 1.0482,
     "obscuration": 0,
     "subLunar": {
       "lat": -8.5125,
@@ -6847,8 +6847,8 @@
         "lng": -155.562
       }
     },
-    "umbralMag": 0,
-    "penumbralMag": 0,
+    "umbralMag": -0.0249,
+    "penumbralMag": 1.0482,
     "totalDurSec": null,
     "partialDurSec": null,
     "penumbralDurSec": 16716,
@@ -6873,7 +6873,7 @@
       "u4": "2054-02-22T08:30:30Z",
       "p4": "2054-02-22T09:27:26Z"
     },
-    "magnitude": 1,
+    "magnitude": 1.2871,
     "obscuration": 1,
     "subLunar": {
       "lat": 10.0453,
@@ -6909,8 +6909,8 @@
         "lng": -137.807
       }
     },
-    "umbralMag": 1,
-    "penumbralMag": null,
+    "umbralMag": 1.2871,
+    "penumbralMag": 2.2785,
     "totalDurSec": 4383,
     "partialDurSec": 12092,
     "penumbralDurSec": 18924,
@@ -6935,7 +6935,7 @@
       "u4": "2054-08-18T11:18:23Z",
       "p4": "2054-08-18T12:29:51Z"
     },
-    "magnitude": 1,
+    "magnitude": 1.3146,
     "obscuration": 1,
     "subLunar": {
       "lat": -12.9645,
@@ -6971,8 +6971,8 @@
         "lng": 174.095
       }
     },
-    "umbralMag": 1,
-    "penumbralMag": null,
+    "umbralMag": 1.3146,
+    "penumbralMag": 2.4102,
     "totalDurSec": 5031,
     "partialDurSec": 13634,
     "penumbralDurSec": 22210,
@@ -6997,7 +6997,7 @@
       "u4": "2055-02-12T00:24:04Z",
       "p4": "2055-02-12T01:21:18Z"
     },
-    "magnitude": 1,
+    "magnitude": 1.233,
     "obscuration": 1,
     "subLunar": {
       "lat": 14.3884,
@@ -7033,8 +7033,8 @@
         "lng": -15.909
       }
     },
-    "umbralMag": 1,
-    "penumbralMag": null,
+    "umbralMag": 1.233,
+    "penumbralMag": 2.2248,
     "totalDurSec": 4007,
     "partialDurSec": 11941,
     "penumbralDurSec": 18809,
@@ -7059,7 +7059,7 @@
       "u4": "2055-08-07T12:33:36Z",
       "p4": "2055-08-07T13:45:04Z"
     },
-    "magnitude": 0.993,
+    "magnitude": 0.9676,
     "obscuration": 0.986,
     "subLunar": {
       "lat": -17.0012,
@@ -7089,8 +7089,8 @@
         "lng": 155.922
       }
     },
-    "umbralMag": 0.993,
-    "penumbralMag": null,
+    "umbralMag": 0.9676,
+    "penumbralMag": 2.0359,
     "totalDurSec": null,
     "partialDurSec": 12247,
     "penumbralDurSec": 20822,
@@ -7115,7 +7115,7 @@
       "u4": null,
       "p4": "2056-02-01T14:28:24Z"
     },
-    "magnitude": 0,
+    "magnitude": 0.9332,
     "obscuration": 0,
     "subLunar": {
       "lat": 18.3321,
@@ -7139,8 +7139,8 @@
         "lng": 146.839
       }
     },
-    "umbralMag": 0,
-    "penumbralMag": 0,
+    "umbralMag": -0.1022,
+    "penumbralMag": 0.9332,
     "totalDurSec": null,
     "partialDurSec": null,
     "penumbralDurSec": 14878,
@@ -7165,7 +7165,7 @@
       "u4": null,
       "p4": "2056-06-27T11:16:49Z"
     },
-    "magnitude": 0,
+    "magnitude": 0.3422,
     "obscuration": 0,
     "subLunar": {
       "lat": -21.9391,
@@ -7189,8 +7189,8 @@
         "lng": -168.393
       }
     },
-    "umbralMag": 0,
-    "penumbralMag": 0,
+    "umbralMag": -0.6433,
+    "penumbralMag": 0.3422,
     "totalDurSec": null,
     "partialDurSec": null,
     "penumbralDurSec": 9070,
@@ -7215,7 +7215,7 @@
       "u4": null,
       "p4": "2056-07-26T20:29:09Z"
     },
-    "magnitude": 0,
+    "magnitude": 0.6714,
     "obscuration": 0,
     "subLunar": {
       "lat": -20.4729,
@@ -7239,8 +7239,8 @@
         "lng": 54.736
       }
     },
-    "umbralMag": 0,
-    "penumbralMag": 0,
+    "umbralMag": -0.3407,
+    "penumbralMag": 0.6714,
     "totalDurSec": null,
     "partialDurSec": null,
     "penumbralDurSec": 12920,
@@ -7265,7 +7265,7 @@
       "u4": null,
       "p4": "2056-12-22T03:55:59Z"
     },
-    "magnitude": 0,
+    "magnitude": 0.8159,
     "obscuration": 0,
     "subLunar": {
       "lat": 22.3889,
@@ -7289,8 +7289,8 @@
         "lng": -59.023
       }
     },
-    "umbralMag": 0,
-    "penumbralMag": 0,
+    "umbralMag": -0.3024,
+    "penumbralMag": 0.8159,
     "totalDurSec": null,
     "partialDurSec": null,
     "penumbralDurSec": 15450,
@@ -7315,7 +7315,7 @@
       "u4": "2057-06-17T03:49:31Z",
       "p4": "2057-06-17T04:50:07Z"
     },
-    "magnitude": 0.888,
+    "magnitude": 0.7647,
     "obscuration": 0.7885,
     "subLunar": {
       "lat": -22.734,
@@ -7345,8 +7345,8 @@
         "lng": -71.488
       }
     },
-    "umbralMag": 0.888,
-    "penumbralMag": null,
+    "umbralMag": 0.7647,
+    "penumbralMag": 1.7246,
     "totalDurSec": null,
     "partialDurSec": 10202,
     "penumbralDurSec": 17474,
@@ -7371,7 +7371,7 @@
       "u4": "2057-12-11T02:34:13Z",
       "p4": "2057-12-11T03:51:34Z"
     },
-    "magnitude": 0.9783,
+    "magnitude": 0.9264,
     "obscuration": 0.9572,
     "subLunar": {
       "lat": 22.5161,
@@ -7401,8 +7401,8 @@
         "lng": -58.92
       }
     },
-    "umbralMag": 0.9783,
-    "penumbralMag": null,
+    "umbralMag": 0.9264,
+    "penumbralMag": 2.048,
     "totalDurSec": null,
     "partialDurSec": 12290,
     "penumbralDurSec": 21571,
@@ -7427,7 +7427,7 @@
       "u4": "2058-06-06T21:00:54Z",
       "p4": "2058-06-06T21:56:02Z"
     },
-    "magnitude": 1,
+    "magnitude": 1.6707,
     "obscuration": 1,
     "subLunar": {
       "lat": -22.7631,
@@ -7463,8 +7463,8 @@
         "lng": 31.463
       }
     },
-    "umbralMag": 1,
-    "penumbralMag": null,
+    "umbralMag": 1.6707,
+    "penumbralMag": 2.6496,
     "totalDurSec": 5877,
     "partialDurSec": 12839,
     "penumbralDurSec": 19455,
@@ -7489,7 +7489,7 @@
       "u4": "2058-11-30T05:05:03Z",
       "p4": "2058-11-30T06:11:13Z"
     },
-    "magnitude": 1,
+    "magnitude": 1.4344,
     "obscuration": 1,
     "subLunar": {
       "lat": 21.7265,
@@ -7525,8 +7525,8 @@
         "lng": -95.063
       }
     },
-    "umbralMag": 1,
-    "penumbralMag": null,
+    "umbralMag": 1.4344,
+    "penumbralMag": 2.5095,
     "totalDurSec": 5426,
     "partialDurSec": 13280,
     "penumbralDurSec": 21220,
@@ -7551,7 +7551,7 @@
       "u4": "2059-05-27T08:43:06Z",
       "p4": "2059-05-27T10:15:02Z"
     },
-    "magnitude": 0.3384,
+    "magnitude": 0.1915,
     "obscuration": 0.1145,
     "subLunar": {
       "lat": -22.0052,
@@ -7581,8 +7581,8 @@
         "lng": -154.317
       }
     },
-    "umbralMag": 0.3384,
-    "penumbralMag": null,
+    "umbralMag": 0.1915,
+    "penumbralMag": 1.2233,
     "totalDurSec": null,
     "partialDurSec": 5918,
     "penumbralDurSec": 16950,
@@ -7607,7 +7607,7 @@
       "u4": "2059-11-19T13:49:52Z",
       "p4": "2059-11-19T15:15:13Z"
     },
-    "magnitude": 0.3704,
+    "magnitude": 0.2164,
     "obscuration": 0.1372,
     "subLunar": {
       "lat": 20.178,
@@ -7637,8 +7637,8 @@
         "lng": 127.634
       }
     },
-    "umbralMag": 0.3704,
-    "penumbralMag": null,
+    "umbralMag": 0.2164,
+    "penumbralMag": 1.2322,
     "totalDurSec": null,
     "partialDurSec": 6030,
     "penumbralDurSec": 16273,
@@ -7663,7 +7663,7 @@
       "u4": null,
       "p4": "2060-04-15T23:43:09Z"
     },
-    "magnitude": 0,
+    "magnitude": 0.7967,
     "obscuration": 0,
     "subLunar": {
       "lat": -9.0451,
@@ -7687,8 +7687,8 @@
         "lng": 4.705
       }
     },
-    "umbralMag": 0,
-    "penumbralMag": 0,
+    "umbralMag": -0.3078,
+    "penumbralMag": 0.7967,
     "totalDurSec": null,
     "partialDurSec": null,
     "penumbralDurSec": 15355,
@@ -7713,7 +7713,7 @@
       "u4": null,
       "p4": "2060-10-09T20:47:43Z"
     },
-    "magnitude": 0,
+    "magnitude": 0.9081,
     "obscuration": 0,
     "subLunar": {
       "lat": 5.4851,
@@ -7737,8 +7737,8 @@
         "lng": 45.554
       }
     },
-    "umbralMag": 0,
-    "penumbralMag": 0,
+    "umbralMag": -0.0706,
+    "penumbralMag": 0.9081,
     "totalDurSec": null,
     "partialDurSec": null,
     "penumbralDurSec": 13930,
@@ -7763,7 +7763,7 @@
       "u4": null,
       "p4": "2060-11-08T04:25:46Z"
     },
-    "magnitude": 0,
+    "magnitude": 0.054,
     "obscuration": 0,
     "subLunar": {
       "lat": 17.9769,
@@ -7787,8 +7787,8 @@
         "lng": -71.754
       }
     },
-    "umbralMag": 0,
-    "penumbralMag": 0,
+    "umbralMag": -0.9292,
+    "penumbralMag": 0.054,
     "totalDurSec": null,
     "partialDurSec": null,
     "penumbralDurSec": 2820,
@@ -7813,7 +7813,7 @@
       "u4": "2061-04-04T23:37:20Z",
       "p4": "2061-04-05T00:50:01Z"
     },
-    "magnitude": 1,
+    "magnitude": 1.0426,
     "obscuration": 1,
     "subLunar": {
       "lat": -5.4804,
@@ -7849,8 +7849,8 @@
         "lng": -11.22
       }
     },
-    "umbralMag": 1,
-    "penumbralMag": null,
+    "umbralMag": 1.0426,
+    "penumbralMag": 2.1343,
     "totalDurSec": 1939,
     "partialDurSec": 12623,
     "penumbralDurSec": 21345,
@@ -7875,7 +7875,7 @@
       "u4": "2061-09-29T11:17:49Z",
       "p4": "2061-09-29T12:19:00Z"
     },
-    "magnitude": 1,
+    "magnitude": 1.1716,
     "obscuration": 1,
     "subLunar": {
       "lat": 2.0221,
@@ -7911,8 +7911,8 @@
         "lng": 173.477
       }
     },
-    "umbralMag": 1,
-    "penumbralMag": null,
+    "umbralMag": 1.1716,
+    "penumbralMag": 2.1849,
     "totalDurSec": 3611,
     "partialDurSec": 12187,
     "penumbralDurSec": 19527,
@@ -7937,7 +7937,7 @@
       "u4": "2062-03-25T05:17:52Z",
       "p4": "2062-03-25T06:21:22Z"
     },
-    "magnitude": 1,
+    "magnitude": 1.2782,
     "obscuration": 1,
     "subLunar": {
       "lat": -1.815,
@@ -7973,8 +7973,8 @@
         "lng": -93.519
       }
     },
-    "umbralMag": 1,
-    "penumbralMag": null,
+    "umbralMag": 1.2782,
+    "penumbralMag": 2.3194,
     "totalDurSec": 4531,
     "partialDurSec": 12719,
     "penumbralDurSec": 20339,
@@ -7999,7 +7999,7 @@
       "u4": "2062-09-18T20:18:34Z",
       "p4": "2062-09-18T21:26:58Z"
     },
-    "magnitude": 1,
+    "magnitude": 1.1574,
     "obscuration": 1,
     "subLunar": {
       "lat": -1.5776,
@@ -8035,8 +8035,8 @@
         "lng": 37.01
       }
     },
-    "umbralMag": 1,
-    "penumbralMag": null,
+    "umbralMag": 1.1574,
+    "penumbralMag": 2.2245,
     "totalDurSec": 3635,
     "partialDurSec": 12787,
     "penumbralDurSec": 20995,
@@ -8061,7 +8061,7 @@
       "u4": "2063-03-14T16:25:30Z",
       "p4": "2063-03-14T18:08:01Z"
     },
-    "magnitude": 0.106,
+    "magnitude": 0.0429,
     "obscuration": 0.0112,
     "subLunar": {
       "lat": 1.8025,
@@ -8091,8 +8091,8 @@
         "lng": 90.01
       }
     },
-    "umbralMag": 0.106,
-    "penumbralMag": null,
+    "umbralMag": 0.0429,
+    "penumbralMag": 1.0369,
     "totalDurSec": null,
     "partialDurSec": 2612,
     "penumbralDurSec": 14914,
@@ -8117,7 +8117,7 @@
       "u4": null,
       "p4": "2063-09-07T22:49:47Z"
     },
-    "magnitude": 0,
+    "magnitude": 0.8389,
     "obscuration": 0,
     "subLunar": {
       "lat": -5.239,
@@ -8141,8 +8141,8 @@
         "lng": 16.586
       }
     },
-    "umbralMag": 0,
-    "penumbralMag": 0,
+    "umbralMag": -0.2604,
+    "penumbralMag": 0.8389,
     "totalDurSec": null,
     "partialDurSec": null,
     "penumbralDurSec": 15677,
@@ -8167,7 +8167,7 @@
       "u4": "2064-02-02T22:09:41Z",
       "p4": "2064-02-02T23:51:51Z"
     },
-    "magnitude": 0.1132,
+    "magnitude": 0.0465,
     "obscuration": 0.0128,
     "subLunar": {
       "lat": 17.8577,
@@ -8197,8 +8197,8 @@
         "lng": 6.118
       }
     },
-    "umbralMag": 0.1132,
-    "penumbralMag": null,
+    "umbralMag": 0.0465,
+    "penumbralMag": 1.0481,
     "totalDurSec": null,
     "partialDurSec": 2727,
     "penumbralDurSec": 14989,
@@ -8223,7 +8223,7 @@
       "u4": "2064-07-28T08:29:33Z",
       "p4": "2064-07-28T10:13:13Z"
     },
-    "magnitude": 0.2269,
+    "magnitude": 0.1126,
     "obscuration": 0.0515,
     "subLunar": {
       "lat": -19.8065,
@@ -8253,8 +8253,8 @@
         "lng": -151.106
       }
     },
-    "umbralMag": 0.2269,
-    "penumbralMag": null,
+    "umbralMag": 0.1126,
+    "penumbralMag": 1.1654,
     "totalDurSec": null,
     "partialDurSec": 4667,
     "penumbralDurSec": 17106,
@@ -8279,7 +8279,7 @@
       "u4": "2065-01-22T11:41:41Z",
       "p4": "2065-01-22T12:46:16Z"
     },
-    "magnitude": 1,
+    "magnitude": 1.2315,
     "obscuration": 1,
     "subLunar": {
       "lat": 20.0113,
@@ -8315,8 +8315,8 @@
         "lng": 171.994
       }
     },
-    "umbralMag": 1,
-    "penumbralMag": null,
+    "umbralMag": 1.2315,
+    "penumbralMag": 2.285,
     "totalDurSec": 4182,
     "partialDurSec": 12579,
     "penumbralDurSec": 20330,
@@ -8341,7 +8341,7 @@
       "u4": "2065-07-17T19:35:03Z",
       "p4": "2065-07-17T20:32:27Z"
     },
-    "magnitude": 1,
+    "magnitude": 1.6221,
     "obscuration": 1,
     "subLunar": {
       "lat": -21.2923,
@@ -8377,8 +8377,8 @@
         "lng": 54.118
       }
     },
-    "umbralMag": 1,
-    "penumbralMag": null,
+    "umbralMag": 1.6221,
+    "penumbralMag": 2.6184,
     "totalDurSec": 5861,
     "partialDurSec": 13014,
     "penumbralDurSec": 19902,
@@ -8403,7 +8403,7 @@
       "u4": "2066-01-11T16:50:39Z",
       "p4": "2066-01-11T18:03:25Z"
     },
-    "magnitude": 1,
+    "magnitude": 1.1458,
     "obscuration": 1,
     "subLunar": {
       "lat": 21.4999,
@@ -8439,8 +8439,8 @@
         "lng": 91.547
       }
     },
-    "umbralMag": 1,
-    "penumbralMag": null,
+    "umbralMag": 1.1458,
+    "penumbralMag": 2.2555,
     "totalDurSec": 3547,
     "partialDurSec": 12953,
     "penumbralDurSec": 21685,
@@ -8465,7 +8465,7 @@
       "u4": "2066-07-07T10:54:20Z",
       "p4": "2066-07-07T11:54:49Z"
     },
-    "magnitude": 0.9006,
+    "magnitude": 0.7842,
     "obscuration": 0.8111,
     "subLunar": {
       "lat": -22.0162,
@@ -8495,8 +8495,8 @@
         "lng": -177.037
       }
     },
-    "umbralMag": 0.9006,
-    "penumbralMag": null,
+    "umbralMag": 0.7842,
+    "penumbralMag": 1.7455,
     "totalDurSec": null,
     "partialDurSec": 10320,
     "penumbralDurSec": 17578,
@@ -8521,7 +8521,7 @@
       "u4": null,
       "p4": "2066-12-31T16:50:02Z"
     },
-    "magnitude": 0,
+    "magnitude": 1.0063,
     "obscuration": 0,
     "subLunar": {
       "lat": 22.171,
@@ -8545,8 +8545,8 @@
         "lng": 108.223
       }
     },
-    "umbralMag": 0,
-    "penumbralMag": 0,
+    "umbralMag": -0.1211,
+    "penumbralMag": 1.0063,
     "totalDurSec": null,
     "partialDurSec": null,
     "penumbralDurSec": 17048,
@@ -8571,7 +8571,7 @@
       "u4": null,
       "p4": "2067-05-28T20:38:46Z"
     },
-    "magnitude": 0,
+    "magnitude": 0.669,
     "obscuration": 0,
     "subLunar": {
       "lat": -22.5927,
@@ -8595,8 +8595,8 @@
         "lng": 49.635
       }
     },
-    "umbralMag": 0,
-    "penumbralMag": 0,
+    "umbralMag": -0.3234,
+    "penumbralMag": 0.669,
     "totalDurSec": null,
     "partialDurSec": null,
     "penumbralDurSec": 12572,
@@ -8621,7 +8621,7 @@
       "u4": null,
       "p4": "2067-06-27T03:59:20Z"
     },
-    "magnitude": 0,
+    "magnitude": 0.4022,
     "obscuration": 0,
     "subLunar": {
       "lat": -22.004,
@@ -8645,8 +8645,8 @@
         "lng": -59.422
       }
     },
-    "umbralMag": 0,
-    "penumbralMag": 0,
+    "umbralMag": -0.5674,
+    "penumbralMag": 0.4022,
     "totalDurSec": null,
     "partialDurSec": null,
     "penumbralDurSec": 9645,
@@ -8671,7 +8671,7 @@
       "u4": null,
       "p4": "2067-11-21T01:53:35Z"
     },
-    "magnitude": 0,
+    "magnitude": 0.683,
     "obscuration": 0,
     "subLunar": {
       "lat": 20.8048,
@@ -8695,8 +8695,8 @@
         "lng": -32.104
       }
     },
-    "umbralMag": 0,
-    "penumbralMag": 0,
+    "umbralMag": -0.373,
+    "penumbralMag": 0.683,
     "totalDurSec": null,
     "partialDurSec": null,
     "penumbralDurSec": 13347,
@@ -8721,7 +8721,7 @@
       "u4": "2068-05-17T07:19:57Z",
       "p4": "2068-05-17T08:28:45Z"
     },
-    "magnitude": 0.9914,
+    "magnitude": 0.9625,
     "obscuration": 0.9829,
     "subLunar": {
       "lat": -19.7488,
@@ -8751,8 +8751,8 @@
         "lng": -127.633
       }
     },
-    "umbralMag": 0.9914,
-    "penumbralMag": null,
+    "umbralMag": 0.9625,
+    "penumbralMag": 2.0124,
     "totalDurSec": null,
     "partialDurSec": 11986,
     "penumbralDurSec": 20243,
@@ -8777,7 +8777,7 @@
       "u4": "2068-11-09T13:20:11Z",
       "p4": "2068-11-09T14:20:39Z"
     },
-    "magnitude": 1,
+    "magnitude": 1.024,
     "obscuration": 1,
     "subLunar": {
       "lat": 17.3483,
@@ -8813,8 +8813,8 @@
         "lng": 141.282
       }
     },
-    "umbralMag": 1,
-    "penumbralMag": null,
+    "umbralMag": 1.024,
+    "penumbralMag": 2.0249,
     "totalDurSec": 1283,
     "partialDurSec": 11453,
     "penumbralDurSec": 18708,
@@ -8839,7 +8839,7 @@
       "u4": "2069-05-06T11:01:07Z",
       "p4": "2069-05-06T12:12:06Z"
     },
-    "magnitude": 1,
+    "magnitude": 1.3306,
     "obscuration": 1,
     "subLunar": {
       "lat": -16.2275,
@@ -8875,8 +8875,8 @@
         "lng": 176.656
       }
     },
-    "umbralMag": 1,
-    "penumbralMag": null,
+    "umbralMag": 1.3306,
+    "penumbralMag": 2.4255,
     "totalDurSec": 5107,
     "partialDurSec": 13611,
     "penumbralDurSec": 22129,
@@ -8901,7 +8901,7 @@
       "u4": "2069-10-30T05:15:56Z",
       "p4": "2069-10-30T06:10:51Z"
     },
-    "magnitude": 1,
+    "magnitude": 1.4712,
     "obscuration": 1,
     "subLunar": {
       "lat": 13.3979,
@@ -8937,8 +8937,8 @@
         "lng": -96.131
       }
     },
-    "umbralMag": 1,
-    "penumbralMag": null,
+    "umbralMag": 1.4712,
+    "penumbralMag": 2.4523,
     "totalDurSec": 5247,
     "partialDurSec": 12374,
     "penumbralDurSec": 18964,
@@ -8963,7 +8963,7 @@
       "u4": null,
       "p4": "2070-04-25T11:42:57Z"
     },
-    "magnitude": 0,
+    "magnitude": 1.0799,
     "obscuration": 0,
     "subLunar": {
       "lat": -12.1487,
@@ -8987,8 +8987,8 @@
         "lng": -175.877
       }
     },
-    "umbralMag": 0,
-    "penumbralMag": 0,
+    "umbralMag": -0.0139,
+    "penumbralMag": 1.0799,
     "totalDurSec": null,
     "partialDurSec": null,
     "penumbralDurSec": 17261,
@@ -9013,7 +9013,7 @@
       "u4": "2070-10-19T19:30:33Z",
       "p4": "2070-10-19T21:00:52Z"
     },
-    "magnitude": 0.2774,
+    "magnitude": 0.147,
     "obscuration": 0.077,
     "subLunar": {
       "lat": 9.0452,
@@ -9043,8 +9043,8 @@
         "lng": 41.515
       }
     },
-    "umbralMag": 0.2774,
-    "penumbralMag": null,
+    "umbralMag": 0.147,
+    "penumbralMag": 1.1543,
     "totalDurSec": null,
     "partialDurSec": 4996,
     "penumbralDurSec": 15835,
@@ -9069,7 +9069,7 @@
       "u4": null,
       "p4": "2071-03-16T03:31:47Z"
     },
-    "magnitude": 0,
+    "magnitude": 0.917,
     "obscuration": 0,
     "subLunar": {
       "lat": 1.1595,
@@ -9093,8 +9093,8 @@
         "lng": -50.969
       }
     },
-    "umbralMag": 0,
-    "penumbralMag": 0,
+    "umbralMag": -0.1102,
+    "penumbralMag": 0.917,
     "totalDurSec": null,
     "partialDurSec": null,
     "penumbralDurSec": 14761,
@@ -9119,7 +9119,7 @@
       "u4": null,
       "p4": "2071-09-09T17:16:26Z"
     },
-    "magnitude": 0,
+    "magnitude": 0.9282,
     "obscuration": 0,
     "subLunar": {
       "lat": -4.5456,
@@ -9143,8 +9143,8 @@
         "lng": 99.994
       }
     },
-    "umbralMag": 0,
-    "penumbralMag": 0,
+    "umbralMag": -0.1504,
+    "penumbralMag": 0.9282,
     "totalDurSec": null,
     "partialDurSec": null,
     "penumbralDurSec": 15964,
@@ -9169,7 +9169,7 @@
       "u4": "2072-03-04T17:00:47Z",
       "p4": "2072-03-04T17:57:39Z"
     },
-    "magnitude": 1,
+    "magnitude": 1.2542,
     "obscuration": 1,
     "subLunar": {
       "lat": 5.9995,
@@ -9205,8 +9205,8 @@
         "lng": 93.873
       }
     },
-    "umbralMag": 1,
-    "penumbralMag": null,
+    "umbralMag": 1.2542,
+    "penumbralMag": 2.2419,
     "totalDurSec": 4165,
     "partialDurSec": 12005,
     "penumbralDurSec": 18829,
@@ -9231,7 +9231,7 @@
       "u4": "2072-08-28T17:53:48Z",
       "p4": "2072-08-28T19:06:37Z"
     },
-    "magnitude": 1,
+    "magnitude": 1.1745,
     "obscuration": 1,
     "subLunar": {
       "lat": -9.2928,
@@ -9267,8 +9267,8 @@
         "lng": 73.888
       }
     },
-    "umbralMag": 1,
-    "penumbralMag": null,
+    "umbralMag": 1.1745,
+    "penumbralMag": 2.2725,
     "totalDurSec": 3922,
     "partialDurSec": 13263,
     "penumbralDurSec": 22002,
@@ -9293,7 +9293,7 @@
       "u4": "2073-02-22T09:02:41Z",
       "p4": "2073-02-22T09:59:44Z"
     },
-    "magnitude": 1,
+    "magnitude": 1.2586,
     "obscuration": 1,
     "subLunar": {
       "lat": 10.6414,
@@ -9329,8 +9329,8 @@
         "lng": -145.973
       }
     },
-    "umbralMag": 1,
-    "penumbralMag": null,
+    "umbralMag": 1.2586,
+    "penumbralMag": 2.2495,
     "totalDurSec": 4196,
     "partialDurSec": 12020,
     "penumbralDurSec": 18866,
@@ -9355,7 +9355,7 @@
       "u4": "2073-08-17T19:26:24Z",
       "p4": "2073-08-17T20:35:50Z"
     },
-    "magnitude": 1,
+    "magnitude": 1.1097,
     "obscuration": 1,
     "subLunar": {
       "lat": -13.735,
@@ -9391,8 +9391,8 @@
         "lng": 52.526
       }
     },
-    "umbralMag": 1,
-    "penumbralMag": null,
+    "umbralMag": 1.1097,
+    "penumbralMag": 2.177,
     "totalDurSec": 3091,
     "partialDurSec": 12736,
     "penumbralDurSec": 21070,
@@ -9417,7 +9417,7 @@
       "u4": null,
       "p4": "2074-02-11T22:58:47Z"
     },
-    "magnitude": 0,
+    "magnitude": 0.9468,
     "obscuration": 0,
     "subLunar": {
       "lat": 15.0285,
@@ -9441,8 +9441,8 @@
         "lng": 19.195
       }
     },
-    "umbralMag": 0,
-    "penumbralMag": 0,
+    "umbralMag": -0.0896,
+    "penumbralMag": 0.9468,
     "totalDurSec": null,
     "partialDurSec": null,
     "penumbralDurSec": 15013,
@@ -9467,7 +9467,7 @@
       "u4": null,
       "p4": "2074-07-08T18:18:07Z"
     },
-    "magnitude": 0,
+    "magnitude": 0.2146,
     "obscuration": 0,
     "subLunar": {
       "lat": -21.039,
@@ -9491,8 +9491,8 @@
         "lng": 86.244
       }
     },
-    "umbralMag": 0,
-    "penumbralMag": 0,
+    "umbralMag": -0.768,
+    "penumbralMag": 0.2146,
     "totalDurSec": null,
     "partialDurSec": null,
     "penumbralDurSec": 7087,
@@ -9517,7 +9517,7 @@
       "u4": null,
       "p4": "2074-08-07T03:50:01Z"
     },
-    "magnitude": 0,
+    "magnitude": 0.8093,
     "obscuration": 0,
     "subLunar": {
       "lat": -17.7146,
@@ -9541,8 +9541,8 @@
         "lng": -55.776
       }
     },
-    "umbralMag": 0,
-    "penumbralMag": 0,
+    "umbralMag": -0.2009,
+    "penumbralMag": 0.8093,
     "totalDurSec": null,
     "partialDurSec": null,
     "penumbralDurSec": 13980,
@@ -9567,7 +9567,7 @@
       "u4": null,
       "p4": "2075-01-02T12:00:38Z"
     },
-    "magnitude": 0,
+    "magnitude": 0.8012,
     "obscuration": 0,
     "subLunar": {
       "lat": 21.9147,
@@ -9591,8 +9591,8 @@
         "lng": -179.227
       }
     },
-    "umbralMag": 0,
-    "penumbralMag": 0,
+    "umbralMag": -0.3191,
+    "penumbralMag": 0.8012,
     "totalDurSec": null,
     "partialDurSec": null,
     "penumbralDurSec": 15357,
@@ -9617,7 +9617,7 @@
       "u4": "2075-06-28T11:12:01Z",
       "p4": "2075-06-28T12:15:11Z"
     },
-    "magnitude": 0.7892,
+    "magnitude": 0.6311,
     "obscuration": 0.6229,
     "subLunar": {
       "lat": -22.5963,
@@ -9647,8 +9647,8 @@
         "lng": 177.49
       }
     },
-    "umbralMag": 0.7892,
-    "penumbralMag": null,
+    "umbralMag": 0.6311,
+    "penumbralMag": 1.5902,
     "totalDurSec": null,
     "partialDurSec": 9464,
     "penumbralDurSec": 17045,
@@ -9673,7 +9673,7 @@
       "u4": "2075-12-22T10:35:03Z",
       "p4": "2075-12-22T11:52:34Z"
     },
-    "magnitude": 0.971,
+    "magnitude": 0.9095,
     "obscuration": 0.9429,
     "subLunar": {
       "lat": 22.9839,
@@ -9703,8 +9703,8 @@
         "lng": -178.147
       }
     },
-    "umbralMag": 0.971,
-    "penumbralMag": null,
+    "umbralMag": 0.9095,
+    "penumbralMag": 2.0309,
     "totalDurSec": null,
     "partialDurSec": 12201,
     "penumbralDurSec": 21504,
@@ -9729,7 +9729,7 @@
       "u4": "2076-06-17T04:25:08Z",
       "p4": "2076-06-17T05:20:17Z"
     },
-    "magnitude": 1,
+    "magnitude": 1.8041,
     "obscuration": 1,
     "subLunar": {
       "lat": -23.4062,
@@ -9765,8 +9765,8 @@
         "lng": -79.264
       }
     },
-    "umbralMag": 1,
-    "penumbralMag": null,
+    "umbralMag": 1.8041,
+    "penumbralMag": 2.7845,
     "totalDurSec": 6047,
     "partialDurSec": 12942,
     "penumbralDurSec": 19559,
@@ -9791,7 +9791,7 @@
       "u4": "2076-12-10T13:22:56Z",
       "p4": "2076-12-10T14:28:43Z"
     },
-    "magnitude": 1,
+    "magnitude": 1.4541,
     "obscuration": 1,
     "subLunar": {
       "lat": 23.1022,
@@ -9827,8 +9827,8 @@
         "lng": 141.475
       }
     },
-    "umbralMag": 1,
-    "penumbralMag": null,
+    "umbralMag": 1.4541,
+    "penumbralMag": 2.5281,
     "totalDurSec": 5490,
     "partialDurSec": 13276,
     "penumbralDurSec": 21171,
@@ -9853,7 +9853,7 @@
       "u4": "2077-06-06T16:00:29Z",
       "p4": "2077-06-06T17:24:34Z"
     },
-    "magnitude": 0.4941,
+    "magnitude": 0.3209,
     "obscuration": 0.2442,
     "subLunar": {
       "lat": -23.4201,
@@ -9883,8 +9883,8 @@
         "lng": 98.599
       }
     },
-    "umbralMag": 0.4941,
-    "penumbralMag": null,
+    "umbralMag": 0.3209,
+    "penumbralMag": 1.3544,
     "totalDurSec": null,
     "partialDurSec": 7570,
     "penumbralDurSec": 17661,
@@ -9909,7 +9909,7 @@
       "u4": "2077-11-29T22:26:15Z",
       "p4": "2077-11-29T23:49:34Z"
     },
-    "magnitude": 0.4044,
+    "magnitude": 0.2437,
     "obscuration": 0.1635,
     "subLunar": {
       "lat": 22.3575,
@@ -9939,8 +9939,8 @@
         "lng": -0.307
       }
     },
-    "umbralMag": 0.4044,
-    "penumbralMag": null,
+    "umbralMag": 0.2437,
+    "penumbralMag": 1.2589,
     "totalDurSec": null,
     "partialDurSec": 6365,
     "penumbralDurSec": 16362,
@@ -9965,7 +9965,7 @@
       "u4": null,
       "p4": "2078-04-27T06:32:52Z"
     },
-    "magnitude": 0,
+    "magnitude": 0.685,
     "obscuration": 0,
     "subLunar": {
       "lat": -12.602,
@@ -9989,8 +9989,8 @@
         "lng": -98.548
       }
     },
-    "umbralMag": 0,
-    "penumbralMag": 0,
+    "umbralMag": -0.4169,
+    "penumbralMag": 0.685,
     "totalDurSec": null,
     "partialDurSec": null,
     "penumbralDurSec": 14355,
@@ -10015,7 +10015,7 @@
       "u4": null,
       "p4": "2078-10-21T04:58:23Z"
     },
-    "magnitude": 0,
+    "magnitude": 0.8455,
     "obscuration": 0,
     "subLunar": {
       "lat": 9.4042,
@@ -10039,8 +10039,8 @@
         "lng": -77.977
       }
     },
-    "umbralMag": 0,
-    "penumbralMag": 0,
+    "umbralMag": -0.1369,
+    "penumbralMag": 0.8455,
     "totalDurSec": null,
     "partialDurSec": null,
     "penumbralDurSec": 13540,
@@ -10065,7 +10065,7 @@
       "u4": null,
       "p4": "2078-11-19T13:11:36Z"
     },
-    "magnitude": 0,
+    "magnitude": 0.0887,
     "obscuration": 0,
     "subLunar": {
       "lat": 20.8249,
@@ -10089,8 +10089,8 @@
         "lng": 157.117
       }
     },
-    "umbralMag": 0,
-    "penumbralMag": 0,
+    "umbralMag": -0.8966,
+    "penumbralMag": 0.0887,
     "totalDurSec": null,
     "partialDurSec": null,
     "penumbralDurSec": 4094,
@@ -10115,7 +10115,7 @@
       "u4": "2079-04-16T06:50:13Z",
       "p4": "2079-04-16T08:03:32Z"
     },
-    "magnitude": 0.9886,
+    "magnitude": 0.9536,
     "obscuration": 0.9773,
     "subLunar": {
       "lat": -9.3895,
@@ -10145,8 +10145,8 @@
         "lng": -120.528
       }
     },
-    "umbralMag": 0.9886,
-    "penumbralMag": null,
+    "umbralMag": 0.9536,
+    "penumbralMag": 2.0396,
     "totalDurSec": null,
     "partialDurSec": 12250,
     "penumbralDurSec": 21048,
@@ -10171,7 +10171,7 @@
       "u4": "2079-10-10T19:07:36Z",
       "p4": "2079-10-10T20:10:09Z"
     },
-    "magnitude": 1,
+    "magnitude": 1.0884,
     "obscuration": 1,
     "subLunar": {
       "lat": 6.1042,
@@ -10207,8 +10207,8 @@
         "lng": 54.643
       }
     },
-    "umbralMag": 1,
-    "penumbralMag": null,
+    "umbralMag": 1.0884,
+    "penumbralMag": 2.1079,
     "totalDurSec": 2638,
     "partialDurSec": 11964,
     "penumbralDurSec": 19469,
@@ -10233,7 +10233,7 @@
       "u4": "2080-04-04T13:08:04Z",
       "p4": "2080-04-04T14:10:26Z"
     },
-    "magnitude": 1,
+    "magnitude": 1.3548,
     "obscuration": 1,
     "subLunar": {
       "lat": -5.9437,
@@ -10269,8 +10269,8 @@
         "lng": 148.212
       }
     },
-    "umbralMag": 1,
-    "penumbralMag": null,
+    "umbralMag": 1.3548,
+    "penumbralMag": 2.3897,
     "totalDurSec": 4976,
     "partialDurSec": 12854,
     "penumbralDurSec": 20338,
@@ -10295,7 +10295,7 @@
       "u4": "2080-09-29T03:39:03Z",
       "p4": "2080-09-29T04:47:14Z"
     },
-    "magnitude": 1,
+    "magnitude": 1.2521,
     "obscuration": 1,
     "subLunar": {
       "lat": 2.5323,
@@ -10331,8 +10331,8 @@
         "lng": -74.208
       }
     },
-    "umbralMag": 1,
-    "penumbralMag": null,
+    "umbralMag": 1.2521,
+    "penumbralMag": 2.3255,
     "totalDurSec": 4479,
     "partialDurSec": 13082,
     "penumbralDurSec": 21263,
@@ -10357,7 +10357,7 @@
       "u4": "2081-03-25T00:53:43Z",
       "p4": "2081-03-25T02:25:49Z"
     },
-    "magnitude": 0.2133,
+    "magnitude": 0.1043,
     "obscuration": 0.0455,
     "subLunar": {
       "lat": -2.4061,
@@ -10387,8 +10387,8 @@
         "lng": -35.435
       }
     },
-    "umbralMag": 0.2133,
-    "penumbralMag": null,
+    "umbralMag": 0.1043,
+    "penumbralMag": 1.0933,
     "totalDurSec": null,
     "partialDurSec": 4138,
     "penumbralDurSec": 15189,
@@ -10413,7 +10413,7 @@
       "u4": null,
       "p4": "2081-09-18T05:50:58Z"
     },
-    "magnitude": 0,
+    "magnitude": 0.9556,
     "obscuration": 0,
     "subLunar": {
       "lat": -1.2257,
@@ -10437,8 +10437,8 @@
         "lng": -89.836
       }
     },
-    "umbralMag": 0,
-    "penumbralMag": 0,
+    "umbralMag": -0.1473,
+    "penumbralMag": 0.9556,
     "totalDurSec": null,
     "partialDurSec": null,
     "penumbralDurSec": 16590,
@@ -10463,7 +10463,7 @@
       "u4": "2082-02-13T06:41:43Z",
       "p4": "2082-02-13T08:30:40Z"
     },
-    "magnitude": 0.0605,
+    "magnitude": 0.0222,
     "obscuration": 0.0037,
     "subLunar": {
       "lat": 14.4999,
@@ -10493,8 +10493,8 @@
         "lng": -123.713
       }
     },
-    "umbralMag": 0.0605,
-    "penumbralMag": null,
+    "umbralMag": 0.0222,
+    "penumbralMag": 1.0239,
     "totalDurSec": null,
     "partialDurSec": 1802,
     "penumbralDurSec": 14877,
@@ -10519,7 +10519,7 @@
       "u4": null,
       "p4": "2082-08-08T16:59:11Z"
     },
-    "magnitude": 0,
+    "magnitude": 1.0306,
     "obscuration": 0,
     "subLunar": {
       "lat": -17.1001,
@@ -10543,8 +10543,8 @@
         "lng": 106.94
       }
     },
-    "umbralMag": 0,
-    "penumbralMag": 0,
+    "umbralMag": -0.0204,
+    "penumbralMag": 1.0306,
     "totalDurSec": null,
     "partialDurSec": null,
     "penumbralDurSec": 16239,
@@ -10569,7 +10569,7 @@
       "u4": "2083-02-02T20:08:47Z",
       "p4": "2083-02-02T21:13:50Z"
     },
-    "magnitude": 1,
+    "magnitude": 1.2142,
     "obscuration": 1,
     "subLunar": {
       "lat": 17.2347,
@@ -10605,8 +10605,8 @@
         "lng": 45.335
       }
     },
-    "umbralMag": 1,
-    "penumbralMag": null,
+    "umbralMag": 1.2142,
+    "penumbralMag": 2.2697,
     "totalDurSec": 4053,
     "partialDurSec": 12568,
     "penumbralDurSec": 20374,
@@ -10631,7 +10631,7 @@
       "u4": "2083-07-29T02:49:35Z",
       "p4": "2083-07-29T03:47:08Z"
     },
-    "magnitude": 1,
+    "magnitude": 1.4878,
     "obscuration": 1,
     "subLunar": {
       "lat": -19.2042,
@@ -10667,8 +10667,8 @@
         "lng": -54.734
       }
     },
-    "umbralMag": 1,
-    "penumbralMag": null,
+    "umbralMag": 1.4878,
+    "penumbralMag": 2.4819,
     "totalDurSec": 5471,
     "partialDurSec": 12812,
     "penumbralDurSec": 19720,
@@ -10693,7 +10693,7 @@
       "u4": "2084-01-23T00:58:43Z",
       "p4": "2084-01-23T02:11:35Z"
     },
-    "magnitude": 1,
+    "magnitude": 1.1592,
     "obscuration": 1,
     "subLunar": {
       "lat": 19.4631,
@@ -10729,8 +10729,8 @@
         "lng": -29.919
       }
     },
-    "umbralMag": 1,
-    "penumbralMag": null,
+    "umbralMag": 1.1592,
+    "penumbralMag": 2.2703,
     "totalDurSec": 3701,
     "partialDurSec": 13018,
     "penumbralDurSec": 21762,
@@ -10755,7 +10755,7 @@
       "u4": "2084-07-17T18:27:02Z",
       "p4": "2084-07-17T19:25:24Z"
     },
-    "magnitude": 0.9754,
+    "magnitude": 0.9202,
     "obscuration": 0.9514,
     "subLunar": {
       "lat": -20.6185,
@@ -10785,8 +10785,8 @@
         "lng": 70.371
       }
     },
-    "umbralMag": 0.9754,
-    "penumbralMag": null,
+    "umbralMag": 0.9202,
+    "penumbralMag": 1.881,
     "totalDurSec": null,
     "partialDurSec": 10919,
     "penumbralDurSec": 17924,
@@ -10811,7 +10811,7 @@
       "u4": null,
       "p4": "2085-01-11T00:52:29Z"
     },
-    "magnitude": 0,
+    "magnitude": 1.022,
     "obscuration": 0,
     "subLunar": {
       "lat": 20.9973,
@@ -10835,8 +10835,8 @@
         "lng": -11.55
       }
     },
-    "umbralMag": 0,
-    "penumbralMag": 0,
+    "umbralMag": -0.1048,
+    "penumbralMag": 1.022,
     "totalDurSec": null,
     "partialDurSec": null,
     "penumbralDurSec": 17143,
@@ -10861,7 +10861,7 @@
       "u4": null,
       "p4": "2085-06-08T03:49:44Z"
     },
-    "magnitude": 0,
+    "magnitude": 0.5352,
     "obscuration": 0,
     "subLunar": {
       "lat": -24.0385,
@@ -10885,8 +10885,8 @@
         "lng": -57.946
       }
     },
-    "umbralMag": 0,
-    "penumbralMag": 0,
+    "umbralMag": -0.459,
+    "penumbralMag": 0.5352,
     "totalDurSec": null,
     "partialDurSec": null,
     "penumbralDurSec": 11378,
@@ -10911,7 +10911,7 @@
       "u4": null,
       "p4": "2085-07-07T11:34:04Z"
     },
-    "magnitude": 0,
+    "magnitude": 0.5315,
     "obscuration": 0,
     "subLunar": {
       "lat": -21.347,
@@ -10935,8 +10935,8 @@
         "lng": -172.844
       }
     },
-    "umbralMag": 0,
-    "penumbralMag": 0,
+    "umbralMag": -0.4399,
+    "penumbralMag": 0.5315,
     "totalDurSec": null,
     "partialDurSec": null,
     "penumbralDurSec": 11057,
@@ -10961,7 +10961,7 @@
       "u4": null,
       "p4": "2085-12-01T10:12:18Z"
     },
-    "magnitude": 0,
+    "magnitude": 0.6673,
     "obscuration": 0,
     "subLunar": {
       "lat": 22.8994,
@@ -10985,8 +10985,8 @@
         "lng": -156.115
       }
     },
-    "umbralMag": 0,
-    "penumbralMag": 0,
+    "umbralMag": -0.3878,
+    "penumbralMag": 0.6673,
     "totalDurSec": null,
     "partialDurSec": null,
     "penumbralDurSec": 13164,
@@ -11011,7 +11011,7 @@
       "u4": "2086-05-28T14:16:03Z",
       "p4": "2086-05-28T15:27:17Z"
     },
-    "magnitude": 0.9275,
+    "magnitude": 0.8273,
     "obscuration": 0.8603,
     "subLunar": {
       "lat": -21.9022,
@@ -11041,8 +11041,8 @@
         "lng": 127.713
       }
     },
-    "umbralMag": 0.9275,
-    "penumbralMag": null,
+    "umbralMag": 0.8273,
+    "penumbralMag": 1.8784,
     "totalDurSec": null,
     "partialDurSec": 11417,
     "penumbralDurSec": 19965,
@@ -11067,7 +11067,7 @@
       "u4": "2086-11-20T21:51:12Z",
       "p4": "2086-11-20T22:51:53Z"
     },
-    "magnitude": 0.9992,
+    "magnitude": 0.9954,
     "obscuration": 0.9984,
     "subLunar": {
       "lat": 20.1299,
@@ -11097,8 +11097,8 @@
         "lng": 13.719
       }
     },
-    "umbralMag": 0.9992,
-    "penumbralMag": null,
+    "umbralMag": 0.9954,
+    "penumbralMag": 1.9964,
     "totalDurSec": null,
     "partialDurSec": 11328,
     "penumbralDurSec": 18611,
@@ -11123,7 +11123,7 @@
       "u4": "2087-05-17T17:48:07Z",
       "p4": "2087-05-17T18:58:17Z"
     },
-    "magnitude": 1,
+    "magnitude": 1.4631,
     "obscuration": 1,
     "subLunar": {
       "lat": -19.015,
@@ -11159,8 +11159,8 @@
         "lng": 74.812
       }
     },
-    "umbralMag": 1,
-    "penumbralMag": null,
+    "umbralMag": 1.4631,
+    "penumbralMag": 2.5566,
     "totalDurSec": 5749,
     "partialDurSec": 13879,
     "penumbralDurSec": 22299,
@@ -11185,7 +11185,7 @@
       "u4": "2087-11-10T13:46:13Z",
       "p4": "2087-11-10T14:41:11Z"
     },
-    "magnitude": 1,
+    "magnitude": 1.5098,
     "obscuration": 1,
     "subLunar": {
       "lat": 16.7227,
@@ -11221,8 +11221,8 @@
         "lng": 136.101
       }
     },
-    "umbralMag": 1,
-    "penumbralMag": null,
+    "umbralMag": 1.5098,
+    "penumbralMag": 2.4938,
     "totalDurSec": 5376,
     "partialDurSec": 12430,
     "penumbralDurSec": 19025,
@@ -11247,7 +11247,7 @@
       "u4": "2088-05-05T16:53:15Z",
       "p4": "2088-05-05T18:43:09Z"
     },
-    "magnitude": 0.222,
+    "magnitude": 0.1091,
     "obscuration": 0.0493,
     "subLunar": {
       "lat": -15.4672,
@@ -11277,8 +11277,8 @@
         "lng": 78.497
       }
     },
-    "umbralMag": 0.222,
-    "penumbralMag": null,
+    "umbralMag": 0.1091,
+    "penumbralMag": 1.1979,
     "totalDurSec": null,
     "partialDurSec": 4731,
     "penumbralDurSec": 17919,
@@ -11303,7 +11303,7 @@
       "u4": "2088-10-30T03:47:57Z",
       "p4": "2088-10-30T05:15:05Z"
     },
-    "magnitude": 0.3385,
+    "magnitude": 0.1917,
     "obscuration": 0.1146,
     "subLunar": {
       "lat": 12.7748,
@@ -11333,8 +11333,8 @@
         "lng": -82.614
       }
     },
-    "umbralMag": 0.3385,
-    "penumbralMag": null,
+    "umbralMag": 0.1917,
+    "penumbralMag": 1.2045,
     "totalDurSec": null,
     "partialDurSec": 5700,
     "penumbralDurSec": 16155,
@@ -11359,7 +11359,7 @@
       "u4": null,
       "p4": "2089-03-26T11:30:33Z"
     },
-    "magnitude": 0,
+    "magnitude": 0.8627,
     "obscuration": 0,
     "subLunar": {
       "lat": -3.1001,
@@ -11383,8 +11383,8 @@
         "lng": -171.732
       }
     },
-    "umbralMag": 0,
-    "penumbralMag": 0,
+    "umbralMag": -0.1586,
+    "penumbralMag": 0.8627,
     "totalDurSec": null,
     "partialDurSec": null,
     "penumbralDurSec": 14324,
@@ -11409,7 +11409,7 @@
       "u4": null,
       "p4": "2089-09-20T00:14:56Z"
     },
-    "magnitude": 0,
+    "magnitude": 0.8186,
     "obscuration": 0,
     "subLunar": {
       "lat": -0.4061,
@@ -11433,8 +11433,8 @@
         "lng": -5.91
       }
     },
-    "umbralMag": 0,
-    "penumbralMag": 0,
+    "umbralMag": -0.2654,
+    "penumbralMag": 0.8186,
     "totalDurSec": null,
     "partialDurSec": null,
     "penumbralDurSec": 15190,
@@ -11459,7 +11459,7 @@
       "u4": "2090-03-16T01:24:33Z",
       "p4": "2090-03-16T02:21:27Z"
     },
-    "magnitude": 1,
+    "magnitude": 1.2115,
     "obscuration": 1,
     "subLunar": {
       "lat": 1.7792,
@@ -11495,8 +11495,8 @@
         "lng": -33.037
       }
     },
-    "umbralMag": 1,
-    "penumbralMag": null,
+    "umbralMag": 1.2115,
+    "penumbralMag": 2.1954,
     "totalDurSec": 3845,
     "partialDurSec": 11888,
     "penumbralDurSec": 18716,
@@ -11521,7 +11521,7 @@
       "u4": "2090-09-09T00:36:19Z",
       "p4": "2090-09-09T01:50:45Z"
     },
-    "magnitude": 1,
+    "magnitude": 1.046,
     "obscuration": 1,
     "subLunar": {
       "lat": -5.3347,
@@ -11557,8 +11557,8 @@
         "lng": -28.315
       }
     },
-    "umbralMag": 1,
-    "penumbralMag": null,
+    "umbralMag": 1.046,
+    "penumbralMag": 2.1466,
     "totalDurSec": 2051,
     "partialDurSec": 12831,
     "penumbralDurSec": 21762,
@@ -11583,7 +11583,7 @@
       "u4": "2091-03-05T17:36:11Z",
       "p4": "2091-03-05T18:33:02Z"
     },
-    "magnitude": 1,
+    "magnitude": 1.2912,
     "obscuration": 1,
     "subLunar": {
       "lat": 6.5846,
@@ -11619,8 +11619,8 @@
         "lng": 84.962
       }
     },
-    "umbralMag": 1,
-    "penumbralMag": null,
+    "umbralMag": 1.2912,
+    "penumbralMag": 2.2811,
     "totalDurSec": 4415,
     "partialDurSec": 12113,
     "penumbralDurSec": 18935,
@@ -11645,7 +11645,7 @@
       "u4": "2091-08-29T02:24:28Z",
       "p4": "2091-08-29T03:32:24Z"
     },
-    "magnitude": 1,
+    "magnitude": 1.2434,
     "obscuration": 1,
     "subLunar": {
       "lat": -10.0729,
@@ -11681,8 +11681,8 @@
         "lng": -52.572
       }
     },
-    "umbralMag": 1,
-    "penumbralMag": null,
+    "umbralMag": 1.2434,
+    "penumbralMag": 2.3102,
     "totalDurSec": 4429,
     "partialDurSec": 13092,
     "penumbralDurSec": 21244,
@@ -11707,7 +11707,7 @@
       "u4": null,
       "p4": "2092-02-23T07:24:29Z"
     },
-    "magnitude": 0,
+    "magnitude": 0.9659,
     "obscuration": 0,
     "subLunar": {
       "lat": 11.2753,
@@ -11731,8 +11731,8 @@
         "lng": -107.64
       }
     },
-    "umbralMag": 0,
-    "penumbralMag": 0,
+    "umbralMag": -0.0715,
+    "penumbralMag": 0.9659,
     "totalDurSec": null,
     "partialDurSec": null,
     "penumbralDurSec": 15184,
@@ -11757,7 +11757,7 @@
       "u4": null,
       "p4": "2092-07-19T01:13:47Z"
     },
-    "magnitude": 0,
+    "magnitude": 0.0895,
     "obscuration": 0,
     "subLunar": {
       "lat": -19.4094,
@@ -11781,8 +11781,8 @@
         "lng": -17.973
       }
     },
-    "umbralMag": 0,
-    "penumbralMag": 0,
+    "umbralMag": -0.891,
+    "penumbralMag": 0.0895,
     "totalDurSec": null,
     "partialDurSec": null,
     "penumbralDurSec": 4209,
@@ -11807,7 +11807,7 @@
       "u4": null,
       "p4": "2092-08-17T11:14:32Z"
     },
-    "magnitude": 0,
+    "magnitude": 0.9412,
     "obscuration": 0,
     "subLunar": {
       "lat": -14.4501,
@@ -11831,8 +11831,8 @@
         "lng": -167.521
       }
     },
-    "umbralMag": 0,
-    "penumbralMag": 0,
+    "umbralMag": -0.0672,
+    "penumbralMag": 0.9412,
     "totalDurSec": null,
     "partialDurSec": null,
     "penumbralDurSec": 14851,
@@ -11857,7 +11857,7 @@
       "u4": null,
       "p4": "2093-01-12T20:04:01Z"
     },
-    "magnitude": 0,
+    "magnitude": 0.7855,
     "obscuration": 0,
     "subLunar": {
       "lat": 20.5744,
@@ -11881,8 +11881,8 @@
         "lng": 60.716
       }
     },
-    "umbralMag": 0,
-    "penumbralMag": 0,
+    "umbralMag": -0.3363,
+    "penumbralMag": 0.7855,
     "totalDurSec": null,
     "partialDurSec": null,
     "penumbralDurSec": 15248,
@@ -11907,7 +11907,7 @@
       "u4": "2093-07-08T18:32:31Z",
       "p4": "2093-07-08T19:39:10Z"
     },
-    "magnitude": 0.6725,
+    "magnitude": 0.4964,
     "obscuration": 0.4523,
     "subLunar": {
       "lat": -21.6844,
@@ -11937,8 +11937,8 @@
         "lng": 66.624
       }
     },
-    "umbralMag": 0.6725,
-    "penumbralMag": null,
+    "umbralMag": 0.4964,
+    "penumbralMag": 1.4555,
     "totalDurSec": null,
     "partialDurSec": 8563,
     "penumbralDurSec": 16561,
@@ -11963,7 +11963,7 @@
       "u4": "2094-01-01T18:37:59Z",
       "p4": "2094-01-01T19:55:34Z"
     },
-    "magnitude": 0.9646,
+    "magnitude": 0.8959,
     "obscuration": 0.9304,
     "subLunar": {
       "lat": 22.5597,
@@ -11993,8 +11993,8 @@
         "lng": 62.119
       }
     },
-    "umbralMag": 0.9646,
-    "penumbralMag": null,
+    "umbralMag": 0.8959,
+    "penumbralMag": 2.0165,
     "totalDurSec": null,
     "partialDurSec": 12124,
     "penumbralDurSec": 21433,
@@ -12019,7 +12019,7 @@
       "u4": "2094-06-28T11:46:52Z",
       "p4": "2094-06-28T12:42:16Z"
     },
-    "magnitude": 1,
+    "magnitude": 1.833,
     "obscuration": 1,
     "subLunar": {
       "lat": -23.2641,
@@ -12055,8 +12055,8 @@
         "lng": 170.587
       }
     },
-    "umbralMag": 1,
-    "penumbralMag": null,
+    "umbralMag": 1.833,
+    "penumbralMag": 2.8152,
     "totalDurSec": 6073,
     "partialDurSec": 12979,
     "penumbralDurSec": 19626,
@@ -12081,7 +12081,7 @@
       "u4": "2094-12-21T21:43:52Z",
       "p4": "2094-12-21T22:49:16Z"
     },
-    "magnitude": 1,
+    "magnitude": 1.4704,
     "obscuration": 1,
     "subLunar": {
       "lat": 23.6139,
@@ -12117,8 +12117,8 @@
         "lng": 17.411
       }
     },
-    "umbralMag": 1,
-    "penumbralMag": null,
+    "umbralMag": 1.4704,
+    "penumbralMag": 2.5424,
     "totalDurSec": 5539,
     "partialDurSec": 13266,
     "penumbralDurSec": 21113,
@@ -12143,7 +12143,7 @@
       "u4": "2095-06-17T23:10:56Z",
       "p4": "2095-06-18T00:29:43Z"
     },
-    "magnitude": 0.6324,
+    "magnitude": 0.4542,
     "obscuration": 0.3999,
     "subLunar": {
       "lat": -24.0766,
@@ -12173,8 +12173,8 @@
         "lng": -7.252
       }
     },
-    "umbralMag": 0.6324,
-    "penumbralMag": null,
+    "umbralMag": 0.4542,
+    "penumbralMag": 1.4902,
     "totalDurSec": null,
     "partialDurSec": 8872,
     "penumbralDurSec": 18325,
@@ -12199,7 +12199,7 @@
       "u4": "2095-12-11T07:06:43Z",
       "p4": "2095-12-11T08:28:31Z"
     },
-    "magnitude": 0.4293,
+    "magnitude": 0.2645,
     "obscuration": 0.1843,
     "subLunar": {
       "lat": 23.754,
@@ -12229,8 +12229,8 @@
         "lng": -129.087
       }
     },
-    "umbralMag": 0.4293,
-    "penumbralMag": null,
+    "umbralMag": 0.2645,
+    "penumbralMag": 1.2787,
     "totalDurSec": null,
     "partialDurSec": 6598,
     "penumbralDurSec": 16414,
@@ -12255,7 +12255,7 @@
       "u4": null,
       "p4": "2096-05-07T13:10:27Z"
     },
-    "magnitude": 0,
+    "magnitude": 0.5599,
     "obscuration": 0,
     "subLunar": {
       "lat": -15.7172,
@@ -12279,8 +12279,8 @@
         "lng": 161.429
       }
     },
-    "umbralMag": 0,
-    "penumbralMag": 0,
+    "umbralMag": -0.5394,
+    "penumbralMag": 0.5599,
     "totalDurSec": null,
     "partialDurSec": null,
     "penumbralDurSec": 13077,
@@ -12305,7 +12305,7 @@
       "u4": null,
       "p4": "2096-06-06T02:55:15Z"
     },
-    "magnitude": 0,
+    "magnitude": 0.0332,
     "obscuration": 0,
     "subLunar": {
       "lat": -23.9926,
@@ -12329,8 +12329,8 @@
         "lng": -45.72
       }
     },
-    "umbralMag": 0,
-    "penumbralMag": 0,
+    "umbralMag": -1.051,
+    "penumbralMag": 0.0332,
     "totalDurSec": null,
     "partialDurSec": null,
     "penumbralDurSec": 1772,
@@ -12355,7 +12355,7 @@
       "u4": null,
       "p4": "2096-10-31T13:17:19Z"
     },
-    "magnitude": 0,
+    "magnitude": 0.7952,
     "obscuration": 0,
     "subLunar": {
       "lat": 13.0311,
@@ -12379,8 +12379,8 @@
         "lng": 156.732
       }
     },
-    "umbralMag": 0,
-    "penumbralMag": 0,
+    "umbralMag": -0.1912,
+    "penumbralMag": 0.7952,
     "totalDurSec": null,
     "partialDurSec": null,
     "penumbralDurSec": 13213,
@@ -12405,7 +12405,7 @@
       "u4": null,
       "p4": "2096-11-29T21:59:00Z"
     },
-    "magnitude": 0,
+    "magnitude": 0.113,
     "obscuration": 0,
     "subLunar": {
       "lat": 23.01,
@@ -12429,8 +12429,8 @@
         "lng": 25.97
       }
     },
-    "umbralMag": 0,
-    "penumbralMag": 0,
+    "umbralMag": -0.8742,
+    "penumbralMag": 0.113,
     "totalDurSec": null,
     "partialDurSec": null,
     "penumbralDurSec": 4786,
@@ -12455,7 +12455,7 @@
       "u4": "2097-04-26T13:52:56Z",
       "p4": "2097-04-26T15:07:20Z"
     },
-    "magnitude": 0.9406,
+    "magnitude": 0.85,
     "obscuration": 0.8847,
     "subLunar": {
       "lat": -12.9725,
@@ -12485,8 +12485,8 @@
         "lng": 132.751
       }
     },
-    "umbralMag": 0.9406,
-    "penumbralMag": null,
+    "umbralMag": 0.85,
+    "penumbralMag": 1.9303,
     "totalDurSec": null,
     "partialDurSec": 11756,
     "penumbralDurSec": 20683,
@@ -12511,7 +12511,7 @@
       "u4": "2097-10-21T03:05:33Z",
       "p4": "2097-10-21T04:09:27Z"
     },
-    "magnitude": 1,
+    "magnitude": 1.019,
     "obscuration": 1,
     "subLunar": {
       "lat": 10.0302,
@@ -12547,8 +12547,8 @@
         "lng": -65.994
       }
     },
-    "umbralMag": 1,
-    "penumbralMag": null,
+    "umbralMag": 1.019,
+    "penumbralMag": 2.0444,
     "totalDurSec": 1157,
     "partialDurSec": 11757,
     "penumbralDurSec": 19424,
@@ -12573,7 +12573,7 @@
       "u4": "2098-04-15T20:49:42Z",
       "p4": "2098-04-15T21:50:57Z"
     },
-    "magnitude": 1,
+    "magnitude": 1.446,
     "obscuration": 1,
     "subLunar": {
       "lat": -9.8682,
@@ -12609,8 +12609,8 @@
         "lng": 32.169
       }
     },
-    "umbralMag": 1,
-    "penumbralMag": null,
+    "umbralMag": 1.446,
+    "penumbralMag": 2.4744,
     "totalDurSec": 5386,
     "partialDurSec": 12987,
     "penumbralDurSec": 20337,
@@ -12635,7 +12635,7 @@
       "u4": "2098-10-10T11:07:26Z",
       "p4": "2098-10-10T12:15:38Z"
     },
-    "magnitude": 1,
+    "magnitude": 1.3326,
     "obscuration": 1,
     "subLunar": {
       "lat": 6.6164,
@@ -12671,8 +12671,8 @@
         "lng": 172.677
       }
     },
-    "umbralMag": 1,
-    "penumbralMag": null,
+    "umbralMag": 1.3326,
+    "penumbralMag": 2.4121,
     "totalDurSec": 5010,
     "partialDurSec": 13301,
     "penumbralDurSec": 21483,
@@ -12697,7 +12697,7 @@
       "u4": "2099-04-05T09:12:12Z",
       "p4": "2099-04-05T10:36:41Z"
     },
-    "magnitude": 0.3187,
+    "magnitude": 0.177,
     "obscuration": 0.1016,
     "subLunar": {
       "lat": -6.5417,
@@ -12727,8 +12727,8 @@
         "lng": -159.138
       }
     },
-    "umbralMag": 0.3187,
-    "penumbralMag": null,
+    "umbralMag": 0.177,
+    "penumbralMag": 1.1615,
     "totalDurSec": null,
     "partialDurSec": 5369,
     "penumbralDurSec": 15507,
@@ -12753,7 +12753,7 @@
       "u4": null,
       "p4": "2099-09-29T12:57:46Z"
     },
-    "magnitude": 0,
+    "magnitude": 1.0627,
     "obscuration": 0,
     "subLunar": {
       "lat": 2.8772,
@@ -12777,8 +12777,8 @@
         "lng": 162.345
       }
     },
-    "umbralMag": 0,
-    "penumbralMag": 0,
+    "umbralMag": -0.0442,
+    "penumbralMag": 1.0627,
     "totalDurSec": null,
     "partialDurSec": null,
     "penumbralDurSec": 17347,

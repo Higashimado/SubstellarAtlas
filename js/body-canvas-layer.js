@@ -1,49 +1,23 @@
 /**
- * body-canvas-layer.js — canvas renderer for solar-system bodies' glow + core.
+ * body-canvas-layer.js — canvas renderer for the glow and core of the Sun, Moon and planets.
  *
- * Replaces the per-body SVG circleMarker + ~20 `mix-blend-mode: screen` glow
- * divIcons (planets, the Sun, the Moon, and the Galilean/Saturn moons) with a
- * single canvas. Those blended DOM layers each forced the GPU to re-read the
- * basemap backdrop on every composite; at high zoom + moonlight the working set
- * blew past the GPU's VRAM budget and thrashed. One bitmap that only
- * setTransform()s during the zoom tween and repaints on settle removes that
- * whole layer stack — the same trick the star canvas and veil masks already use.
- *
- * The layer owns an authoritative Map of body descriptors keyed by id; map.js's
- * placeWrappedLumBody upserts one per body each update (and removeAllExcept /
- * removeBody prune the rest). Each redraw sorts the descriptors far→near by
- * geocentric distance (painter's algorithm: the nearer body paints last and
- * occludes), projects each to canvas pixels across the visible world-wrap
- * copies, and draws the glare + glow as additive radial gradients and the core
- * as a source-over disc. The disk texture and the name label stay in the DOM
- * (the label so its text remains selectable); the canvas owns hit-testing.
- *
- * Public API:
- *   const layer = new BodyCanvasLayer({ paneName: 'body-canvas' });
- *   layer.addTo(map);
- *   layer.setBody(id, {                 // upsert one body
- *     lat, lng, zKey,                    // zKey = geocentric distance (AU)
- *     glow: { glowR, glareR, coreCol, tint, alpha } | null,
- *     core: { r, color, alpha } | null,
- *     hitR,                              // click radius (covers the disk)
- *     onClick, onContextMenu, tooltipText,
- *   });
- *   layer.removeBody(id);
- *   layer.removeAllExcept(['sun']);      // prune before a full planet refresh
- *   layer.redraw();                      // throttled to rAF
- *
- * Depends on Lum (luminosity.js) only for the _rgba colour helper.
+ * Owns a Map of body descriptors keyed by id; placeWrappedLumBody in map.js upserts them.
+ * Each redraw paints far to near (nearer bodies occlude), once per visible world copy.
+ * Glare and glow are additive radial gradients; the core is a source-over disc. The disk
+ * texture and name label stay in the DOM; this layer does the hit-testing.
+ * API: setBody(id, {lat, lng, zKey, glow, core, hitR, ...}), removeBody, removeAllExcept, redraw.
  */
+
+// Keep glow and glare on this one canvas, never as mix-blend-mode DOM layers: each blended layer
+// makes the GPU re-read the basemap backdrop on every composite.
 const BodyCanvasLayer =
   typeof L !== 'undefined'
     ? L.Layer.extend({
         options: {
           paneName: 'body-canvas',
-          // null = never repainted mid-pan, only once the view settles. A handful of discs. Repainting for them cost more stalls than any other
-          // layer and bought the least.
+          // null = never repainted mid-pan, only once the view settles.
           refreshPriority: null,
-          // Oversize the canvas so a mid-drag pan (CSS-translated until moveend)
-          // does not expose a blank edge before the redraw. Matches SkyCanvasLayer.
+          // Oversize the canvas so a mid-drag pan does not expose a blank edge.
           padding: 0.5,
         },
 
@@ -93,9 +67,10 @@ const BodyCanvasLayer =
             },
             this
           );
-          // A pan can outrun the painted area entirely, and waiting for moveend
-          // then leaves the layer blank on screen for the rest of the gesture.
+
+          // A pan can outrun the painted area; repaint mid-gesture instead of waiting for moveend.
           this._panTracker = CanvasRefresh.trackPan(this, this.options.refreshPriority);
+          this._viewKey = null;
           this._reset();
         },
 
@@ -147,10 +122,8 @@ const BodyCanvasLayer =
           this._bodies.delete(id);
         },
 
-        // Drop every registered body except the listed ids. updateMarkers calls
-        // this before a full planet/moon refresh so hidden or culled bodies
-        // (which are simply not re-added) leave no stale glow behind; the Sun is
-        // kept because it updates on its own path.
+        // Drop every body except the listed ids, so bodies not re-added by a full
+        // refresh leave no stale glow. The Sun is kept: it updates on its own path.
         removeAllExcept: function (keepIds) {
           const keep = new Set(keepIds);
           for (const id of this._bodies.keys()) {
@@ -158,11 +131,10 @@ const BodyCanvasLayer =
           }
         },
 
-        // ---- Zoom / View Tracking (mirrors SkyCanvasLayer) ----
+        // ---- Zoom and View Tracking ----
 
-        // Translate+scale the frozen bitmap during the zoom tween so it tracks
-        // the basemap; the crisp repaint happens on zoomend. Anchored on the
-        // canvas's actual top-left (container (-padX,-padY)).
+        // Translate and scale the frozen bitmap during the zoom tween; the crisp
+        // repaint happens on zoomend. Anchored on the canvas top-left (-padX, -padY).
         _animateZoom: function (ev) {
           const m = this._map;
           if (!m || !this._canvas) return;
@@ -170,10 +142,10 @@ const BodyCanvasLayer =
           const canvasTLLatLng = m.containerPointToLatLng([-this._padX, -this._padY]);
           const offset = m._latLngToNewLayerPoint(canvasTLLatLng, ev.zoom, ev.center);
           L.DomUtil.setTransform(this._canvas, offset, scale);
+          this._viewKey = null;
         },
 
-        // flyTo drives zoom via `zoom` (never `zoomanim`); track it the same way,
-        // re-rasterizing once the flight drifts ≥0.5 level so cores/glows stay crisp.
+        // flyTo fires the zoom event but never zoomanim; repaint once it drifts 0.5 level.
         _onZoom: function () {
           const m = this._map;
           if (!m || !this._canvas || this._drawTLLatLng == null) return;
@@ -185,6 +157,7 @@ const BodyCanvasLayer =
           const scale = m.getZoomScale(z, this._drawZoom);
           const offset = m._latLngToNewLayerPoint(this._drawTLLatLng, z, m.getCenter());
           L.DomUtil.setTransform(this._canvas, offset, scale);
+          this._viewKey = null;
         },
 
         _onZoomEnd: function () {
@@ -196,9 +169,14 @@ const BodyCanvasLayer =
         _reset: function () {
           if (!this._map || !this._canvas) return;
           const size = this._map.getSize();
-          // Resolution and oversize come from one shared policy, so the combined
-          // GPU working set of all canvas layers is owned in a single place.
+
+          // Resolution and oversize come from the policy shared by all canvas layers.
           const budget = CanvasBudget.resolve(this.options);
+
+          // A zoom ends with several events at one view; the first paints it, the rest skip.
+          const viewKey = CanvasRefresh.viewKey(this._map, budget);
+          if (viewKey === this._viewKey) return;
+          this._viewKey = viewKey;
           const padding = budget.padding;
           const padX = Math.round(size.x * padding);
           const padY = Math.round(size.y * padding);
@@ -231,8 +209,7 @@ const BodyCanvasLayer =
           this._doRedraw();
         },
 
-        // Schedule a redraw on the next frame; coalesces N calls into one. Used by
-        // map.js after each body update (time tick, zoom, locale, toggle).
+        // Schedule a redraw on the next frame; coalesces repeated calls into one.
         redraw: function () {
           if (this._rafHandle != null) return;
           this._rafHandle = requestAnimationFrame(() => {
@@ -241,9 +218,7 @@ const BodyCanvasLayer =
           });
         },
 
-        // Return the world-wrap offsets overlapping the current viewport. Mirrors
-        // SkyCanvasLayer: each offset shifts a copy of the world to lon span
-        // [off-180, off+180]; keep only those intersecting [west, east].
+        // World-wrap offsets whose copy (lon span [off-180, off+180]) intersects the viewport.
         _visibleWraps: function () {
           const b = this._map.getBounds();
           const west = b.getWest();
@@ -275,24 +250,19 @@ const BodyCanvasLayer =
 
           const padX = this._padX;
           const padY = this._padY;
-          // pixelOrigin only changes on zoom/move, both of which trigger _reset →
-          // a fresh redraw, so it stays valid for this frame. project() is
-          // unrounded (matches SkyCanvasLayer) so a sweeping body does not shimmer
-          // along integer pixel boundaries during playback.
+
+          // Keep project() unrounded: sub-pixel positions stop a sweeping body
+          // from shimmering along integer pixel boundaries during playback.
           const origin = map.getPixelOrigin();
           const wraps = this._visibleWraps();
 
-          // Painter's algorithm: farthest body first, so a nearer body's core and
-          // glow paint over it. Replaces the old per-pane z-index sort
-          // (updateInnerBodyZOrder) with one ordering for every body at once.
+          // Painter's algorithm: farthest body first, so a nearer body paints over it.
           const list = Array.from(this._bodies.values()).sort((a, b) => b.zKey - a.zKey);
 
           for (let bi = 0; bi < list.length; bi++) {
             const d = list[bi];
-            // Skip a body whose Leaflet group has left the map (its layer was
-            // toggled off). The group stays referenced in the descriptor, so this
-            // catches Sun/Moon/Planet hide without any per-toggle bookkeeping —
-            // the descriptor is simply not drawn while its group is detached.
+
+            // Skip a body whose Leaflet group has left the map (layer toggled off).
             if (d.group && !d.group._map) continue;
             const glow = d.glow;
             const core = d.core;
@@ -312,8 +282,7 @@ const BodyCanvasLayer =
               const cy = p.y + padY;
               if (cx < -margin || cx > w + margin || cy < -margin || cy > h + margin) continue;
 
-              // Additive glare + glow (one canvas blends them instead of ~20
-              // mix-blend-mode: screen DOM layers), then the source-over core disc.
+              // Additive glare and glow, then the source-over core disc.
               if (glow && glow.alpha > 0) {
                 ctx.globalCompositeOperation = 'lighter';
                 if (glareR > 0) this._paintGlare(ctx, cx, cy, glareR, glow);
@@ -329,8 +298,7 @@ const BodyCanvasLayer =
               }
               ctx.globalAlpha = 1;
 
-              // Store the in-viewport copy for hit testing (container coords match
-              // the click event's containerPoint). lat/lng carried for the tooltip.
+              // In-viewport copies feed hit testing (container coords, like containerPoint).
               if (p.x >= 0 && p.x <= w - padX * 2 && p.y >= 0 && p.y <= h - padY * 2) {
                 lastDraw.push({ entry: d, x: p.x, y: p.y, r: Math.max(d.hitR || 0, coreR, 6), lat, lng });
               }
@@ -340,10 +308,8 @@ const BodyCanvasLayer =
           ctx.globalCompositeOperation = 'source-over';
         },
 
-        // Radial glow gradient — same stops as Lum.glowGradientCSS: an inner
-        // core-coloured plateau handing off to the faint tinted halo. Built inline
-        // (only ~18 bodies) rather than cached as a fixed sprite, because the
-        // hand-off offsets depend on each body's coreR/glowR ratio.
+        // Core-coloured plateau handing off to a faint tinted halo. The stop offsets
+        // depend on coreR/glowR, so the gradient is built per body.
         _paintGlow: function (ctx, cx, cy, glowR, glow) {
           const cF = Math.round((100 * glow.coreR) / Math.max(glowR, 0.001));
           const s1 = Math.min(cF, 35) / 100;
@@ -361,7 +327,7 @@ const BodyCanvasLayer =
           ctx.fill();
         },
 
-        // Very wide, very faint diffuse halo — same stops as Lum.glareGradientCSS.
+        // Very wide, very faint diffuse halo.
         _paintGlare: function (ctx, cx, cy, glareR, glow) {
           const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, glareR);
           g.addColorStop(0, Lum._rgba(glow.tint, 0.035));
@@ -376,9 +342,8 @@ const BodyCanvasLayer =
 
         // ---- Hit Testing & Interaction ----
 
-        // Nearest drawn body within `tol` px of the container point. Ties broken
-        // by smallest zKey (the nearer body wins the click, mirroring how it
-        // paints on top). Returns the _lastDraw item (entry + wrapped latlng).
+        // Drawn body within tol px of the container point; the smallest zKey
+        // (nearest body) wins. Returns a _lastDraw item.
         hitTest: function (point, tol) {
           tol = tol || 12;
           const tol2 = tol * tol;
@@ -415,8 +380,7 @@ const BodyCanvasLayer =
           }
         },
 
-        // The canvas has pointerEvents:none, so the map's mousemove fires; run
-        // hitTest each rAF tick and toggle the pointer cursor + name tooltip.
+        // The canvas has pointerEvents:none, so hover is hit-tested per rAF tick here.
         _onMapMouseMove: function (ev) {
           if (this._hoverRaf != null) return;
           const cp = ev.containerPoint;
@@ -443,9 +407,7 @@ const BodyCanvasLayer =
           this._updateTooltip(null);
         },
 
-        // Reuse a single Leaflet tooltip for the hovered body's name. Tooltip text
-        // is decorative on hover (the DOM label already shows the name), so it
-        // does not need to be selectable.
+        // Reuse a single Leaflet tooltip for the hovered body's name.
         _updateTooltip: function (item) {
           const map = this._map;
           if (!map) return;

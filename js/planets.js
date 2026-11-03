@@ -1,12 +1,12 @@
 /**
- * Celestial-body layers — unified luminosity model + phase-aware rendering.
- * IIFE pattern; exports a Planets global. Depends on Leaflet (L), Astronomy Engine
- * (Astronomy), Lum (luminosity.js), and globals defined in map.js
- * (placeWrappedPhaseIcons, placeWrappedLumBody, MAP_LNG_WEST, MAP_LNG_EAST).
+ * planets.js — Moon and planet markers, phased disks, planetary moons, and info cards.
+ * IIFE; exports a Planets global. Depends on Leaflet (L), Astronomy Engine (Astronomy),
+ * Lum (luminosity.js), and the map.js globals placeWrappedLumBody and drawVisibilityRange.
  */
 
 const Planets = (() => {
-  // ---- Tiny Geometry Helpers ----
+  // ---- Coordinates and Sub-Points ----
+
   const RAD = Math.PI / 180;
   const DEG = 180 / Math.PI;
   function rad(d) {
@@ -17,7 +17,7 @@ const Planets = (() => {
     return r * DEG;
   }
 
-  // ---- Body Position (RA / Dec in Radians) via Astronomy Engine ----
+  // Geocentric EQJ right ascension and declination in radians; dist in AU.
   function bodyPosition(date, body) {
     const t = Astronomy.MakeTime(date);
     const v = Astronomy.GeoVector(body, t, true);
@@ -25,14 +25,11 @@ const Planets = (() => {
     return { alpha: Math.atan2(v.y, v.x), delta: Math.asin(v.z / d), dist: d };
   }
 
-  // ---- Sun Altitude at a Body's Sub-Point ----
-  // Sun altitude for an observer at the body's sub-point (body at zenith), used in
-  // day-mode to fade body brightness across the twilight bands. The observer's LST
-  // reduces to bodyRA, so the sun's hour angle H = bodyRA − sunRA (GMST and
-  // observer longitude cancel out).
+  // Sun altitude in degrees for an observer at the body's sub-point. There LST equals
+  // bodyRA, so the sun's hour angle is bodyRA − sunRA and longitude cancels.
   function sunAltAtSubpoint(date, bodyRA, bodyDec) {
     const sun = bodyPosition(date, Astronomy.Body.Sun);
-    const H = bodyRA - sun.alpha; // radians, sun's hour angle at body sub-point
+    const H = bodyRA - sun.alpha;
     const sinAlt = Math.sin(bodyDec) * Math.sin(sun.delta) + Math.cos(bodyDec) * Math.cos(sun.delta) * Math.cos(H);
     return Math.asin(Math.max(-1, Math.min(1, sinAlt))) * DEG;
   }
@@ -46,21 +43,17 @@ const Planets = (() => {
         })(altDeg);
   }
 
-  // ---- Geographic Sub-Point (the Point on Earth Where the Body Is at Zenith) ----
-  // EQJ geocentric vector → of-date ground sub-point. The vector is EQJ (J2000
-  // equator); it MUST be rotated to EQD (true equator of date) before its right
-  // ascension is paired with apparent sidereal time (GAST). Pairing a raw J2000 RA
-  // with of-date sidereal time trails the true sub-point by the precession
-  // accumulated since J2000 (~0.4° by 2026) — the same EQJ/of-date frame mismatch the
-  // day-veil terminator path corrects in map.js via _GAST + an EQJ→EQD rotation.
+  // The EQJ vector MUST be rotated to EQD (true equator of date) before its right
+  // ascension is paired with apparent sidereal time (GAST); a raw J2000 RA trails the
+  // true sub-point by the precession accumulated since J2000.
   function _eqjVecToSubPoint(date, vec) {
     const t = Astronomy.MakeTime(date);
     const v = Astronomy.RotateVector(Astronomy.Rotation_EQJ_EQD(t), vec);
     const d = Math.sqrt(v.x * v.x + v.y * v.y + v.z * v.z);
-    const gast = Astronomy.SiderealTime(t) * 15; // apparent sidereal time (deg) — pairs with EQD α
+    const gast = Astronomy.SiderealTime(t) * 15; // apparent sidereal time, degrees
     const raw = deg(Math.atan2(v.y, v.x)) - gast;
-    // distAU: geocentric distance — the body canvas paints far→near by this so the
-    // nearer body occludes (the Moon, nearest, always lands on top).
+
+    // distAU is the geocentric distance in AU.
     return { lat: deg(Math.asin(v.z / d)), lng: ((raw % 360) + 360) % 360, distAU: d };
   }
 
@@ -68,16 +61,15 @@ const Planets = (() => {
     return _eqjVecToSubPoint(date, Astronomy.GeoVector(body, Astronomy.MakeTime(date), true));
   }
 
-  // ---- Anti-Body Sub-Point (Antipode of bodySubPoint) ----
-  // Used as the centre of the "alt < 0" night cap that drawVisibilityRange
-  // punches out of the rectangle to fill the visible (alt > 0) region.
+  // Antipode of bodySubPoint: the centre of the alt < 0 night cap.
   function antiBodySubPoint(date, body) {
     const sp = bodySubPoint(date, body);
     let antiLng = GeoUtils.normLng(sp.lng + 180);
     return { lat: -sp.lat, lng: antiLng };
   }
 
-  // ---- Engraving Icon Config (High-Zoom Planet SVGs) ----
+  // ---- Engraving Icons and Disk Sizing ----
+
   const ENGRAVING = {
     mercury: {
       small: { src: 'img/mercury-small.svg', w: 16, h: 16 },
@@ -149,7 +141,7 @@ const Planets = (() => {
     },
   };
 
-  // Planet equatorial diameters (km).  Saturn uses ring-inclusive extent.
+  // Body equatorial diameters (km); Saturn includes its rings.
   const BODY_DIAM_KM = {
     mercury: 4879,
     venus: 12104,
@@ -161,10 +153,8 @@ const Planets = (() => {
     moon: 3474,
   };
 
-  // Disk (body-only) diameters for apparent angular diameter display. Saturn's
-  // ring-inclusive BODY_DIAM_KM gives the correct icon footprint, but the
-  // apparent diameter shown in the almanac should be the bare spheroid — 120536 km
-  // is Saturn's IAU equatorial radius × 2.
+  // Bare-disk diameters (km) for angular size; Saturn's is twice the IAU equatorial
+  // radius, where BODY_DIAM_KM includes the rings.
   const BODY_DISK_DIAM_KM = {
     mercury: 4879,
     venus: 12104,
@@ -176,9 +166,7 @@ const Planets = (() => {
     moon: 3474,
   };
 
-  // Major-moon diameters (km), used to size engraving disks by real angular
-  // extent through the same footprint chain as the planets — so a moon disk is
-  // always proportional to, and smaller than, its parent planet's.
+  // Major-moon diameters (km), for sizing moon disks by real angular extent.
   const MOON_DIAM_KM = {
     io: 3643,
     europa: 3122,
@@ -217,27 +205,16 @@ const Planets = (() => {
     }
   }
 
-  // ---- Disk Rasterization Cap ----
-  //
-  // An SVG <image> (or <img src="….svg">) is rasterized by the browser at its
-  // DISPLAY size, so a disk drawn at fpPx px paints an fpPx² bitmap — and at high
-  // zoom that resident texture set, multiplied by every body and every wrapped
-  // world copy, overruns the GPU's budget and thrashes on each recomposite. Cap the
-  // rasterization at CAP px and CSS-transform:scale() the disk up to its true visual
-  // size: above the cap the element size is constant, so the browser rasterizes once
-  // and only the compositor transform changes on zoom. The texture stays CAP² and the
-  // upscale is a cheap GPU blit. Capping the render radius also collapses the
-  // _phaseCache key space above the cap, so the SVG string is reused too.
+  // Browsers rasterize an SVG <image> at its display size, so large disks at high zoom
+  // overrun GPU memory. Render at most CAP px and CSS-scale the disk up to its visual size.
   const DISK_RASTER_CAP_PX = 512;
 
   function diskRenderSize(fpPx) {
     return Math.min(fpPx, DISK_RASTER_CAP_PX);
   }
 
-  // Wrap disk content (built at renderW×renderH) so it visually fills
-  // visualW×visualH while its backing raster stays the render size. The uniform
-  // scale preserves aspect; transform-origin 0 0 keeps the scaled box anchored at
-  // the divIcon's top-left, so the visual center still lands on iconAnchor.
+  // Scales content built at renderW×renderH up to visualW×visualH; transform-origin 0 0
+  // keeps the visual center on the divIcon's iconAnchor.
   function scaleDiskWrap(innerHtml, renderW, renderH, visualW, visualH) {
     if (visualW <= renderW + 0.5 && visualH <= renderH + 0.5) return innerHtml;
     const k = visualW / renderW;
@@ -260,13 +237,12 @@ const Planets = (() => {
     const e = ENGRAVING[planetId];
     const lodMix = Lum.smoothstep(14, 22, fpPx); // 0 = small only, 1 = large only
 
-    // Container sized to the dominant variant (large when lodMix>0.5, else small)
     const dom = lodMix > 0.5 ? e.large : e.small;
     const domAspect = dom.w / dom.h;
     const visualW = Math.max(6, Math.round(domAspect >= 1 ? fpPx : fpPx * domAspect));
     const visualH = Math.max(6, Math.round(domAspect >= 1 ? fpPx / domAspect : fpPx));
-    // Cap rasterization: render at a scaled-down size whose larger edge ≤ CAP,
-    // then transform:scale() back up (uniform scale preserves the ring aspect).
+
+    // The larger edge is capped at DISK_RASTER_CAP_PX; scaleDiskWrap restores the visual size.
     const k = Math.max(visualW, visualH) > DISK_RASTER_CAP_PX ? Math.max(visualW, visualH) / DISK_RASTER_CAP_PX : 1;
     const renderW = Math.max(6, Math.round(visualW / k));
     const renderH = Math.max(6, Math.round(visualH / k));
@@ -297,8 +273,7 @@ const Planets = (() => {
     let parts = [];
     parts.push('<div style="position:relative;width:' + renderW + 'px;height:' + renderH + 'px">');
 
-    // Snap the disc opacity ramp (6,40)→(6,20) so once the body is "visible" the
-    // LOD layers are fully opaque and grid lines behind no longer bleed through.
+    // The opacity ramp runs twice as fast so grid lines behind the disc do not bleed through.
     const dAEff = Math.min(1, diskAlpha * 2);
     if (lodMix < 0.99) parts.push(makeImg(e.small, dAEff * (1 - lodMix)));
     if (lodMix > 0.01) parts.push(makeImg(e.large, dAEff * lodMix));
@@ -308,11 +283,8 @@ const Planets = (() => {
     return { html: html, width: visualW, height: visualH };
   }
 
-  // ---- Phased Engraving Icon (LOD Crossfade + Elliptical Terminator) ----
-  // For square-aspect planets (mercury/venus/mars/jupiter/uranus/neptune). Each
-  // LOD variant texture is plugged into buildPhasedDiskSVG as the lit-region
-  // image; small/large variants crossfade by opacity exactly like
-  // buildEngravingIconLOD. Saturn is NOT routed here (rings + non-square asset).
+  // Phased disk for the square-aspect planets; the small/large LOD textures crossfade as
+  // the lit-region image. Saturn is NOT routed here (rings, non-square asset).
   function buildPhasedEngravingIcon(planetId, fpPx, diskAlpha, i, chi) {
     const e = ENGRAVING[planetId];
     const lodMix = Lum.smoothstep(14, 22, fpPx);
@@ -341,7 +313,8 @@ const Planets = (() => {
 
     const parts = [];
     parts.push('<div style="position:relative;width:' + renderSz + 'px;height:' + renderSz + 'px">');
-    // Same opacity ramp snap as buildEngravingIconLOD — see comment there.
+
+    // The opacity ramp runs twice as fast so grid lines behind the disc do not bleed through.
     const dAEff = Math.min(1, diskAlpha * 2);
     if (lodMix < 0.99) parts.push(makeSvg(e.small, dAEff * (1 - lodMix)));
     if (lodMix > 0.01) parts.push(makeSvg(e.large, dAEff * lodMix));
@@ -351,12 +324,14 @@ const Planets = (() => {
   }
 
   // ---- Body Configs ----
+
   const _t =
     typeof I18n !== 'undefined'
       ? I18n.t.bind(I18n)
       : function (k) {
           return k;
         };
+
   // ` data-gloss="…"` attribute for a term label (shared themed glossary tooltip).
   const _glossAttr =
     typeof I18n !== 'undefined'
@@ -451,7 +426,9 @@ const Planets = (() => {
     },
   ];
 
-  // ---- Position Angle of Point-2 From Point-1 (Radians, From North Through East) ----
+  // ---- Phased Disks ----
+
+  // Position angle of point 2 from point 1, radians from north through east.
   function positionAngle(ra1, dec1, ra2, dec2) {
     const dRA = ra2 - ra1;
     const sinPA = Math.cos(dec2) * Math.sin(dRA);
@@ -459,39 +436,17 @@ const Planets = (() => {
     return Math.atan2(sinPA, cosPA);
   }
 
-  // ---- Unique ID Counter for SVG clipPath ----
+  // Suffix that keeps SVG clipPath ids unique.
   let _iconId = 0;
 
-  // ---- Pick Moon SVG LOD Variant Based on Footprint Pixels ----
-  // The caller floors fpPx to moonMinDiskPx (32) before painting, so the disk
-  // never shrinks into the small-tier (<22px) range — only the large↔xlarge
-  // crossfade is reachable here.
+  // The caller floors fpPx at moonMinDiskPx, so the small tier is never reached.
   function moonSvgSrc(fpPx) {
     return Lum.smoothstep(80, 160, fpPx) > 0.5 ? 'img/moon-xlarge.svg' : 'img/moon-large.svg';
   }
 
-  // ---- Generic Phased-Disk SVG Generator (Moon + Inner/Outer Planets) ----
-  //   R          disk radius (px)
-  //   i          phase angle (rad). 0 = full, π = new. Terminator semi-minor = R·cos(i).
-  //   chi        bright-limb position angle (rad), north through east.
-  //   opts:
-  //     baseImageHref   moon-only: full texture under dark overlay → earthshine look
-  //     litImageHref    planet textures: clip to lit region
-  //     litColor        solid lit color (used when neither image href given)
-  //     darkColor       solid color drawn as disk floor (default #0e1014)
-  //     darkOverlayAlpha  alpha for the dark overlay over baseImageHref (default 0.75)
-  // Rotation derivation (deg = (chi − π/2) · 180/π): standard pose places lit
-  // limb mid-point at (R, 0); applying SVG rotate(α) maps it to (R·cos α,
-  // R·sin α). Solving for the target screen point (R·sin χ, −R·cos χ) gives
-  // α = χ − π/2.
-  //
-  // Sweep-flag mapping: the second arc goes from (0, R)
-  // to (0, -R). In SVG y-down, sweep=1 = parameter angle increasing = visually
-  // CW = the arc passes through (-|b|, 0) [left]; sweep=0 = visually CCW =
-  // passes through (+|b|, 0) [right]. Closing M(0,-R)→right semi→(0,R)→arc:
-  //   gibbous (b ≥ 0) + sweep=1 → encloses disk minus thin left lens (lit > 50%)
-  //   crescent (b < 0) + sweep=0 → encloses thin right lens only (lit < 50%)
-  //   b = 0 (quarter)       → arc degenerates to vertical line, lit = right half
+  // R: disk radius (px); i: phase angle (rad, 0 = full, π = new); chi: bright-limb position
+  // angle (rad, north through east). opts.baseImageHref is the Moon texture under a dark
+  // overlay (earthshine); opts.litImageHref is a planet texture clipped to the lit region.
   const _phaseCache = new Map();
   const _PHASE_CACHE_LIMIT = 256;
 
@@ -501,14 +456,10 @@ const Planets = (() => {
     const litColor = opts.litColor || '#e0dde6';
     const darkColor = opts.darkColor || '#0e1014';
     const darkOverlayAlpha = opts.darkOverlayAlpha != null ? opts.darkOverlayAlpha : 0.75;
-    // Moon-only extras:
-    //   texRotDeg — lunar north-pole position angle. The SURFACE texture is
-    //     rotated by this (a continuous, slowly-varying quantity) instead of by
-    //     the bright-limb angle chi; otherwise the texture spins ~360°/synodic
-    //     month and appears to flip across full/new moon. Only the terminator
-    //     boundary tracks chi.
-    //   shadow — live Earth-shadow geometry (EclipseGlyph.lunarShadowAt); when
-    //     present, a red umbra/penumbra "bite" is clipped onto the disk.
+
+    // texRotDeg (lunar north-pole position angle) rotates the surface texture; only the
+    // terminator follows chi, else the texture would spin once per synodic month.
+    // shadow: EclipseGlyph.lunarShadowAt geometry for the red umbra/penumbra bite.
     const texRotDeg = opts.texRotDeg || 0;
     const shadow = opts.shadow || null;
 
@@ -548,9 +499,13 @@ const Planets = (() => {
     const sz = 2 * R;
     const b = R * Math.cos(i);
     const absB = Math.abs(b);
-    const sweep = b >= 0 ? 1 : 0; // gibbous (b≥0): arc through left  → lit>50%
-    // crescent (b<0): arc through right → lit<50%
-    const degLit = (chi - Math.PI / 2) * DEG; // terminator/bright-limb angle
+
+    // The second arc runs (0,R)→(0,−R); sweep=1 bulges left (gibbous, lit > 50%) and sweep=0
+    // bulges right (crescent, lit < 50%). At b = 0 (quarter) it is a vertical line.
+    const sweep = b >= 0 ? 1 : 0;
+
+    // The unrotated lit limb sits at (R, 0); rotating by χ − π/2 puts it at (R·sin χ, −R·cos χ).
+    const degLit = (chi - Math.PI / 2) * DEG;
 
     const litPath =
       'M0,' +
@@ -602,10 +557,8 @@ const Planets = (() => {
     );
 
     if (mode === 'B') {
-      // Moon: texture oriented by lunar north-pole PA (texRotDeg), terminator
-      // boundary by chi (degLit) — DECOUPLED. The clip path carries its own
-      // rotate(degLit) in root user space (its referencing <g> is untransformed),
-      // so the lit boundary lands at degLit regardless of the texture rotation.
+      // The clip path carries its own rotate(degLit) in root user space, so the terminator
+      // ignores texRotDeg.
       const texT = ' transform="rotate(' + texRotDeg.toFixed(2) + ')"';
       parts.push(
         '<defs><clipPath id="' +
@@ -627,10 +580,8 @@ const Planets = (() => {
           '"/>'
       );
       parts.push('<g clip-path="url(#' + id + ')"><image href="' + baseHref + '" ' + imgAttrs + texT + '/></g>');
-      // Live Earth-shadow bite — same geometry as the sidebar card glyph
-      // (eclipse-glyph.js lunarUmbra/lunarPenumbra), in the screen-north frame,
-      // clipped to the moon disk. Grows from one limb (partial) to whole disk
-      // (totality, sep < rho_umbra − sd).
+
+      // Earth-shadow bite in the screen-north frame, clipped to the moon disk.
       if (shadow && shadow.penumbralMag > 0) {
         const sd = shadow.sd_primary;
         const amp = (R * shadow.sep) / sd;
@@ -654,14 +605,12 @@ const Planets = (() => {
         parts.push('<g clip-path="url(#' + dskId + ')">' + bite.join('') + '</g>');
       }
     } else if (mode === 'L') {
-      // Inner / outer planet textures: dark floor + lit-clipped texture.
       parts.push('<defs><clipPath id="' + id + '"><path d="' + litPath + '"/></clipPath></defs>');
       parts.push('<g transform="rotate(' + degLit.toFixed(2) + ')">');
       parts.push('<circle cx="0" cy="0" r="' + R.toFixed(2) + '" fill="' + darkColor + '"/>');
       parts.push('<image href="' + litHref + '" ' + imgAttrs + ' clip-path="url(#' + id + ')"/>');
       parts.push('</g>');
     } else {
-      // Pure-color fallback — no texture href was supplied.
       parts.push('<defs><clipPath id="' + id + '"><path d="' + litPath + '"/></clipPath></defs>');
       parts.push('<g transform="rotate(' + degLit.toFixed(2) + ')">');
       parts.push('<circle cx="0" cy="0" r="' + R.toFixed(2) + '" fill="' + darkColor + '"/>');
@@ -673,7 +622,7 @@ const Planets = (() => {
     const svg = parts.join('');
 
     if (_phaseCache.size >= _PHASE_CACHE_LIMIT) {
-      // Simple FIFO trim — keys are ordered by insertion.
+      // FIFO eviction: a Map iterates in insertion order.
       const firstKey = _phaseCache.keys().next().value;
       if (firstKey !== undefined) _phaseCache.delete(firstKey);
     }
@@ -681,7 +630,6 @@ const Planets = (() => {
     return svg;
   }
 
-  // ---- Build Phase-Aware SVG Icon String for Moon (High-Zoom Footprint Disk) ----
   function buildMoonDiskHtml(illum, paDeg, fpPx, diskAlpha, northPADeg, shadow) {
     const visualSz = Math.max(4, Math.round(fpPx));
     const renderSz = Math.max(4, Math.round(diskRenderSize(fpPx)));
@@ -696,11 +644,8 @@ const Planets = (() => {
       texRotDeg: northPADeg || 0,
       shadow: shadow || null,
     });
-    // The native dA = smoothstep(6, 40, fpPxEff) often plateaus around 0.76
-    // at the typical fpPxEff=32 floor, which leaves the disc permanently
-    // ~76% opaque — grid lines behind it (ecliptic / lunar path) leak
-    // through. Tighten the visible-disc ramp to (6, 20): once fpPxEff is
-    // halfway across the original range, the disc is fully opaque.
+
+    // The opacity ramp runs twice as fast so grid lines behind the disc do not bleed through.
     const wrapperOpacity = Math.min(1, diskAlpha * 2);
     const clipped =
       '<div style="width:' +
@@ -716,23 +661,13 @@ const Planets = (() => {
     return { html: html, size: visualSz };
   }
 
-  // Saturn's ringed asset is width-fit to its ring-inclusive box, so at an event
-  // icon's small size its disc renders far smaller than the square-aspect planets
-  // beside it. For the sidebar cards we oversize the render so Saturn's disc reads
-  // as one of the family (SAT_ICON_DISC_BOOST, tuned to ~14px — comfortably under
-  // the ~20px peer disc so the ring keeps a modest footprint and does not dominate
-  // the row), then tilt the whole glyph well past the ring's own spread so it runs
-  // diagonally and clears the adjacent slot instead of bleeding straight across it.
-  // Map markers keep the wide flat footprint (they call buildEngravingIconLOD
-  // directly), so this treatment stays inside buildEventDiskIcon. The wider layout
-  // footprint the tilted ring needs is reserved in CSS (.pev-card .ec-glyph /
-  // .pev-glyph-slot), applied to every planet-event card so the text column starts
-  // at the same x regardless of whether Saturn is present — not a Saturn-only text
-  // shift.
+  // Saturn's ringed asset is width-fit, so at event-icon size its disc is far smaller than
+  // the other planets'. The render is oversized by SAT_ICON_DISC_BOOST and tilted by
+  // SAT_ICON_TILT_DEG so the ring runs diagonally and clears the adjacent slot.
   const SAT_ICON_DISC_BOOST = 1.8;
   const SAT_ICON_TILT_DEG = 40;
-  // Asteroids have negligible phase angle (≤6°, always near-full), so the event
-  // icon is a flat engraving disk at 0.8× the slot size.
+
+  // Asteroid event icons are flat engraving disks (phase ≤ 6°) at 0.8× the slot size.
   const AST_ICON_SCALE = 0.8;
 
   // The outer span holds a slot-sized layout footprint so the flex row is not
@@ -767,11 +702,8 @@ const Planets = (() => {
     );
   }
 
-  // ---- Build a Small Phased Disk Icon for Non-Map Contexts (e.g. Sidebar Cards) ----
-  // Same phase/bright-limb math as the map markers above, sized for an inline
-  // fixed-size icon rather than a zoom-dependent footprint — no LOD crossfade
-  // needed at these small sizes. Saturn skips the terminator (imperceptible
-  // phase from Earth, same treatment as its map marker).
+  // Fixed-size phased disk for sidebar cards: the map markers' phase math without the LOD
+  // crossfade. Saturn skips the terminator (its phase is imperceptible from Earth).
   function buildEventDiskIcon(bodyId, date, sizePx) {
     // Asteroids are not AE Body constants; they use a flat engraving icon.
     if (ENGRAVING[bodyId] && !CONFIGS.find((c) => c.id === bodyId)) return buildAsteroidEventIcon(bodyId, sizePx);
@@ -790,7 +722,8 @@ const Planets = (() => {
     return buildPhasedEngravingIcon(bodyId, sizePx, 1, i, chi).html;
   }
 
-  // ---- Build Luminosity-Model Markers for Any Body ----
+  // ---- Body Markers ----
+
   function placeLumBody(lat, lng, mag, bodyColor, glowColor, zoom, group, tooltipText, onClick, diskHtml) {
     const scale = Lum.zoomScale(zoom);
     const sp = Lum.spriteRadii(mag, scale);
@@ -822,11 +755,10 @@ const Planets = (() => {
     placeWrappedLumBody(lat, lng, coreOpts, glowSpec, diskHtml, group, tooltipText, onClick);
   }
 
-  // Module-scoped click handler
+  // Click handlers registered by init.
   let _onBodyClick = null;
   let _onBodyContextMenu = null;
 
-  // ---- Create All Planet Layers (Initial Setup) ----
   function init(map, date, onBodyClick, onBodyContextMenu) {
     _onBodyClick = onBodyClick || null;
     _onBodyContextMenu = onBodyContextMenu || null;
@@ -850,8 +782,7 @@ const Planets = (() => {
       placeBodyMarker(cfg, date, sunPos, sp, zoom, markerGroup, onClick, onContextMenu);
       const markerLayer = L.layerGroup([markerGroup]);
 
-      // Visibility-range overlay: bold 0° altitude boundary + low-α
-      // colour fill in body-vis pane (z=180).
+      // Visibility-range overlay: 0° altitude boundary lines plus a low-alpha fill.
       const linesGroup = L.layerGroup();
       const labelsGroup = L.layerGroup(); // kept for entry-shape compatibility
       const fillGroup = L.layerGroup();
@@ -863,8 +794,8 @@ const Planets = (() => {
           return 0;
         }
       })();
-      // Planets lock fillOpacity at 0.04; moon keeps the dynamic mag-derived
-      // alpha so a full moon's vis range reads visually heavier than a new one.
+
+      // Planets use a fixed fillOpacity; the Moon keeps its magnitude-derived alpha.
       const _visOpts = cfg.id === 'moon' ? undefined : { fillOpacity: 0.04 };
       drawVisibilityRange(antiBodySubPoint(date, cfg.body), cfg, mag, linesGroup, fillGroup, _visOpts);
       const contourLayer = L.layerGroup([linesGroup, fillGroup, labelsGroup]);
@@ -879,18 +810,15 @@ const Planets = (() => {
     });
   }
 
-  // Day-mode flag — set by map.js when the white-veil dayMaskGroup goes on
-  // the map. Halos desaturate toward white so they don't stack as warm
-  // blobs on the bright background; the matching CSS screen-blend rule
-  // (see body.day-mask-active in style.css) then fades them into the veil.
+  // Day mode desaturates halos toward white so they do not stack as warm blobs on the
+  // bright veil.
   let _dayModeActive = false;
   function setDayMode(active) {
     _dayModeActive = !!active;
   }
 
-  // Apply day-mode tint adjustment to a colors {core, halo} pair from
-  // Lum.colorForBody. Halo gets the heavy hit (0.70 toward white); core
-  // gets a much lighter nudge so the body disk stays recognizable.
+  // Day-mode tint for a Lum.colorForBody pair: the halo desaturates far more than the
+  // core, which keeps the body disk recognizable.
   function _dayTinted(colors) {
     if (!_dayModeActive) return colors;
     return {
@@ -900,47 +828,35 @@ const Planets = (() => {
     };
   }
 
-  // ---- Unified Marker Placement for a Single Body ----
   function placeBodyMarker(cfg, date, sunPos, sp, zoom, group, onClick, onContextMenu) {
     const illum = Astronomy.Illumination(cfg.body, date);
     const mag = illum.mag;
 
-    // Label visibility: moon has obvious disk; sun handled separately in map.js.
-    // Other planets follow the same zoom-adaptive mag cutoff as star labels.
+    // The Moon is never labeled here; planets use a zoom-dependent magnitude cutoff.
     let _magCutoff = zoom <= 3 ? 2.0 : zoom <= 5 ? 3.0 : zoom <= 6 ? 4.5 : zoom <= 7 ? 5.5 : 7.0;
-    // Day mode also drops planet-label cutoff 1 mag, in lockstep with sky.js
-    // star-label cutoff — dim planets shouldn't be labeled when their sub-point
-    // sits in bright daylight.
+
+    // Day mode lowers the planet-label cutoff by 1 mag so dim planets in daylight go unlabeled.
     if (_dayModeActive && cfg.id !== 'moon') _magCutoff -= 1.0;
     const bodyLabel = cfg.id === 'moon' ? null : mag <= _magCutoff ? cfg.name : null;
 
-    // Day-mode brightness fade — applied to non-moon planets (moon stays
-    // full strength under the day veil since it's physically visible by
-    // day fairly often). Compute the sun's altitude at this body's
-    // sub-point; smoothstep -18°..0° gives "day strength" ∈ [0, 1].
-    // Final dayFade ∈ [0.15, 1.0]: planet on full day → 15% brightness
-    // (≈ 2 mag dim), planet on night → unchanged.
+    // Non-Moon planets fade with the Sun's altitude at their sub-point (smoothstep over
+    // −18°..0°). dayFade runs from 1 at night down to 0.6 in full day.
     let dayFade = 1.0;
     if (_dayModeActive && cfg.id !== 'moon') {
       const bp = bodyPosition(date, cfg.body);
       const sunAlt = sunAltAtSubpoint(date, bp.alpha, bp.delta);
       const s = _dayStrengthFromSunAlt(sunAlt);
-      // Coefficient 0.40 so a planet ends up brighter than a star of the same mag
-      // in daylight (Venus stays visible after stars vanish). Higher = more fade.
       dayFade = 1 - 0.4 * s;
     }
 
-    // Compute ground footprint for this body at current zoom
     const fpKm = bodyFootprintKm(cfg.body, cfg.id, date);
     const fpPx = Lum.footprintPx(zoom, fpKm, sp.lat);
 
     const bodyPane = 'body-' + cfg.id;
 
     if (cfg.id === 'moon') {
-      // Stellarium-style display floor: the natural angular footprint at minZoom
-      // is ~1.5px (Moon ≈ 30 arcmin), collapsing to a core dot with no phased disk.
-      // Clamp to a minimum px (default 32, Lum.params.moonMinDiskPx) until natural
-      // fpPx catches up (~z=6.4 at lat=0).
+      // Stellarium-style display floor (Lum.params.moonMinDiskPx): at low zoom the
+      // natural-size Moon is too small to show a phased disk.
       const floor = (Lum.params && Lum.params.moonMinDiskPx) || 32;
       const fpPxEff = Math.max(fpPx, floor);
       const dA = Lum.smoothstep(6, 40, fpPxEff);
@@ -948,9 +864,8 @@ const Planets = (() => {
       if (dA > 0.01) {
         const bodyPos = bodyPosition(date, cfg.body);
         const pa = deg(positionAngle(bodyPos.alpha, bodyPos.delta, sunPos.alpha, sunPos.delta));
-        // Lunar north-pole position angle — orients the surface texture
-        // continuously (decoupled from the bright-limb angle, which would spin
-        // the texture with phase). RotationAxis.ra is in sidereal hours.
+
+        // Lunar north-pole position angle; RotationAxis.ra is in sidereal hours.
         let northPADeg = 0;
         try {
           const ax = Astronomy.RotationAxis(cfg.body, Astronomy.MakeTime(date));
@@ -958,7 +873,7 @@ const Planets = (() => {
         } catch (_) {
           /* keep texture upright if axis unavailable */
         }
-        // Live Earth-shadow geometry → red umbra/penumbra bite during eclipses.
+
         const shadow =
           typeof EclipseGlyph !== 'undefined' && EclipseGlyph.lunarShadowAt ? EclipseGlyph.lunarShadowAt(date) : null;
         diskHtml = buildMoonDiskHtml(illum, pa, fpPxEff, dA, northPADeg, shadow);
@@ -966,8 +881,8 @@ const Planets = (() => {
       const glowRetire = 1 - 0.7 * dA;
       const scale = Lum.zoomScale(zoom);
       const sr = Lum.spriteRadii(mag, scale);
-      // Pass real-time apparent magnitude so the halo strength
-      // follows phase (mag −12 full → strong bloom, mag −5 quarter → weaker).
+
+      // Apparent magnitude drives the halo strength, so the halo follows lunar phase.
       const colors = _dayTinted(Lum.colorForBody('Moon', scale, mag));
       const hasGlow = sr.glow > sr.core;
 
@@ -1008,18 +923,15 @@ const Planets = (() => {
     } else if (ENGRAVING[cfg.id]) {
       const scale = Lum.zoomScale(zoom);
       const sr = Lum.spriteRadii(mag, scale);
-      // Reveal the disk by its size relative to the glow bloom, not absolute px:
-      // a disk much smaller than the glow stays hidden so the glow's bright
-      // center reads as a dense point, and only takes over as it grows to the
-      // glow's scale. The glow and core dot retire by the same ramp.
+
+      // The disk is revealed by its size relative to the glow, not absolute px; the glow
+      // and core dot retire by the same ramp.
       const reveal = Lum.diskGlowReveal(fpPx, sr.glow);
       const glowRetire = (1 - reveal) * dayFade;
 
       const bodyName = cfg.id.charAt(0).toUpperCase() + cfg.id.slice(1);
-      // Pass real-time apparent magnitude. Engraving SVG disk
-      // (e.g. jupiter-large.svg) is unaffected; this only controls glow
-      // halo + core dot color/strength so Mercury at +3 stays golden,
-      // Venus at -4.5 burns bright and white.
+
+      // Apparent magnitude sets the halo and core colour and strength.
       const colors = _dayTinted(Lum.colorForBody(bodyName, scale, mag));
       const hasGlow = sr.glow > sr.core;
 
@@ -1046,14 +958,10 @@ const Planets = (() => {
 
       let diskHtml = null;
       if (fpPx >= 3) {
-        // Engraving SVG disk opacity comes from the reveal ramp inside the
-        // helpers. Apply dayFade by scaling the value passed in: the helpers
-        // multiply their output opacity by it internally, so passing
-        // reveal*dayFade gives the correct fade chain.
+        // The helpers multiply disk opacity by dAEff, so reveal * dayFade carries both fades.
         const dAEff = reveal * dayFade;
         if (cfg.id === 'saturn') {
-          // Saturn: rings + non-square asset → keep flat engraving. Phase
-          // angle stays < 6°, terminator invisible at typical zoom.
+          // Saturn keeps the flat engraving (rings, non-square asset); its phase is imperceptible.
           diskHtml = buildEngravingIconLOD(cfg.id, fpPx, dAEff);
         } else {
           const bodyPos = bodyPosition(date, cfg.body);
@@ -1078,15 +986,12 @@ const Planets = (() => {
         sp.distAU
       );
     } else {
-      // No engraving SVG asset (e.g. Uranus / Neptune until their texture
-      // ships). Use BODY_COLORS via the same luminosity pipeline as the
-      // engraving branch, just without a disk overlay. Adding an entry to
-      // ENGRAVING + the matching SVGs promotes the body to the disk branch.
+      // Bodies without an ENGRAVING entry render as glow and core only, with no disk.
       const scale = Lum.zoomScale(zoom);
       const sr = Lum.spriteRadii(mag, scale);
       const bodyName = cfg.id.charAt(0).toUpperCase() + cfg.id.slice(1);
-      // Pass actual mag so dim bodies (U/N) keep their hue instead of
-      // getting fully clipped to white.
+
+      // Apparent magnitude keeps dim bodies' hue instead of clipping to white.
       const colors = _dayTinted(Lum.colorForBody(bodyName, scale, mag));
       const hasGlow = sr.glow > sr.core;
 
@@ -1128,16 +1033,11 @@ const Planets = (() => {
     }
   }
 
-  // ---- Jupiter's Galilean Moons (Companion Dots at High Zoom) ----
-  // astronomy-engine returns each moon's jovicentric vector in the EQJ frame;
-  // adding Jupiter's geocentric EQJ vector yields the moon's geocentric vector,
-  // which feeds the same RA/Dec→sub-point math as the planets. Because both
-  // vectors share the EQJ frame, the moon-relative-to-Jupiter offset stays
-  // correct even though sub-points pair EQJ right ascension with of-date GMST —
-  // that absolute-frame quirk cancels out of the offset. Magnitudes follow
-  // Stellarium's absolute_magnitude path, mag = V(1,0) + 5·log10(r·Δ); the phase
-  // term is dropped because the Galilean phase angle seen from Earth stays below
-  // 12°, contributing under 0.1 mag.
+  // ---- Planetary Moons ----
+
+  // A moon's geocentric vector is Jupiter's EQJ vector plus astronomy-engine's jovicentric
+  // EQJ vector. Magnitude is Stellarium's V(1,0) + 5·log10(r·Δ); the phase term is omitted
+  // (the Galilean phase angle stays below 12°, under 0.1 mag).
   const JUPITER_MOONS = [
     {
       id: 'io',
@@ -1175,18 +1075,15 @@ const Planets = (() => {
 
   const _JMOON_BY_ID = Object.fromEntries(JUPITER_MOONS.map((m) => [m.id, m]));
 
-  // Below this zoom the four sub-points collapse onto Jupiter's disk (their
-  // ~0.1° spread is sub-pixel), so the dots stay hidden and then fade in over
-  // the next two levels rather than popping into existence.
+  // Below this zoom the moons' sub-points collapse onto Jupiter's disk; the dots fade in
+  // over the next two levels.
   const Z_JMOON_ON = 9;
 
   let _jmoonParent = null;
   let _jmoonGroups = null;
 
-  // Saturn's six moons bright enough to show (mag < 12). astronomy-engine has no
-  // Saturn analog of JupiterMoons(), so positions come from js/saturn-moons.js
-  // (TASS 1.7). v10 are Stellarium ssystem_major.ini absolute magnitudes — the same
-  // source as the Galilean v10 above.
+  // Saturn's six moons brighter than mag 12; positions come from js/saturn-moons.js (TASS 1.7).
+  // v10: Stellarium ssystem_major.ini absolute magnitudes.
   const SATURN_MOONS = [
     {
       id: 'enceladus',
@@ -1240,32 +1137,22 @@ const Planets = (() => {
 
   const _SMOON_BY_ID = Object.fromEntries(SATURN_MOONS.map((m) => [m.id, m]));
 
-  // The inner Saturnian moons sit tighter to their planet than the Galileans, but
-  // Titan and Iapetus swing wider; the same fade-in threshold reads well for the set.
   const Z_SMOON_ON = 9;
 
   let _smoonParent = null;
   let _smoonGroups = null;
 
-  // Start loading the TASS 1.7 table immediately; state() stays null until it lands.
+  // Start loading the TASS 1.7 table; saturnMoonGeo returns null until it lands.
   if (typeof SaturnMoons !== 'undefined') SaturnMoons.init();
 
-  // Geocentric EQJ vector → sub-point for the planetary moons (Galilean / Saturnian),
-  // delegating to the shared of-date converter so the EQJ→EQD + GAST framing matches
-  // bodySubPoint. Returns the geocentric distance (AU) too, so callers get Δ for the
-  // magnitude model without a second pass over the vector.
+  // Sub-point of a geocentric EQJ vector for a planetary moon, plus its distAU (Δ).
   function vecSubPoint(date, vec) {
     return _eqjVecToSubPoint(date, vec);
   }
 
-  // One pass over a Galilean moon's geometry, shared by the renderer, the info
-  // card, and the search/great-circle lookups so the EQJ-offset and magnitude
-  // recipe lives in exactly one place. `along` is the moon's signed depth along
-  // the Earth→Jupiter line (positive = farther than Jupiter's centre, i.e. the
-  // far side) and `perp` its perpendicular miss-distance (AU) from that line —
-  // together they decide whether Jupiter's disk hides the moon. `ra`/`sp.lat`
-  // are the geocentric equatorial coordinates; `rHelio·sp.distAU` drives the
-  // V(1,0) magnitude.
+  // Shared by the renderer, info card, and lookups. "along" is the moon's signed depth along
+  // the Earth→Jupiter line (positive = beyond Jupiter's centre); "perp" is its miss distance
+  // (AU) from that line. Together they decide whether Jupiter's disk hides the moon.
   function jupiterMoonGeo(date, key, ctx) {
     ctx = ctx || jupiterMoonGeoCtx(date);
     const jv = ctx.jv;
@@ -1283,11 +1170,8 @@ const Planets = (() => {
     return { vec, sp, ra, rHelio: ctx.rHelio, along, perp };
   }
 
-  // The per-date, moon-independent half of jupiterMoonGeo: Jupiter's geo/helio
-  // vectors and the full JupiterMoons(t) table (which already returns all four
-  // moons at once). Built once per updateMarkers and shared across the loop so
-  // GeoVector / HelioVector / JupiterMoons aren't re-evaluated per moon — they
-  // were, costing four redundant ephemeris passes on every settle/tick.
+  // The moon-independent half of jupiterMoonGeo, built once per updateMarkers and shared
+  // by all four moons.
   function jupiterMoonGeoCtx(date) {
     const t = Astronomy.MakeTime(date);
     const jv = Astronomy.GeoVector(Astronomy.Body.Jupiter, t, true);
@@ -1300,12 +1184,9 @@ const Planets = (() => {
     };
   }
 
-  // Saturn-moon counterpart of jupiterMoonGeo. SaturnMoons.state() returns
-  // Saturncentric ECLIPTIC-J2000 vectors (AU); rotate ECL→EQJ through Astronomy
-  // Engine so the obliquity convention matches GeoVector(Saturn) before summing.
-  // `along`/`perp` are taken from the Saturncentric offset (the moon's own vector
-  // relative to Saturn), exactly as the Jupiter version uses jm. Returns null until
-  // the TASS table has loaded.
+  // Saturn counterpart of jupiterMoonGeo. SaturnMoons.state() returns Saturncentric
+  // ecliptic-J2000 vectors (AU), rotated ECL→EQJ before summing with GeoVector(Saturn).
+  // Returns null until the TASS table has loaded.
   function saturnMoonGeo(date, key, ctx) {
     ctx = ctx || saturnMoonGeoCtx(date);
     const stAll = ctx.stAll;
@@ -1326,11 +1207,8 @@ const Planets = (() => {
     return { vec, sp, ra, rHelio: ctx.rHelio, along, perp };
   }
 
-  // Per-date, moon-independent half of saturnMoonGeo: the full TASS state table,
-  // Saturn's geo/helio vectors, and the constant ECL→EQJ rotation. Built once per
-  // updateMarkers so GeoVector / HelioVector / Rotation_ECL_EQJ aren't recomputed
-  // for each of the six moons. SaturnMoons.state() is itself memoized by tt, so
-  // calling it here vs per moon is a wash — the win is the per-moon GeoVector pair.
+  // The moon-independent half of saturnMoonGeo: the TASS state table, Saturn's geo/helio
+  // vectors, and the constant ECL→EQJ rotation.
   function saturnMoonGeoCtx(date) {
     const t = Astronomy.MakeTime(date);
     const stAll = typeof SaturnMoons !== 'undefined' ? SaturnMoons.state(t) : null;
@@ -1346,7 +1224,6 @@ const Planets = (() => {
     };
   }
 
-  // The Sun's photospheric radius (km) — it never appears in BODY_DIAM_KM, whose
   function placeJupiterMoons(map, date, zoom, entries) {
     if (!_jmoonParent) {
       _jmoonParent = L.layerGroup();
@@ -1359,9 +1236,7 @@ const Planets = (() => {
       _jmoonParent.addTo(map);
     }
 
-    // Companion dots share Jupiter's visibility range: render only when
-    // Jupiter's own marker layer is on and we're zoomed in far enough to
-    // separate the moons from the planet.
+    // Moons render only with Jupiter's marker layer on and zoom ≥ Z_JMOON_ON.
     const jup = entries && entries.find((e) => e.config.id === 'jupiter');
     const show = zoom >= Z_JMOON_ON && jup && map.hasLayer(jup.markerLayer);
     if (!show) {
@@ -1371,10 +1246,9 @@ const Planets = (() => {
 
     const scale = Lum.zoomScale(zoom);
     const fade = Lum.smoothstep(Z_JMOON_ON, Z_JMOON_ON + 2, zoom);
-    // Jupiter's equatorial radius as an AU miss-distance threshold: a moon on the
-    // far side whose line-of-sight offset falls inside the disk is hidden by the
-    // planet. Oblateness is ignored — a spherical silhouette is exact enough at
-    // a four-pixel dot.
+
+    // Jupiter's equatorial radius in AU: a far-side moon whose miss distance falls inside
+    // it is hidden. Oblateness is ignored.
     const rJupAU = BODY_DIAM_KM.jupiter / 2 / AU_KM;
 
     const jctx = jupiterMoonGeoCtx(date);
@@ -1382,11 +1256,9 @@ const Planets = (() => {
       const g = jupiterMoonGeo(date, m.key, jctx);
       const sp = g.sp;
 
-      // Drop the whole moon (core, glow, label) when Jupiter's own disk covers it
-      // (far side, within the silhouette). Near-side transits keep rendering,
-      // drawn above the planet disk as they physically should be. Occlusion by
-      // the Sun and inner planets is handled by z-order: body-jmoons (737) sits
-      // below the Sun/inner-planet dynamic zone (741–749).
+      // Drop the whole moon when Jupiter's disk covers it (far side, inside the silhouette).
+      // Near-side transits keep rendering. Occlusion by the Sun and inner planets is left to
+      // z-order: body-jmoons sits below their zone.
       if (g.along > 0 && g.perp < rJupAU) {
         _jmoonGroups[m.id].clearLayers();
         continue;
@@ -1398,12 +1270,9 @@ const Planets = (() => {
       const colors = _dayTinted(Lum.colorForBody(bodyName, scale, mag));
       const hasGlow = sr.glow > sr.core;
 
-      // Size the engraving disk by real angular diameter — the same footprint chain
-      // the planets use (bodyFootprintKm → footprintPx) — so each moon stays
-      // proportional to, and smaller than, Jupiter. The reveal then gates the disk
-      // by its size relative to the glow: while the disk is much smaller than the
-      // glow the moon stays a bright glow-point (dark crater texture hidden), and
-      // the texture only emerges as the disk grows to the glow's scale (~z16-17).
+      // Disk size follows the planets' footprint chain (real angular diameter), so each moon
+      // stays smaller than Jupiter. The reveal keeps a bright glow-point until the disk grows
+      // to the glow's scale.
       const fpKm = footprintKmFromDist(MOON_DIAM_KM[m.id], sp.distAU);
       const fpPx = Lum.footprintPx(zoom, fpKm, sp.lat);
       const reveal = Lum.diskGlowReveal(fpPx, sr.glow);
@@ -1429,12 +1298,10 @@ const Planets = (() => {
         interactive: true,
       };
 
-      // Click opens the same info card as a planet; the moon id stands in for a
-      // body config (no contour layer of its own, so pass null).
+      // The moon id stands in for a body config; a moon has no contour layer.
       const onClick = _onBodyClick ? (ev) => _onBodyClick({ config: { id: m.id }, contourLayer: null }, ev) : null;
 
-      // Hold labels back until the dots are mostly faded in, so four names don't
-      // crowd Jupiter right at the separation threshold.
+      // Labels wait until the dots are mostly faded in, so four names do not crowd Jupiter.
       const label = fade > 0.5 ? m.name : null;
 
       const diskHtml = fpPx >= 3 && reveal > 0.01 ? buildEngravingIconLOD(m.id, fpPx, fade * reveal) : null;
@@ -1468,8 +1335,7 @@ const Planets = (() => {
       _smoonParent.addTo(map);
     }
 
-    // Mirror the Galilean gating: only with Saturn's marker layer on and zoomed in
-    // enough to separate the moons from the planet.
+    // Same gating as the Galilean moons, keyed to Saturn's marker layer and Z_SMOON_ON.
     const sat = entries && entries.find((e) => e.config.id === 'saturn');
     const show = zoom >= Z_SMOON_ON && sat && map.hasLayer(sat.markerLayer);
     if (!show) {
@@ -1479,23 +1345,23 @@ const Planets = (() => {
 
     const scale = Lum.zoomScale(zoom);
     const fade = Lum.smoothstep(Z_SMOON_ON, Z_SMOON_ON + 2, zoom);
-    // Saturn's ring-inclusive radius as the occulter: a far-side moon whose
-    // line-of-sight offset falls inside it is hidden. Reusing the ring extent
-    // (BODY_DIAM_KM.saturn) folds a coarse ring occlusion into the same test.
+
+    // Saturn's ring-inclusive radius is the occulter: a far-side moon whose miss distance
+    // falls inside it is hidden, which gives a coarse ring occlusion.
     const rSatAU = BODY_DIAM_KM.saturn / 2 / AU_KM;
 
     const sctx = saturnMoonGeoCtx(date);
     for (const m of SATURN_MOONS) {
       const g = saturnMoonGeo(date, m.key, sctx);
-      // Null until the TASS table loads — clear and wait for a later tick.
+
+      // Null until the TASS table loads.
       if (!g) {
         _smoonGroups[m.id].clearLayers();
         continue;
       }
       const sp = g.sp;
 
-      // Same far-side cull as the Galileans: occlusion by the Sun and the nearer
-      // planets is left to z-order (body-smoons 731 sits below the 741–749 zone).
+      // Same far-side cull as the Galileans; body-smoons sits below the Sun/inner-planet zone.
       if (g.along > 0 && g.perp < rSatAU) {
         _smoonGroups[m.id].clearLayers();
         continue;
@@ -1507,11 +1373,8 @@ const Planets = (() => {
       const colors = _dayTinted(Lum.colorForBody(bodyName, scale, mag));
       const hasGlow = sr.glow > sr.core;
 
-      // Real-angular-diameter disk sizing, same footprint chain as the planets.
-      // Only Titan, Rhea, and Iapetus have engraving icons — the rest stay dots.
-      // The reveal gates the disk by its size relative to the glow: while small it
-      // stays hidden behind a bright glow-point, emerging only as it grows to the
-      // glow's scale. Icon-less moons get fpPx≈0 → reveal≈0 → glow/core unchanged.
+      // Same footprint chain as the planets. Only Titan, Rhea, and Iapetus have engraving
+      // icons; the other moons get fpPx≈0 and reveal≈0, so their glow and core are unchanged.
       const fpKm = footprintKmFromDist(MOON_DIAM_KM[m.id] || 1, sp.distAU);
       const fpPx = Lum.footprintPx(zoom, fpKm, sp.lat);
       const reveal = Lum.diskGlowReveal(fpPx, sr.glow);
@@ -1560,13 +1423,14 @@ const Planets = (() => {
     }
   }
 
-  // ---- Update Visibility-Range Overlay for Visible Entries (Time Change) ----
+  // ---- Refresh on Time and Zoom ----
+
   function updateContours(map, entries, date) {
     for (const e of entries) {
       if (!map.hasLayer(e.contourLayer)) continue;
-      e.linesGroup.clearLayers();
+
+      // drawVisibilityRange moves the paths it already put in linesGroup and fillGroup.
       e.labelsGroup.clearLayers();
-      if (e.fillGroup) e.fillGroup.clearLayers();
       const mag = (function () {
         try {
           return Astronomy.Illumination(e.config.body, date).mag;
@@ -1574,21 +1438,19 @@ const Planets = (() => {
           return 0;
         }
       })();
-      // Planets lock fillOpacity at 0.04; moon keeps the dynamic mag-derived
-      // alpha so a full moon's vis range reads visually heavier than a new one.
+
+      // Planets use a fixed fillOpacity; the Moon keeps its magnitude-derived alpha.
       const _visOpts = e.config.id === 'moon' ? undefined : { fillOpacity: 0.04 };
       drawVisibilityRange(antiBodySubPoint(date, e.config.body), e.config, mag, e.linesGroup, e.fillGroup, _visOpts);
     }
   }
 
-  // ---- Update Markers for Visible Entries (Called on Time Change) ----
   function updateMarkers(map, entries, date) {
     const sunPos = bodyPosition(date, Astronomy.Body.Sun);
     const zoom = map.getZoom();
 
-    // Drop every canvas body except the Sun before this authoritative refresh;
-    // hidden planets/moons and far-side-culled satellites are simply not re-added
-    // below, so their glow does not linger on the shared body canvas.
+    // Clear every canvas body except the Sun first; anything not re-added below (hidden
+    // bodies, culled moons) must not linger on the shared canvas.
     if (typeof bodyCanvasBeginPass === 'function') bodyCanvasBeginPass();
 
     for (const e of entries) {
@@ -1604,12 +1466,13 @@ const Planets = (() => {
   }
 
   function updateMarkerSizes(map, entries) {
-    // Full rebuild on zoom change (sizes depend on zoom through luminosity model)
+    // Sizes depend on zoom through the luminosity model, so rebuild fully.
     const date = typeof TimeState !== 'undefined' && TimeState.current ? TimeState.current : new Date();
     updateMarkers(map, entries, date);
   }
 
-  // ---- Search Integration (Sun / Moon / Planets) ----
+  // ---- Search and Info Cards ----
+
   const _BODY_BY_ID = {
     sun: Astronomy.Body.Sun,
     moon: Astronomy.Body.Moon,
@@ -1635,13 +1498,12 @@ const Planets = (() => {
   };
 
   function getSearchLatLng(id, date) {
-    // Comet delegation — a `comet:`-prefixed trajectory id resolves to the Comet
-    // module's own Kepler/Barker solver, keyed by the bare designation.
+    // A "comet:"-prefixed id carries the bare designation for Comet.subPointById.
     if (typeof id === 'string' && id.slice(0, 6) === 'comet:' && typeof Comet !== 'undefined' && Comet.subPointById) {
       const cp = Comet.subPointById(id.slice(6), date);
       return cp ? { lat: cp.lat, lng: GeoUtils.normLng(cp.lng) } : null;
     }
-    // Asteroid delegation — Asteroids module owns its own Kepler math.
+
     if (typeof Asteroids !== 'undefined') {
       const ast = Asteroids.subPointById(id, date);
       if (ast) return { lat: ast.lat, lng: GeoUtils.normLng(ast.lng) };
@@ -1660,8 +1522,7 @@ const Planets = (() => {
     return { lat: sp.lat, lng: GeoUtils.normLng(sp.lng) };
   }
 
-  // Public: instantaneous geocentric equatorial coordinates (degrees) for
-  // sun/moon/planet `id`, or a Galilean moon.
+  // Instantaneous geocentric RA/Dec in degrees for the Sun, Moon, planets, and their moons.
   function getBodyRaDec(id, date) {
     if (_JMOON_BY_ID[id]) {
       const g = jupiterMoonGeo(date, _JMOON_BY_ID[id].key);
@@ -1682,8 +1543,7 @@ const Planets = (() => {
     }
   }
 
-  // Single source of truth for which planetary moons exist, so the celestial
-  // search index never hardcodes (and drifts from) the rendered moon roster.
+  // Roster of planetary moon ids for the celestial search index.
   function getMoonIds() {
     return [...JUPITER_MOONS, ...SATURN_MOONS].map((m) => m.id);
   }
@@ -1692,10 +1552,8 @@ const Planets = (() => {
   let _searchPopupBuilder = null;
   let _searchPopupId = null;
 
-  // Galilean moons can't go through the planet card: they aren't Astronomy.Body
-  // values, so Illumination/GeoVector(body) would throw. This mirrors the planet
-  // card's layout but sources RA/Dec, Δ, and the V(1,0) magnitude from
-  // jupiterMoonGeo, and adds a parent-body row pointing back to Jupiter.
+  // Moons are not Astronomy.Body values, so they cannot use the planet card; RA/Dec, Δ, and
+  // magnitude come from jupiterMoonGeo.
   function _buildJupiterMoonInfoHTML(id, date) {
     const m = _JMOON_BY_ID[id];
     const g = jupiterMoonGeo(date, m.key);
@@ -1775,8 +1633,7 @@ const Planets = (() => {
     );
   }
 
-  // Saturn-moon card, parallel to the Galilean one. Positions come from the TASS 1.7
-  // table (js/saturn-moons.js), so the credit points there; the parent row reads ♄.
+  // Saturn-moon card, parallel to the Galilean one; its credit names TASS 1.7.
   function _buildSaturnMoonInfoHTML(id, date) {
     const m = _SMOON_BY_ID[id];
     const g = saturnMoonGeo(date, m.key);
@@ -1965,9 +1822,9 @@ const Planets = (() => {
           '</span><span class="value">' +
           distAU.toFixed(3) +
           ' AU</span></div>';
-        // The Sun's V-band absolute magnitude is the fixed +4.83 the whole
-        // stellar-distance ladder is anchored to, so it is a constant, not a
-        // per-date figure — shown so the −26.74 apparent value has a yardstick.
+
+        // The Sun's V-band absolute magnitude is a constant +4.83, shown as a yardstick for
+        // the −26.74 apparent value.
         absMagRow =
           '<div class="info-row"><span class="label"' +
           _glossAttr('absolute_magnitude') +
@@ -2085,8 +1942,6 @@ const Planets = (() => {
   }
 
   function showSearchPopup(id, date, latlng, map) {
-    // Accept Galilean/Saturn moon ids too — _buildSearchPopupHTML already routes
-    // them to their own info builders, only this guard kept them out.
     if (!_BODY_BY_ID[id] && !_JMOON_BY_ID[id] && !_SMOON_BY_ID[id]) return;
     const m = map;
     if (!m) return;
@@ -2145,6 +2000,5 @@ const Planets = (() => {
   };
 })();
 
-// Expose bodySubPoint at module scope so consumers (e.g., observer.js compass) can call it
-// without going through the Planets namespace.
+// Global alias of Planets.bodySubPoint.
 const bodySubPoint = Planets.bodySubPoint;

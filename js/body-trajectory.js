@@ -1,43 +1,21 @@
 /**
- * body-trajectory.js — per-body motion-trajectory overlay (analemma / ground track).
+ * body-trajectory.js — per-body motion-trajectory overlay (analemma-style sub-point ribbon).
  *
- * Right-clicking a Sun / Moon / planet marker exposes a motion-trajectory toggle that
- * traces where the body's sub-point wanders over a time window, drawn as a wide
- * translucent ribbon with a thin spine, plus clickable disk+time markers at
- * intervals that jump the map clock (TimeState.setTime) to that instant.
- *
- * Two sampling modes, chosen by the body's apparent speed:
- *   'daily'  fixed-clock-time, one sample per day → the analemma figure. Sampling
- *            continuously instead would let Earth's rotation smear the sub-point
- *            across every longitude and fill the tropics into a useless blob. Every
- *            body uses it, the Moon over a short ±5-day window — its ~13°/day drift
- *            still reads as a legible daily arc, and the same-time-of-day sampling
- *            keeps it a where-is-it-each-day track rather than a diurnal ground loop.
- *   'cont'   dense continuous sampling over a short window → a ground track. No body
- *            uses it now; retained for a future body too fast for daily samples to
- *            resolve. It also selects the marker's HH:MM label (daily uses a date).
- *
- * Windows are per-body (≈half a synodic period for planets, a few days for the Moon)
- * so a fixed-clock band sweeps roughly one pass without self-overlapping into a tangle.
+ * Draws where a body's sub-point wanders over a time window: a translucent ribbon with a
+ * thin spine, plus clickable date markers that jump the map clock to that instant.
+ * Every body samples once per day at the anchor's clock time; continuous sampling would
+ * let Earth's rotation smear the sub-point across every longitude.
  *
  * Public API (BodyTrajectory): init, toggle, isOn, closeAll, activeIds, update,
  *   onViewChange, refreshLocale.
- * Depends on: L, GeoUtils, Planets.getSearchLatLng, TimeState, I18n, AppState,
- *   MAP_LNG_WEST / MAP_LNG_EAST (map.js runtime globals). Comet (optional) supplies
- *   sub-points for `comet:`-prefixed ids and gates their anchor tick.
  */
+
 const BodyTrajectory = (function () {
   const DAY = 86400000;
 
-  // Per-body sampling spec. span = half-window each side of the anchor; step =
-  // sample spacing; markEvery = the *coarsest* (low-zoom) spacing between tick
-  // markers — the actual cadence densifies toward 1 day as zoom deepens (see
-  // _markEveryDays), so this is the widest a tick gap ever gets. A multiple of step,
-  // so marker instants land exactly on sampled points, including the anchor.
-  // Planet spans are half their original synodic-period-derived window — the full
-  // window read as visually too long. The Sun window is unchanged; the Moon is a
-  // short ±5-day daily analemma (was a ±24h continuous ground track), so it now
-  // shows where its sub-point falls on the surrounding days at the current instant.
+  // Spec fields: span = half-window each side of the anchor; step = sample spacing; markEvery = the
+  // coarsest (low-zoom) tick spacing. markEvery MUST be a multiple of step so marker
+  // instants land on sampled points, including the anchor.
   const SPECS = {
     sun: { mode: 'daily', span: 183 * DAY, step: DAY, markEvery: 30 * DAY },
     moon: { mode: 'daily', span: 5 * DAY, step: DAY, markEvery: DAY },
@@ -54,9 +32,7 @@ const BodyTrajectory = (function () {
     vesta: { mode: 'daily', span: 100 * DAY, step: DAY, markEvery: 30 * DAY },
   };
 
-  // Ribbon tint per body — mirrors each body's characteristic marker colour
-  // (planet CONFIGS / Sun glow / Moon glow) so the trajectory reads as "belonging"
-  // to that body without a legend.
+  // Ribbon tint per body, matching its marker colour.
   const COLORS = {
     sun: '#fde68a',
     moon: '#94a3b8',
@@ -67,24 +43,19 @@ const BodyTrajectory = (function () {
     saturn: '#eab308',
     uranus: '#9fc9dc',
     neptune: '#6ea0d8',
-    // Asteroid ribbon matches the on-map dot colour (muted warm beige).
+    // Asteroids share the on-map dot colour.
     ceres: '#d8cfbf',
     pallas: '#d8cfbf',
     vesta: '#d8cfbf',
   };
 
-  // Comets aren't a fixed roster like the planets/asteroids — they load from JSON at
-  // runtime — so instead of a static SPECS/COLORS entry each, a comet trajectory id
-  // carries a `comet:` prefix and resolves to one shared spec and tint. The prefix is
-  // recognised purely syntactically (no roster lookup), so a permalink `?traj=comet:12p`
-  // restores at boot before the comet data has finished loading. A ±45-day daily window
-  // stays legible near perihelion, where a wider one would smear into a dense tangle.
+  // Comets load at runtime, so their ids carry a `comet:` prefix and share one spec and tint.
+  // Match the prefix syntactically, never against a roster: `?traj=comet:12p` restores at
+  // boot before the comet data has loaded.
   const COMET_SPEC = { mode: 'daily', span: 45 * DAY, step: DAY, markEvery: 15 * DAY };
-  const COMET_COLOR = '#67e8f9'; // aqua — echoes the comet symbol's green, clear of the satellite bronze-green
+  const COMET_COLOR = '#67e8f9'; // aqua
 
-  // Tick cadence adapts to zoom: whole-day spacings from this ladder, chosen so
-  // adjacent ticks clear ~TICK_MIN_PX on screen. Densifies toward 1 day as zoom
-  // deepens; never coarser than the body's SPECS.markEvery (its low-zoom cadence).
+  // Whole-day tick spacings; TICK_MIN_PX is the minimum on-screen gap between ticks.
   const TICK_LADDER = [1, 2, 3, 5, 7, 10, 14, 15, 30, 60, 90];
   const TICK_MIN_PX = 80;
 
@@ -104,6 +75,7 @@ const BodyTrajectory = (function () {
   const MARK_PANE = 'body-trajectory-markers';
 
   let _map = null;
+
   // id → { band, marks: LayerGroup, table: [{t,lat,lng}] (daily, drives marks),
   //        bandTable: [{lat,lng}] (densified, drives the ribbon), anchor: ms, geomKey }
   const _active = new Map();
@@ -111,11 +83,7 @@ const BodyTrajectory = (function () {
   let _pending = false;
   let _pendingDate = null;
 
-  // ---- Sampling ----
-  // Build the sub-point table for `id` centred on `anchor`. Daily mode steps by
-  // whole days from the anchor's exact millisecond, so every sample keeps the
-  // anchor's time-of-day (that fixed clock time is what makes the analemma); cont
-  // mode steps by minutes. Samples outside the supported clock range are dropped.
+  // Every sample keeps the anchor's exact time-of-day; that fixed clock time makes the analemma.
   function _buildTable(id, anchor) {
     const spec = _specFor(id);
     const t0 = anchor.getTime();
@@ -132,28 +100,14 @@ const BodyTrajectory = (function () {
   }
 
   // ---- Band Densification ----
-  // A daily sample keeps the anchor's clock time, so between two adjacent days a fast
-  // comet near perihelion can sweep >10° of sky and the band draws a chain of long
-  // chords with visible corners. Refine ONLY the band polyline — the marks stay on the
-  // daily base table, whose tick cadence (_markEveryDays / _renderMarks) assumes exactly
-  // one sample per day — by inserting sub-day points wherever a segment's on-sphere span
-  // exceeds a small angle, recursing to a floor step.
-  //
-  // The subtlety: the sub-point band is continuous only at the fixed clock time. A
-  // sample taken f of a day later sits ~f·360° off in longitude from Earth's rotation,
-  // so its longitude is advanced by f·360° to undo that whole turn and land it back on
-  // the same analemma between its neighbours. A full turn (not the 360.9856° sidereal
-  // day) is used deliberately: it rejoins both day nodes exactly, leaving only a ≤0.5°
-  // residual mid-segment that never shows — using the sidereal figure would instead
-  // leave a ~1° gap at every node, a corner at each one, defeating the refinement.
-  const DENSIFY_GAP_DEG = 2.5; // coarse ceiling on chord length between band points
-  // Split threshold on the midpoint's deviation from its sub-chord. The deflection
-  // that survives between adjacent kept vertices runs ~1.5× this (the gate measures
-  // a span, the eye sees the per-vertex turn), so 1.5° here keeps every visible fold
-  // under ~3° — the target — even where near-perihelion angular speed spikes.
-  const DENSIFY_FOLD_DEG = 1.5;
-  const DENSIFY_MIN_FRAC = 1 / 144; // never sample finer than ~10 min of a day (safety floor)
-  const DENSIFY_MAX_DEPTH = 10; // and never recurse deeper than this (safety floor)
+
+  // Only the band gets sub-day points; the marks assume one sample per day. A sample f of a
+  // day later is advanced by f·360° of longitude (a full turn, not the sidereal day) to
+  // undo Earth's rotation, which rejoins both day nodes exactly.
+  const DENSIFY_GAP_DEG = 2.5; // ceiling on chord length between band points
+  const DENSIFY_FOLD_DEG = 1.5; // split threshold on the midpoint's deviation from its chord
+  const DENSIFY_MIN_FRAC = 1 / 144; // finest sub-day step, as a fraction of a day
+  const DENSIFY_MAX_DEPTH = 10; // recursion limit
 
   function _angGapDeg(a, b) {
     const D2R = Math.PI / 180;
@@ -164,11 +118,8 @@ const BodyTrajectory = (function () {
     return Math.acos(Math.max(-1, Math.min(1, cosd))) / D2R;
   }
 
-  // Deflection (fold) angle of the polyline at vertex b: 180° minus the interior
-  // angle a–b–c on the sphere, so 0° when the three points are collinear and rising
-  // as the corner sharpens. Measuring the actual turn — not merely chord length —
-  // is what lets the densifier promise "no visible corner": chord length alone
-  // leaves sharp bends between short segments near perihelion.
+  // Deflection angle at vertex b: 180° minus the interior angle a–b–c on the sphere.
+  // Chord length alone leaves sharp bends between short segments.
   function _foldDeg(a, b, c) {
     const D2R = Math.PI / 180;
     const bearing = (p, q) => {
@@ -187,8 +138,8 @@ const BodyTrajectory = (function () {
   function _sampleBand(id, tA, aLng, f) {
     const sp = Planets.getSearchLatLng(id, new Date(tA + f * DAY));
     if (!sp) return null;
-    // Undo the f·360° whole-turn of rotation, then fold into aLng's wrap copy so the
-    // interior point sits beside its day-anchor, not a world away in raw longitude.
+
+    // Undo the f·360° rotation, then fold into aLng's wrap copy.
     const lng = aLng + _wrapDiff(sp.lng + f * 360 - aLng);
     return { lat: sp.lat, lng };
   }
@@ -198,17 +149,15 @@ const BodyTrajectory = (function () {
     const fMid = (fLo + fHi) / 2;
     const pMid = _sampleBand(id, tA, aLng, fMid);
     if (!pMid) return;
-    // Keep splitting while the span is too wide OR the midpoint bends the ribbon
-    // past the fold cap; stop only once it is both short and near-straight, in
-    // which case pMid adds nothing and the chord pLo–pHi stands as drawn.
+
+    // Stop only once the chord is both short and near-straight.
     if (_angGapDeg(pLo, pHi) <= DENSIFY_GAP_DEG && _foldDeg(pLo, pMid, pHi) <= DENSIFY_FOLD_DEG) return;
     _subdivideBand(id, tA, aLng, fLo, pLo, fMid, pMid, out, depth + 1);
     out.push(pMid);
     _subdivideBand(id, tA, aLng, fMid, pMid, fHi, pHi, out, depth + 1);
   }
 
-  // Fine polyline for the band (comets only — the sole roster with per-day sky motion
-  // fast enough to corner). Returns the daily base unchanged for everything else.
+  // Comets only; every other body returns the daily base unchanged.
   function _densifyBand(id, base) {
     if (!_isComet(id) || base.length < 2) return base;
     const out = [];
@@ -216,8 +165,8 @@ const BodyTrajectory = (function () {
       const A = base[i];
       const B = base[i + 1];
       out.push({ lat: A.lat, lng: A.lng });
-      // Only refine a real one-day segment; a wider gap is a dropped out-of-range
-      // sample, not a chord to smooth. B is measured in A's unwrapped frame.
+
+      // A wider gap is a dropped out-of-range sample; B is taken in A's unwrapped frame.
       if (Math.round((B.t - A.t) / DAY) === 1) {
         const pB = { lat: B.lat, lng: A.lng + _wrapDiff(B.lng - A.lng) };
         _subdivideBand(id, A.t, A.lng, 0, { lat: A.lat, lng: A.lng }, 1, pB, out, 0);
@@ -229,10 +178,9 @@ const BodyTrajectory = (function () {
   }
 
   // ---- Viewport Longitude Culling ----
-  // Same rule as great-circle-layer: with noClip a full band emits every vertex
-  // as one zoom-animated path regardless of zoom, so at high zoom clip each run to
-  // the visible longitude window (± one viewport width) and keep one point past
-  // each boundary so the stroke still reaches the edge.
+
+  // Clips each run to the visible longitude window, keeping one point past each boundary
+  // so the stroke still reaches the edge.
   function _clipSegToSpan(seg, spanW, spanE) {
     const out = [];
     let cur = null;
@@ -254,18 +202,9 @@ const BodyTrajectory = (function () {
     return out;
   }
 
-  // Split a continuity-unwrapped table into runs no wider than 360° of longitude.
-  // Wrap-offset placement (both here and GeoUtils.visibleWrapOffsets) assumes a run's
-  // own span is a single pass around the globe; feeding it a >360°-wide run makes
-  // almost every offset look like it "overlaps" the visible window (the run's own
-  // bounding box is nearly as wide as the check range), so unrelated stretches of the
-  // curve get redrawn on top of each other at multiple shifts instead of each world
-  // copy showing just the one real pass that belongs there. No current body's window
-  // spans a full revolution now that every body samples daily (a continuous ground
-  // track would — the Moon's spin-dominated ±24h track once covered ~700°), but the
-  // split still earns its keep: a daily band that straddles the antimeridian unwraps
-  // past ±180°. Chunks share their boundary point so consecutive runs still join
-  // visually when they resolve to the same offset.
+  // Split a continuity-unwrapped table into runs at most 180° wide from their first point.
+  // GeoUtils.visibleWrapOffsets assumes a run spans one pass around the globe. Chunks share
+  // their boundary point so consecutive runs still join.
   function _chunkBySpan(pts) {
     const chunks = [];
     let start = 0;
@@ -279,12 +218,8 @@ const BodyTrajectory = (function () {
     return chunks;
   }
 
-  // Longitude window markers and band segments are both kept inside — one viewport
-  // width of slack past each edge, or unbounded at low zoom. Sharing this between
-  // _renderBand and _renderMarks matters: visibleWrapsFromBounds/MAP_LNG_WEST/EAST
-  // alone are far wider than this window at high zoom, so a marker computed against
-  // them alone could survive while the band segment through the same point gets
-  // clipped away by _clipSegToSpan — a tick+label floating with no ribbon under it.
+  // Longitude window (one viewport width of slack per side) for both markers and band
+  // segments; both MUST use it, or a tick and label can float with no ribbon under them.
   function _cullSpan() {
     const b = _map.getBounds();
     const vw = b.getEast() - b.getWest();
@@ -296,7 +231,6 @@ const BodyTrajectory = (function () {
     };
   }
 
-  // ---- Ribbon Rendering ----
   function _renderBand(id, st) {
     st.band.clearLayers();
     const src = st.bandTable || st.table;
@@ -315,9 +249,8 @@ const BodyTrajectory = (function () {
         const subs = cull ? _clipSegToSpan(seg, spanW, spanE) : [seg];
         for (const sub of subs) {
           if (sub.length < 2) continue;
-          // A single body-tinted line: a wide, near-transparent wash for a soft
-          // glow plus a fine spine for the crisp centre. Body-tinted so
-          // simultaneous trajectories keep their identity.
+
+          // Wide near-transparent wash for a soft glow, then a fine spine.
           L.polyline(sub, {
             pane: BAND_PANE,
             color: color,
@@ -345,10 +278,8 @@ const BodyTrajectory = (function () {
   }
 
   // ---- Marker Rendering ----
-  // anchorYear is the trajectory's centre year (st.anchor's year, i.e. "now" for
-  // this trajectory) — the year is only spelled out when a marker falls outside it,
-  // so a window that crosses a year boundary (any planet anchored near Dec/Jan, or
-  // the Moon on New Year's Eve/Day) doesn't silently mislabel which year a date is in.
+
+  // The year is spelled out only when a marker falls outside anchorYear (st.anchor's year).
   function _fmtLabel(id, ms, anchorYear) {
     const loc = typeof I18n !== 'undefined' && I18n.getLocale ? I18n.getLocale() : 'en';
     const tz = typeof TimeState !== 'undefined' ? TimeState.timezone : undefined;
@@ -371,11 +302,9 @@ const BodyTrajectory = (function () {
     const color = _colorFor(id);
     const html =
       '<span class="btraj-tick"></span><span class="btraj-time">' + _fmtLabel(id, ms, anchorYear) + '</span>';
-    // The wrap is a zero-size point anchored on the sub-point (iconAnchor [0,0]); its
-    // tick and label are absolutely placed around that origin and rotated together by
-    // the trajectory's on-screen tangent, so the tick crosses the ribbon perpendicularly
-    // and the date runs parallel to it. --btang is pre-normalised to [-90°,90°] upstream,
-    // keeping the label upright.
+
+    // The wrap is a zero-size point on the sub-point; tick and label rotate together by
+    // the on-screen tangent. --btang MUST stay within [-90°,90°] to keep the label upright.
     return L.divIcon({
       className: 'btraj-marker',
       html:
@@ -391,11 +320,8 @@ const BodyTrajectory = (function () {
     });
   }
 
-  // Whether the body paints a live on-map marker at its current sub-point. Sun,
-  // Moon, and planets always do, so their anchor tick stays suppressed (it would only
-  // occlude that marker). An asteroid dot can be absent — fainter than the zoom-
-  // adaptive cutoff, or the layer off — and then the anchor tick is the ribbon's only
-  // current-position cue, so keep it.
+  // Whether the body paints a live marker at its sub-point; if so the anchor tick is
+  // suppressed. Asteroid dots and comet symbols can be absent, so their anchor tick stays.
   function _bodyPaintsMarkerNow(id, anchorMs) {
     if (
       (id === 'ceres' || id === 'pallas' || id === 'vesta') &&
@@ -404,25 +330,21 @@ const BodyTrajectory = (function () {
     ) {
       return Asteroids.isDotVisible(id, new Date(anchorMs));
     }
-    // A comet paints its own symbol only while its layer is on; with it off the anchor
-    // tick is the ribbon's sole "now" cue, so keep it.
+
+    // A comet paints its symbol only while its layer is on.
     if (_isComet(id)) {
       return typeof Comet !== 'undefined' && Comet.isOn && Comet.isOn();
     }
     return true;
   }
 
-  // Signed longitude delta wrapped to (-180°,180°], so a tangent taken across the
-  // antimeridian (e.g. +179°→-179°) reads as the short step it visually is, not a
-  // near-360° jump that would flip the marker's rotation.
+  // Signed longitude delta wrapped to (-180°,180°], so +179°→-179° reads as a 2° step.
   function _wrapDiff(d) {
     return ((((d + 180) % 360) + 360) % 360) - 180;
   }
 
-  // On-screen tangent angle (deg) of the ribbon at sample index `i`, from its adjacent
-  // samples projected to layer pixels (endpoints fall back to a one-sided slope). The
-  // result is folded into [-90°,90°]: the tick is symmetric so a 180° flip keeps it
-  // perpendicular, and the label stays upright rather than reading upside-down.
+  // On-screen tangent angle (deg) of the ribbon at sample `i`, folded into [-90°,90°]:
+  // the tick is symmetric under a 180° flip and the label stays upright.
   function _markAngle(tbl, i) {
     const r = tbl[i];
     const a = tbl[i - 1] || r;
@@ -436,15 +358,12 @@ const BodyTrajectory = (function () {
     return ang;
   }
 
-  // Whole-day tick spacing for the current zoom: the finest ladder cadence whose
-  // adjacent ticks still clear ~TICK_MIN_PX on screen, capped at the body's base
-  // (low-zoom) markEvery and floored at 1 day. px/day is the median projected step
-  // between the daily samples — the median rather than the near-anchor step so a
-  // retrograde stationary point (px/day → 0 there) can't force the whole ribbon to
-  // the coarsest cadence.
+  // Whole-day tick spacing: the finest ladder cadence clearing TICK_MIN_PX, capped at the
+  // body's markEvery. Use the median projected daily step, not the near-anchor one: a
+  // retrograde stationary point has ~0 px/day there.
   function _markEveryDays(id, tbl) {
     const baseDays = Math.round(_specFor(id).markEvery / DAY);
-    if (baseDays <= 1 || tbl.length < 2) return baseDays; // Moon etc. already daily
+    if (baseDays <= 1 || tbl.length < 2) return baseDays; // already daily
     const steps = [];
     for (let i = 1; i < tbl.length; i++) {
       const a = tbl[i - 1];
@@ -475,21 +394,18 @@ const BodyTrajectory = (function () {
     const paintsNow = _bodyPaintsMarkerNow(id, st.anchor);
     const tbl = st.table;
     const markEveryDays = _markEveryDays(id, tbl);
-    // Insert markers nearest the anchor first. The label-collider hides the lower of
-    // two overlapping same-priority labels by DOM order (first placed wins), so where a
-    // slow arc bunches marks on screen, this keeps the dates around "now" and drops the
-    // outlying ones — more useful than letting whichever end sampled first survive.
+
+    // Insert markers nearest the anchor first: the label collider keeps the first-placed
+    // of two overlapping labels.
     const order = tbl.map((_, i) => i).sort((p, q) => Math.abs(tbl[p].t - st.anchor) - Math.abs(tbl[q].t - st.anchor));
     for (const i of order) {
       const r = tbl[i];
-      // A tick lands on every markEveryDays-th day out from the anchor (day 0 always
-      // qualifies). Skip the anchor instant only when the body paints its own marker
-      // there — the tick would just occlude it. When no dot renders (faint asteroid
-      // past the zoom cutoff, or its layer off), keep the anchor tick as the "now" cue.
+
+      // A tick lands on every markEveryDays-th day from the anchor (day 0 included).
       const days = Math.round((r.t - st.anchor) / DAY);
       if (days % markEveryDays !== 0 || (r.t === st.anchor && paintsNow)) continue;
-      // Tangent is offset-invariant (both neighbours shift by the same wrap), so it is
-      // computed once per sample and reused across the visible world copies below.
+
+      // The tangent is wrap-offset invariant; compute it once per sample.
       const angle = _markAngle(tbl, i);
       for (const off of offsets) {
         const wLng = r.lng + off;
@@ -501,9 +417,8 @@ const BodyTrajectory = (function () {
           keyboard: false,
           bubblingMouseEvents: false,
         });
-        // Jump the whole map to this instant. The marker's icon opts back into
-        // pointer events (its pane is pointer-events:none), so Leaflet's own click
-        // wiring delivers here; setTime clamps out-of-range jumps itself.
+
+        // Jump the map clock to this instant; setTime clamps out-of-range jumps itself.
         m.on(
           'click',
           (function (t) {
@@ -519,6 +434,7 @@ const BodyTrajectory = (function () {
   }
 
   // ---- Rebuild Orchestration ----
+
   function _geomKey() {
     const loc = typeof I18n !== 'undefined' && I18n.getLocale ? I18n.getLocale() : '';
     return GeoUtils.viewportRebuildKey(_map) + '|' + loc;
@@ -544,30 +460,31 @@ const BodyTrajectory = (function () {
   }
 
   // ---- Public API ----
+
   function init(map) {
     if (_map) return;
     _map = map;
     if (!map.getPane(BAND_PANE)) {
       map.createPane(BAND_PANE);
-      map.getPane(BAND_PANE).style.zIndex = '619'; // above ecliptic line (618), below its labels
+      map.getPane(BAND_PANE).style.zIndex = '619'; // above the ecliptic line, below its labels
       map.getPane(BAND_PANE).style.pointerEvents = 'none';
     }
     if (!map.getPane(MARK_PANE)) {
       map.createPane(MARK_PANE);
-      map.getPane(MARK_PANE).style.zIndex = '700'; // below all body panes (719–752), above eclipse-curves-points (630)
+      map.getPane(MARK_PANE).style.zIndex = '700'; // below all body panes, above eclipse points
+
       // Pane stays click-through; each marker icon re-enables pointer events via CSS.
       map.getPane(MARK_PANE).style.pointerEvents = 'none';
     }
-    // A discrete jump (event card, ecliptic term) clears the overlay so navigating
-    // to an event starts clean; the card then reopens just its own bodies. Slider
-    // scrub, playback, and the markers' own click-to-jump stay on setTime, so they
-    // leave open trajectories in place.
+
+    // A discrete jump (event card, ecliptic term) clears the overlay; slider scrub, playback
+    // and marker clicks go through setTime and leave open trajectories in place.
     if (typeof TimeState !== 'undefined' && TimeState.subscribeJump) {
       TimeState.subscribeJump(closeAll);
     }
-    // Persist open trajectories in the permalink (?traj=mars,uranus). Registered in
-    // init — which runs before AppState.applyFromURL — so a restored ?traj is honoured;
-    // toggling fires layeradd/layerremove, so AppState's throttle picks up changes.
+
+    // Persist open trajectories as ?traj=mars,uranus. Register here: init MUST run before
+    // AppState.applyFromURL for a restored ?traj to be honoured.
     if (typeof AppState !== 'undefined' && AppState.registerParam) {
       AppState.registerParam('traj', {
         get: () => {
@@ -583,8 +500,7 @@ const BodyTrajectory = (function () {
     }
   }
 
-  // Close every open trajectory at once (discrete-jump reset — see the subscribeJump
-  // wiring in init). Clears the layers and the active map in one pass.
+  // Close every open trajectory (the discrete-jump reset).
   function closeAll() {
     _active.forEach((st) => {
       _map.removeLayer(st.band);
@@ -593,13 +509,12 @@ const BodyTrajectory = (function () {
     _active.clear();
   }
 
-  // Active trajectory ids in insertion order — the permalink `traj` getter's source.
+  // Active trajectory ids in insertion order.
   function activeIds() {
     return [..._active.keys()];
   }
 
-  // Toggle a body's trajectory on/off. Rebuilds immediately (bypassing the
-  // playback freeze / debounce) so the user gets instant feedback on the click.
+  // Rebuilds immediately, bypassing the playback freeze and debounce of update.
   function toggle(id) {
     if (!_map || !_specFor(id)) return false;
     if (_active.has(id)) {
@@ -613,12 +528,9 @@ const BodyTrajectory = (function () {
     _active.set(id, st);
     st.band.addTo(_map);
     st.marks.addTo(_map);
-    // Establish the module anchor on open so a later onViewChange can reproject
-    // this freshly built table. A jump-to-event toggles the trajectory while its
-    // animated flyTo is still mid-flight (sub-point off the old screen → culled to
-    // nothing); without _lastAnchor set here, onViewChange early-returns on the
-    // session's first-opened trajectory and the ribbon never re-renders at the
-    // settled viewport.
+
+    // Set _lastAnchor on open: a jump-to-event toggles mid-flyTo, and onViewChange
+    // MUST be able to re-render at the settled viewport.
     _lastAnchor = TimeState.current;
     _rebuildOne(id, st, _lastAnchor, true);
     return true;
@@ -628,9 +540,8 @@ const BodyTrajectory = (function () {
     return _active.has(id);
   }
 
-  // Time-change hook. Frozen during playback (a static reference band the live
-  // body travels along beats recomputing hundreds of ephemeris points per frame);
-  // otherwise debounced so a burst of setTime calls (slider scrub) collapses to one.
+  // Time-change hook. Frozen during playback; otherwise debounced so a burst of setTime
+  // calls collapses to one rebuild.
   function update(date) {
     if (_active.size === 0) return;
     if (typeof TimeState !== 'undefined' && TimeState.isPlaying && TimeState.isPlaying()) return;
@@ -643,15 +554,13 @@ const BodyTrajectory = (function () {
     }, 100);
   }
 
-  // Pan/zoom hook — geometry only, reusing cached sub-point tables (a fixed date's
-  // sub-points don't move; only which wraps are visible and the clip window do).
+  // Pan/zoom hook: geometry only, reusing the cached sub-point tables.
   function onViewChange() {
     if (_active.size === 0 || !_lastAnchor) return;
     _rebuildAll(_lastAnchor, false);
   }
 
-  // Locale hook — re-render so month/hour labels switch language (pane HTML is
-  // frozen until rebuilt). geomKey carries the locale, so this is not an early return.
+  // Locale hook: pane HTML keeps the old language until rebuilt; geomKey carries the locale.
   function refreshLocale() {
     if (_active.size === 0) return;
     _rebuildAll(_lastAnchor || TimeState.current, false);

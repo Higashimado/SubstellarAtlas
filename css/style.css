@@ -1,4 +1,5 @@
 /* style.css — main application stylesheet. */
+
 * {
   box-sizing: border-box;
   scrollbar-width: thin;
@@ -42,8 +43,7 @@ body {
 
 /* ---- Typography utility classes ---- */
 
-/* Numeric / data values: serif (all-serif house style) with tabular lining
-   figures so columns still align — matches the rail and the eclipse list. */
+/* Tabular lining figures so numeric columns align. */
 .data-value,
 .coord,
 .time-value,
@@ -60,7 +60,7 @@ body {
   letter-spacing: 0;
 }
 
-/* Astronomical / scientific terms: small caps for English, normal for Chinese */
+/* Small caps for English, normal for Chinese. */
 .astro-term {
   font-variant: small-caps;
   letter-spacing: 0.04em;
@@ -71,7 +71,6 @@ body {
   letter-spacing: 0;
 }
 
-/* Site title classes (used in topbar) */
 .site-title-cn {
   font-family: var(--font-serif);
   letter-spacing: 0.15em;
@@ -83,33 +82,32 @@ body {
   opacity: 0.7;
 }
 
-/* ---- Multiply overlay — suppress baked-in basemap labels ---- */
+/* ---- Multiply Overlay ---- */
 .map-multiply {
   position: absolute;
   inset: 0;
   background: #2a3340;
   mix-blend-mode: multiply;
   pointer-events: none;
-  z-index: 9999; /* highest within shadowPane so it sits above label tiles */
+  z-index: 9999; /* top of shadowPane, above the label tiles */
 }
 .map-multiply-tile {
   position: absolute;
   background: #808080;
   mix-blend-mode: multiply;
   pointer-events: none;
-  z-index: 201; /* above tiles (200) but below overlayPane (400) */
+  z-index: 201; /* above tiles (200), below overlayPane (400) */
 }
 
-/* ---- Cold overlay mask (Uranometria spec §2: lightened for figure-ground) ---- */
 .map-mask {
   position: absolute;
   inset: 0;
-  /* JS sets background-color dynamically based on zoom */
+
   background: rgba(6, 9, 18, 0.22);
   pointer-events: none;
   z-index: 405;
 }
-/* Polished sheen — cold highlight band atop the stone canvas */
+
 .map-sheen {
   position: absolute;
   inset: 0;
@@ -118,17 +116,16 @@ body {
   z-index: 406;
 }
 
-/* ---- Map attribution — bottom-right, above the rail ---- */
-/* Wrapper holds GitHub icon + attribution box as a flex row, fixed to the corner. */
+/* ---- Map Attribution ---- */
 .attr-row {
   position: fixed;
   right: 0;
-  bottom: var(--rail-h, 83px); /* tracks live rail height via --rail-h */
+  bottom: var(--rail-h, 83px);
   z-index: 2900;
   display: flex;
   align-items: center;
   gap: 0px;
-  pointer-events: none; /* only children are interactive */
+  pointer-events: none; /* children re-enable events */
 }
 .map-attribution {
   font-family: var(--font-serif);
@@ -137,7 +134,7 @@ body {
   color: var(--fg-disabled);
   background: rgba(22, 24, 28, 0.5);
   padding: 2px 6px 2px 6px;
-  border-radius: 0 0 0 3px; /* left-bottom rounded; right side abuts the GitHub icon */
+  border-radius: 0 0 0 3px;
   pointer-events: auto;
 }
 .map-attribution a {
@@ -147,12 +144,12 @@ body {
 .map-attribution a:hover {
   color: var(--brass);
 }
-/* GitHub icon — sits right of the attribution box, flush to screen edge. */
+
 .attr-github {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 0 6px 2px; /* bottom pad shifts icon up ~2px to align with text centre */
+  padding: 0 6px 2px; /* bottom pad lifts the icon to the text centre */
   color: var(--fg-disabled);
   text-decoration: none;
   pointer-events: auto;
@@ -171,20 +168,17 @@ body {
   opacity: 0.5;
   margin: 0 1px;
 }
-/* Sister-project link is the one droppable item in the row: on a narrow screen the
-   full attribution would eat most of the width and crowd the map, so `_syncAttrCompact`
-   sets .attr-crowded once the row (measured with the link shown) passes 2/3 of the
-   viewport. Its separator goes with it so the row never ends on a dangling bar. */
+
+/* _syncAttrCompact (js/app.js) sets .attr-crowded; the link and its separator drop out
+   so the row never ends on a dangling bar. */
 .attr-crowded #sister-project-link,
 .attr-crowded .map-attribution-sep-sister {
   display: none;
 }
 
-/* ---- Satellite markers ----
-   State colour rides on `color` (SVG stroke + label both use currentColor):
-   default verdigris teal, .sat-lit gold (reflection window), .sat-locked grey.
-   Hover (.sat-hover) brightens + enlarges; emphasis is added by JS setStyle on
-   the track/footprint too. */
+/* ---- Satellite Markers ---- */
+
+/* State colour rides on `color`: the SVG stroke and the label both use currentColor. */
 .sat-marker {
   display: flex;
   align-items: center;
@@ -220,8 +214,7 @@ body {
 .sat-marker.sat-locked .sat-label {
   font-weight: normal;
 }
-/* Hover emphasis on the marker (track/footprint handled in JS). The glyph
-   switches from stroke to solid fill, mirroring the meteor-shower peak form. */
+
 .sat-marker.sat-hover {
   filter: brightness(1.35);
 }
@@ -236,7 +229,7 @@ body {
   font-weight: bold;
 }
 
-/* ---- Satellite passes list (right sidebar) ---- */
+/* ---- Satellite Passes List ---- */
 .sat-pass-table {
   width: 100%;
   border-collapse: collapse;
@@ -288,7 +281,8 @@ body {
     'tnum' 1,
     'lnum' 1;
 }
-/* 可见行仅 Visible 列高亮金色 */
+
+/* Only the Visible column of a visible pass turns gold. */
 .sat-pass-table tr.sat-pass-visible .sp-vis {
   color: var(--accent);
 }
@@ -298,7 +292,7 @@ body {
   margin: 2px 0 6px;
 }
 
-/* ---- Moon/planets almanac table (right sidebar) ---- */
+/* ---- Almanac Table ---- */
 .body-almanac-table {
   width: 100%;
   border-collapse: collapse;
@@ -318,20 +312,20 @@ body {
 .body-almanac-table thead th:first-child {
   text-align: left;
   width: 100px;
-} /* body name (fits es "Mercurio") */
+} /* fits es "Mercurio" */
 .body-almanac-table thead th:nth-child(2) {
   width: 86px;
   text-align: center;
-} /* observe window — header sits on the "–" */
+}
 .body-almanac-table thead th:nth-child(3) {
   width: 52px;
-} /* visual magnitude */
+}
 .body-almanac-table thead th:nth-child(4) {
   width: 46px;
-} /* apparent angular diameter */
+}
 .body-almanac-table thead th:last-child {
   width: 52px;
-} /* peak altitude (right edge aligns with twilight table) */
+} /* right edge aligns with the twilight table */
 .body-almanac-table td {
   padding: 3px 6px;
   color: var(--fg-muted);
@@ -342,9 +336,9 @@ body {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-/* Numeric columns default to muted: a row is dimmed in full unless it is well placed.
-   Window is centred so the fixed-width HH:MM–HH:MM range puts its "–" at the column
-   centre, directly under the centred header (no padding hack; cf. satellite passes). */
+
+/* Window is centred so the "–" of the fixed-width HH:MM–HH:MM range sits under the
+   centred header. */
 .body-almanac-table .ba-win,
 .body-almanac-table .ba-mag,
 .body-almanac-table .ba-diam,
@@ -359,8 +353,7 @@ body {
 .body-almanac-table .ba-win {
   text-align: center;
 }
-/* Well-placed rows highlight gold across the WHOLE row (name + window + mag + alt);
-   poorly-placed rows stay uniformly muted (cf. satellite passes). */
+
 .body-almanac-table tr.body-observable .ba-name {
   color: var(--accent-gold);
   font-weight: 600;
@@ -372,8 +365,6 @@ body {
   color: var(--accent-gold);
 }
 
-/* Clickable name cells (almanac body name + satellite-pass name): pointer cursor
-   + gold-underline hover hint signalling "jump to this object". */
 .body-almanac-table .ba-name.ba-jump,
 .sat-pass-table .sp-name.sp-jump {
   cursor: pointer;
@@ -384,8 +375,7 @@ body {
   text-decoration: underline;
 }
 
-/* ---- DSO markers ---- */
-/* Symbols are canvas-drawn (dso-canvas-layer.js) — only the name label stays DOM. */
+/* Symbols are canvas-drawn (js/dso-canvas-layer.js); only the label is DOM. */
 .dso-label {
   font-size: 12px;
   color: #aab;
@@ -448,16 +438,15 @@ body {
   font-family: var(--font-serif);
   color: var(--text-high, #e7e3da);
   user-select: none;
-  /* Scroll container: when the inner bar exceeds the viewport width
-     (below its min-width), expose a horizontal scrollbar instead of
-     squeezing the fixed-width readout/controls into overlap. */
+
+  /* Scrolls horizontally below the inner bar's min-width rather than squeezing the controls. */
   overflow-x: auto;
   overflow-y: hidden;
   -webkit-overflow-scrolling: touch;
   overscroll-behavior-x: contain;
   height: 78px;
 }
-/* Inner bar carries the actual flex layout + the min usable width. */
+
 .rail-inner {
   display: flex;
   align-items: center;
@@ -466,7 +455,7 @@ body {
   min-width: 720px;
 }
 
-/* ---- Left Column: Readout ---- */
+/* ---- Rail Readout ---- */
 .rail-read {
   flex: none;
   width: auto;
@@ -485,7 +474,7 @@ body {
   align-items: center;
 }
 
-/* ---- Segmented Date/Time Fields With Hover Steppers ---- */
+/* ---- Date/Time Fields ---- */
 .tc-field {
   position: relative;
   display: inline-block;
@@ -535,9 +524,8 @@ body {
   margin: 0;
 }
 
-/* Invisible hover zones directly above/below each field — primary trigger areas.
-   DOM order: zone-up, zone-down, button.up, input, button.down
-   so the ~ sibling selector can reach both buttons from either zone. */
+/* DOM order MUST stay zone-up, zone-down, button.up, input, button.down: the ~ sibling
+   selectors reach both buttons from either zone. */
 .tc-zone-up,
 .tc-zone-down {
   position: absolute;
@@ -553,8 +541,7 @@ body {
   bottom: -12px;
 }
 
-/* Triangle steppers — button has real size for pointer events;
-   triangle rendered via ::before so the button border stays clean. */
+/* The triangle is drawn in ::before so the button border stays clean. */
 .tc-step {
   position: absolute;
   left: 50%;
@@ -594,8 +581,7 @@ body {
   border-top: 5px solid var(--text-mid, #9aa0aa);
 }
 
-/* Each zone shows only its own direction's arrow.
-   Button self-hover keeps it visible while moving mouse to click. */
+/* Each zone shows only its own arrow; hovering the button keeps it visible on the way to click. */
 .tc-zone-up:hover ~ .tc-step.up,
 .tc-step.up:hover {
   opacity: 1;
@@ -630,15 +616,14 @@ body {
   pointer-events: none;
 }
 
-/* Dark custom dropdown shared by the timezone and language rail selectors,
-   replacing the white native <select> popup. Rendered in <body> as a fixed-
-   position layer (the rail clips overflow) and positioned by JS to open upward
-   above the trigger. Reuses the dark-menu tokens. */
+/* Rendered in <body> as a fixed layer because the rail clips overflow. */
 .rail-dropdown {
   position: fixed;
   margin: 0;
   padding: 2px;
-  z-index: 10005; /* above the glossary card (10001) and context menu (10000) */
+
+  /* MUST exceed the glossary card (10001) and context menu (10000). */
+  z-index: 10005;
   list-style: none;
   background: var(--bg-shell, rgba(32, 34, 38, 0.92));
   border: 0.5px solid var(--border-hairline, rgba(210, 215, 222, 0.16));
@@ -680,17 +665,16 @@ body {
   color: var(--text-low, #8b909a);
 }
 
-/* ---- Center Column: Engraved Scale ---- */
+/* ---- Rail Scale ---- */
 .scale {
   flex: 1;
   position: relative;
   height: 30px;
   min-width: 120px;
   cursor: pointer;
-  /* Custom pointer-drag slider (js/app.js). Without this the browser claims a
-     horizontal finger drag as a scroll/pinch gesture and fires pointercancel
-     mid-drag, so the slider can't be dragged on touch. `none` (not
-     `manipulation`, which still permits pan) hands every gesture to the JS. */
+
+  /* `none`, not `manipulation` (which permits pan): the slider in js/app.js needs every
+     touch gesture, or the browser fires pointercancel mid-drag. */
   touch-action: none;
 }
 .scale-wash {
@@ -772,7 +756,8 @@ body {
 .scale-labels span:last-child {
   transform: translateX(-100%);
 }
-/* Brass needle + top dot — single SVG so line and dot share the exact same x */
+
+/* One SVG so the line and the dot share the same x. */
 .scale-needle {
   position: absolute;
   left: 0;
@@ -781,8 +766,7 @@ body {
   overflow: visible;
 }
 
-/* Drawer handle (narrow screens only) — hidden by default; shown + positioned
-   in the ≤768px media query, where it toggles `.rail-expanded` on #time-bar. */
+/* Hidden by default; shown in the ≤768px media query. */
 .rail-handle {
   display: none;
 }
@@ -793,10 +777,8 @@ body {
   display: none;
 }
 
-/* ---- Right Column: Controls ---- */
-/* margin-left adds 18px beyond the 18px flex gap so the timeline↔-1y gap is 36px,
-   roughly balancing the timeline↔readout gap on the left. Ignored on narrow where
-   .rail-ctrl is display:contents. */
+/* ---- Rail Controls ---- */
+/* margin-left adds to the 18px flex gap; ignored where .rail-ctrl is display:contents. */
 .rail-ctrl {
   flex: none;
   width: 312px;
@@ -866,7 +848,6 @@ body {
   margin: 0 4px;
 }
 
-/* Language switcher (custom dark dropdown, shares .rail-dropdown with timezone) */
 .rail-lang {
   position: relative;
   display: inline-flex;
@@ -955,16 +936,13 @@ html[lang='ja'] .rail-lang-label {
   border-bottom-color: var(--brass, #b39468);
 }
 
-/* ---- Sidebar ---- */
-/* ---- Dual sidebars (left = browse, right = inspect) ----
-   Vertical bracket: 8px gap above & below.
-   top 65px = layer-toggle.bottom (12+45=57) + 8px gap.
-   bottom = rail height (measured via JS into --rail-h) + same 8px gap;
-   fallback 71px covers the static estimate (9px pad + ~52px content + 10px pad). */
+/* ---- Sidebars ---- */
+
+/* Bottom offset is the rail height (--rail-h) plus the same gap as the top. */
 .sidebar {
   position: fixed;
-  /* Equal gap above (below the 57px layer-toggle group) and below (above the
-     rail), driven by one knob so they stay symmetric. */
+
+  /* One gap drives the top and bottom offsets so they stay symmetric. */
   --sidebar-gap: 24px;
   top: calc(var(--toggle-bottom, 57px) + var(--sidebar-gap));
   bottom: calc(var(--rail-h, 71px) + var(--sidebar-gap));
@@ -977,20 +955,18 @@ html[lang='ja'] .rail-lang-label {
   transition: transform 220ms cubic-bezier(0.4, 0, 0.2, 1);
 }
 
-/* Chiseled slab edges: light falls from the top-left, so the free edges get a
-   lit lip toward the light and a groove away from it, ringed by a faint brass
-   hairline (a shadow ring, so no layout shift). Radius tightens to 2px and the
-   drop shadow halves — a slab set on the plate, not a floating glass sheet. */
+/* Opaque thumb: the global translucent one would let the frame's side rule show through. */
+.sidebar * {
+  scrollbar-color: #3a3c3f transparent;
+}
+
+/* Light falls from the top-left: edges facing it take a lit lip, the others a groove.
+   Rings are box-shadow, so they cause no layout shift. */
 .sidebar--left {
   left: 0;
-  /* The right edge faces the map; the left edge is pinned to the screen edge
-     (its ring would be off-screen, so it is dropped). The map-facing edge is
-     defined by the gilt ring alone — NO horizontal drop shadow: the panel is a
-     flat chiseled slab (matching how its own top/bottom edges are already ring-
-     only), and a rightward drop shadow would project under the protruding
-     handle and bleed through its 0.90 fill as a seam. Where the handle docks,
-     the ring is covered by the handle; above and below it the ring reads as the
-     panel's own carved edge. */
+
+  /* No horizontal drop shadow: it would project under the protruding handle and show
+     through its 0.90 fill as a seam. The left edge is pinned to the screen, so it has no ring. */
   box-shadow:
     inset 0 1px 0 var(--bevel-light),
     inset 0 -1px 0 var(--bevel-groove),
@@ -998,33 +974,24 @@ html[lang='ja'] .rail-lang-label {
     1px 0 0 var(--gilt-ring),
     0 1px 0 var(--gilt-ring);
   border-radius: 0 4px 4px 0;
-  /* Hug content: the event lists size the panel and the bottom edge follows
-     the last card; the old top/bottom bracket survives as a max-height cap,
-     past which the inner list scrolls (the whole flex chain below carries
-     flex-shrink + min-height:0 for that). */
+
+  /* Height hugs the content; the max-height below caps it and the inner list scrolls. */
   bottom: auto;
   max-height: calc(100vh - var(--toggle-bottom, 57px) - var(--rail-h, 71px) - 2 * var(--sidebar-gap));
-  /* dvh re-declaration: on mobile the URL bar collapse changes the viewport,
-     and 100vh is pinned to the LARGE viewport — the panel would overshoot past
-     the rail until the next resize. Browsers without dvh keep the line above. */
+
+  /* dvh: on mobile 100vh is the large viewport and would overshoot the rail; browsers
+     without dvh keep the vh line above. */
   max-height: calc(100dvh - var(--toggle-bottom, 57px) - var(--rail-h, 71px) - 2 * var(--sidebar-gap));
-  /* Floor for the inner event lists so a short or heavily-filtered list keeps a
-     usable height instead of collapsing up to a stub — most visible on a tall
-     screen, where a handful of cards would otherwise leave the panel tiny. The
-     50vh term scales the floor with the viewport and drives it on tall screens
-     (the feature). The calc term is the short-screen safety clamp: the list's own
-     available height is roughly the max-height cap above (~100vh − 233px) minus
-     the header/chip-row/load-bar chrome (~140px), i.e. ~100vh − 375px, so
-     subtracting 420px keeps the floor safely under it. That guarantees the floor
-     never exceeds available space, so the flex-shrink scroll idiom still works and
-     a long list keeps scrolling instead of overflowing the panel. */
+
+  /* Minimum height of the inner event lists. The calc term keeps the floor below the list's
+     available height on short screens, so the flex-shrink scroll still engages. */
   --event-list-floor: min(50vh, calc(100vh - 420px));
 }
 .sidebar--right {
   right: 0;
-  /* Mirror of .sidebar--left: the left edge faces the map and is defined by the
-     gilt ring alone (no leftward drop shadow, which would bleed under the
-     handle); the right edge is pinned to the screen edge and its ring dropped. */
+
+  /* Mirror of .sidebar--left: no leftward drop shadow (it would bleed under the handle);
+     the right edge is pinned to the screen, so it has no ring. */
   box-shadow:
     inset 0 1px 0 var(--bevel-light),
     inset 0 -1px 0 var(--bevel-groove),
@@ -1032,6 +999,29 @@ html[lang='ja'] .rail-lang-label {
     -1px 0 0 var(--gilt-ring),
     0 1px 0 var(--gilt-ring);
   border-radius: 4px 0 0 4px;
+}
+
+/* Engraved inner frame with brass corner brackets. The 5px inset stays outside every content
+   inset (12–16px); z-index -1 sits above the ::before hatch and beneath all content. */
+.sidebar::after {
+  content: '';
+  position: absolute;
+  inset: 5px;
+  z-index: -1;
+  pointer-events: none;
+  border: 1px solid var(--gilt-frame);
+  border-radius: 2px;
+  background:
+    linear-gradient(var(--gilt-corner), var(--gilt-corner)) left top / 12px 2px,
+    linear-gradient(var(--gilt-corner), var(--gilt-corner)) left top / 2px 12px,
+    linear-gradient(var(--gilt-corner), var(--gilt-corner)) right top / 12px 2px,
+    linear-gradient(var(--gilt-corner), var(--gilt-corner)) right top / 2px 12px,
+    linear-gradient(var(--gilt-corner), var(--gilt-corner)) left bottom / 12px 2px,
+    linear-gradient(var(--gilt-corner), var(--gilt-corner)) left bottom / 2px 12px,
+    linear-gradient(var(--gilt-corner), var(--gilt-corner)) right bottom / 12px 2px,
+    linear-gradient(var(--gilt-corner), var(--gilt-corner)) right bottom / 2px 12px;
+  background-repeat: no-repeat;
+  background-origin: border-box;
 }
 
 .sidebar[data-state='closed'].sidebar--left {
@@ -1042,9 +1032,7 @@ html[lang='ja'] .rail-lang-label {
   transform: translateX(100%);
 }
 
-/* Aurora data-source / last-update line inside the aurora panel.
-   Dedicated footnote treatment: a dimmer cool-grey than --fg-muted so the
-   attribution recedes and never reads as a data value. */
+/* Footnote treatment: dimmer than --fg-muted so it never reads as a data value. */
 .aurora-credits {
   margin-top: 8px;
   text-align: left;
@@ -1055,8 +1043,6 @@ html[lang='ja'] .rail-lang-label {
   color: #7d818b;
 }
 
-/* Data-source attribution pinned at the bottom of a celestial info card,
-   below the scrollable body. Hairline divider keeps it distinct from data. */
 .card-credits {
   margin-top: 8px;
   padding-top: 6px;
@@ -1084,32 +1070,25 @@ html[lang='ja'] .rail-lang-label {
   overflow-y: auto;
 }
 
-/* Right sidebar content — single scrollable column with inner padding so the
-   panels never touch the panel edge. Left sidebar manages its own scroll
-   below (list + detail are stacked, each scrolls independently). */
 #sidebar-right-content {
   flex: 1 1 0;
   min-height: 0;
-  /* Flex column: the coords header stays fixed, .sidebar-scroll takes the rest
-     and scrolls on its own. Horizontal + bottom inset moved into the children
-     so the scroll body's scrollbar sits at the sidebar's outer right edge.
-     padding-bottom: 16px matches the coords-section margin-bottom (16px) so the
-     visible scroll area sits symmetrically off both the top divider and the
-     panel's bottom border — preventing text from being clipped by the bottom edge. */
+
+  /* Horizontal and bottom insets live in the children so the scrollbar reaches the outer
+     right edge. padding-bottom MUST equal the coords-section margin-bottom (16px). */
   display: flex;
   flex-direction: column;
   padding: 12px 0 16px;
 }
 #sidebar-right-content > .coords-section {
-  flex: 0 0 auto; /* fixed header: never scrolls, never shrinks */
-  /* margin (not padding) keeps the divider inset 16px exactly where it was;
-     margin-bottom:16px still comes from .sidebar-section. The flat
-     border-bottom is swapped for the gilt-fade background set above. */
+  flex: 0 0 auto;
+
+  /* margin, not padding: the divider stays inset; margin-bottom comes from .sidebar-section. */
   margin-left: 16px;
   margin-right: 16px;
   border-bottom: none;
-  display: flex; /* place name/coords on the left, locate button on the right */
-  align-items: center; /* vertically centre the locate arrow on the two text lines */
+  display: flex;
+  align-items: center;
   gap: 8px;
 }
 #sidebar-right-content > .sidebar-scroll {
@@ -1119,13 +1098,12 @@ html[lang='ja'] .rail-lang-label {
   padding: 0 16px;
 }
 
-/* Left sidebar: chronological eclipse event list with inline expandable
-   detail per card. */
 #sidebar-left-content {
   display: flex;
   flex-direction: column;
   padding: 0;
-  /* Perspective so the card-flip header's rotateX reads as a turn, not a squish. */
+
+  /* Gives the header's rotateX depth so it reads as a turn. */
   perspective: 900px;
 }
 #sidebar-left-list {
@@ -1139,8 +1117,8 @@ html[lang='ja'] .rail-lang-label {
 #sidebar-left-list h3,
 #sidebar-left-plist h3 {
   margin: 0;
-  /* Panel title — explicit so it no longer falls through to the UA default
-     <h3> (17.55px/700); matches the right sidebar's .place-name. */
+
+  /* Explicit size so the UA <h3> default does not apply; matches .place-name. */
   font-size: var(--fs-title);
   font-weight: var(--fw-medium);
   color: var(--fg-primary);
@@ -1148,10 +1126,8 @@ html[lang='ja'] .rail-lang-label {
 }
 
 /* ---- Left Panel Flip Card ---- */
-/* Flip button grafted onto the front list header (right of the title) when both
-   lists claim the panel: a slim slab holding just a two-arrow swap glyph, stroked
-   in currentColor so :hover recolours it. Mirrors the .eclipse-load-more chevrons;
-   no data-tip, which would drag in the [data-tip] dashed underline. */
+/* Flip button on the front list header when both lists claim the panel. No data-tip: it
+   would add the [data-tip] dashed underline. */
 .left-flip-btn {
   flex: 0 0 auto;
   display: flex;
@@ -1173,9 +1149,9 @@ html[lang='ja'] .rail-lang-label {
 .left-flip-btn svg {
   display: block;
 }
-/* The turn itself: the outgoing header tilts away from its bottom edge while the
-   body fades; the incoming header (fresh DOM after the innerHTML swap) flips in
-   from the opposite tilt at its top edge. Together they read as one card turning. */
+
+/* The outgoing header tilts away from its bottom edge while the body fades; the incoming
+   header flips in from the opposite tilt at its top edge. */
 .left-flip-out .eclipse-list-header {
   transform-origin: bottom center;
   transition:
@@ -1224,13 +1200,9 @@ html[lang='ja'] .rail-lang-label {
     opacity: 1;
   }
 }
-/* Stele-forehead divider: a solid gilt rule shared by the list header title bar
-   and the right-sidebar coordinate row, in place of a flat grey border-bottom.
-   Must be a real border, not a sized background: background-size only clips a
-   background *image* (a gradient), so a solid colour given `/ 100% 1px` ignores
-   the size and floods the whole box. A plain solid line also avoids the
-   gradient's fade-to-transparent, which read shorter than an ordinary divider.
-   Sits after the .coords-section border-bottom reset above, so it wins there. */
+
+/* A real border, not a sized background: a solid colour with `/ 100% 1px` ignores the size
+   and floods the box. Placed after the .coords-section border-bottom reset so it wins. */
 .eclipse-list-header,
 #sidebar-right-content > .coords-section {
   border-bottom: 1px solid rgba(201, 168, 106, 0.4);
@@ -1242,9 +1214,7 @@ html[lang='ja'] .rail-lang-label {
   margin: 0 16px 8px;
   padding-bottom: 6px;
 }
-/* Square chiseled seals (not pills) — text labels stamped into the slab, in the
-   same lapidary grammar as the round body-chip seals in the planet list; the 4px
-   corner matches the chiseled-slab family. */
+
 .eclipse-filter-btn,
 .eclipse-subfilter-btn {
   background: transparent;
@@ -1264,8 +1234,7 @@ html[lang='ja'] .rail-lang-label {
 .eclipse-subfilter-btn:hover {
   color: var(--fg-primary);
 }
-/* Pressed state carries a perceptible gilt wash, not just a text-colour flip —
-   which filters are armed must survive a glance, not a read. */
+
 .eclipse-filter-btn[aria-pressed='true'],
 .eclipse-subfilter-btn[aria-pressed='true'] {
   color: var(--gilt-bright);
@@ -1280,8 +1249,7 @@ html[lang='ja'] .rail-lang-label {
 }
 
 /* ---- Planetary Events List ---- */
-/* Reuses .eclipse-card / .ec-* card chrome; only the body-chip filter row, the
-   glyph sizing and the accent time differ from the eclipse list. */
+/* Reuses the .eclipse-card and .ec-* chrome. */
 #sidebar-left-plist {
   display: flex;
   flex-direction: column;
@@ -1296,8 +1264,8 @@ html[lang='ja'] .rail-lang-label {
   min-height: var(--event-list-floor);
   padding: 0 12px 4px;
 }
-/* Shared filter row under the list header — the eclipse and planet panels both
-   hang their filter controls here so the two read as one family. */
+
+/* Shared by the eclipse and planet panels. */
 .list-filter-row {
   display: flex;
   flex-wrap: wrap;
@@ -1315,9 +1283,7 @@ html[lang='ja'] .rail-lang-label {
     border-color 120ms,
     background 120ms;
 }
-/* Body chips as round bronze seals — a ring of hairline until pressed, then a
-   gilt ring over a faint gold wash (a stamped seal, in the panel's material
-   language rather than a square debug chip). */
+
 .pev-body-chip {
   display: flex;
   align-items: center;
@@ -1330,11 +1296,8 @@ html[lang='ja'] .rail-lang-label {
   height: 26px;
   border-radius: 50%;
 }
-/* Each chip carries data-gloss for a hover explanation, whose [data-gloss] rule
-   sets cursor: help. But a chip is first a filter toggle — its primary act is the
-   click, not the tip — so it must read as clickable. Same-specificity ordering
-   would let [data-gloss] win; the attribute-qualified selector outranks it and
-   restores the pointer. */
+
+/* Outranks the [data-gloss] cursor: help rule: a chip is a click target first. */
 .pev-body-chip[data-gloss] {
   cursor: pointer;
 }
@@ -1346,12 +1309,9 @@ html[lang='ja'] .rail-lang-label {
   border-color: var(--gilt-edge);
   background: rgba(201, 168, 106, 0.12);
 }
-/* Two slots + 2px gap fill the .ec-glyph box: a phased planet disk (or star
-   point) each side, or disk + phenomenon symbol for single-body Sun-relative
-   events. Widened past the base eclipse-card 42px box (24px slots vs 20px) to
-   give Saturn's oversized, tilted ring room to clear the neighbouring slot —
-   applied to every planet-event card, not just Saturn's, so the text column
-   in .ec-body starts at the same x whether or not the card involves Saturn. */
+
+/* Two slots plus gap fill .ec-glyph, wider than the base eclipse-card box so Saturn's tilted
+   ring clears the neighbouring slot. Applies to every card so .ec-body starts at the same x. */
 .pev-card .ec-glyph {
   width: 50px;
 }
@@ -1374,10 +1334,8 @@ html[lang='ja'] .rail-lang-label {
   font-size: 16px;
   color: var(--fg-primary);
 }
-/* A small rendered point standing in for a star's disk (real stars have no
-   resolvable diameter, unlike the phased planet icons beside it) — a bright
-   core plus a soft glow halo, echoing the map's own star rendering rather
-   than a flat Unicode glyph. */
+
+/* Stands in for a star's disk (stars have no resolvable diameter): bright core, soft glow. */
 .pev-glyph-star {
   width: 5px;
   height: 5px;
@@ -1385,8 +1343,8 @@ html[lang='ja'] .rail-lang-label {
   background: #e7e3da;
   box-shadow: 0 0 5px 2px rgba(231, 227, 218, 0.65);
 }
-/* Comets have no resolvable disk either — a plain glyph in the disk slot, sized
-   to read alongside the phased planet icons rather than dominate the row. */
+
+/* Comets have no resolvable disk: a plain glyph in the disk slot. */
 .pev-glyph-comet {
   font-size: 17px;
   line-height: 1;
@@ -1395,10 +1353,9 @@ html[lang='ja'] .rail-lang-label {
 .pev-phrase {
   color: var(--text-primary);
 }
-/* Load-more controls (load earlier above, load later below the list): slim
-   chiseled-slab bars holding just a chevron — wheel-to-edge auto-load is the
-   primary affordance, so these stay quiet. The chevron is stroked with
-   currentColor, so :hover and the .eclipse-load-flash pulse recolour it. */
+
+/* The chevron is stroked with currentColor, so :hover and the .eclipse-load-flash pulse
+   recolour it. */
 .eclipse-load-more {
   flex: 0 0 auto;
   display: flex;
@@ -1426,6 +1383,7 @@ html[lang='ja'] .rail-lang-label {
   opacity: 0.4;
   cursor: default;
 }
+
 /* An end-of-list button is inert, so it must not light up gold on hover. */
 .eclipse-load-more:disabled:hover {
   background: none;
@@ -1460,33 +1418,20 @@ html[lang='ja'] .rail-lang-label {
   }
 }
 
-/* Toggle handle: 22×60 chevron tab that protrudes from the panel's map-facing
-   edge. Shares the sidebar's own --bg-overlay (not --bg-rail, a different
-   token) so its fill is the same slab material, and abuts the panel edge-to-
-   edge — the two translucent fills read as one continuous stone.
-
-   Edge treatment traces the COMBINED outer silhouette only: the handle carries
-   the gilt ring + inner bevel on its three exposed edges (top / far / bottom),
-   and NOTHING on the docking edge, where the panel is likewise bare (see the
-   sidebar's own comment). No line — ring, bevel, or drop shadow — is allowed
-   on the inside of the junction, so the tab looks carved out of the panel
-   rather than a separate button pressed against it. Light falls from the top-
-   left, so top/left edges take the lit lip and bottom/right the groove. */
+/* Ring and bevel cover the three exposed edges only; the docking edge stays bare so tab and
+   panel read as one silhouette. Fill is the panel's own --bg-overlay. */
 .sidebar-toggle {
   position: absolute;
   top: 50%;
   width: 22px;
   height: 60px;
-  /* Same translucent fill as the panel (0.90) so the basemap shows through
-     both equally — one continuous slab. The panel's own drop shadow used to
-     bleed through this translucency as a dark band at the join; that shadow is
-     gone now (the panel defines its map-facing edge with a gilt ring instead,
-     like its top/bottom edges), so nothing is left behind the handle to seam. */
+
+  /* Same 0.90 fill as the panel so the basemap shows through both equally. */
   background-color: var(--bg-overlay);
   background-image: var(--surface-texture);
-  /* Explicit reset: this is a <button>, whose UA default `2px outset` border
-     resurfaces the moment no border is declared and draws a hard black bevel
-     box — the whole edge must be box-shadow only. */
+
+  /* Explicit reset: the <button> UA `2px outset` border would draw a hard bevel; the edge
+     is box-shadow only. */
   border: 0;
   cursor: pointer;
   transform: translateY(-50%);
@@ -1503,10 +1448,8 @@ html[lang='ja'] .rail-lang-label {
 .sidebar--left .sidebar-toggle {
   right: -22px;
   border-radius: 0 4px 4px 0;
-  /* Protrudes right; docking edge = left (bare). Outer edges = top / right
-     (far) / bottom, ring + bevel only — no drop shadow, matching the now flat
-     panel so the tab reads as part of the same slab, not a raised piece. The
-     far edge is away from the top-left light → groove. */
+
+  /* The docking edge (left) stays bare. The far edge faces away from the top-left light: groove. */
   box-shadow:
     inset 0 1px 0 var(--bevel-light),
     inset -1px 0 0 var(--bevel-groove),
@@ -1518,9 +1461,8 @@ html[lang='ja'] .rail-lang-label {
 .sidebar--right .sidebar-toggle {
   left: -22px;
   border-radius: 4px 0 0 4px;
-  /* Protrudes left; docking edge = right (bare). Outer edges = top / left
-     (far) / bottom, ring + bevel only. The far edge faces the top-left
-     light → lit lip. */
+
+  /* The docking edge (right) stays bare. The far edge faces the top-left light: lit lip. */
   box-shadow:
     inset 0 1px 0 var(--bevel-light),
     inset 1px 0 0 var(--bevel-light),
@@ -1538,26 +1480,19 @@ html[lang='ja'] .rail-lang-label {
   transform: rotate(180deg);
 }
 
-/* Hide the chevron handle until the sidebar has been populated at least once
-   (e.g. right side stays handle-less until the user pins a location;
-   left side stays handle-less until the user opens the eclipse layer). */
+/* Hidden until the sidebar has had content at least once. */
 .sidebar:not([data-has-content='true']) .sidebar-toggle {
   display: none;
 }
 
-/* Sidebar sections */
 .sidebar-section {
   margin-bottom: 16px;
   border-bottom: 1px solid var(--border-soft);
   padding-bottom: 14px;
 }
 
-/* Last direct .sidebar-section in the scroll area (followed only by non-section
-   containers like #eclipse-section) gets no bottom border, padding, or margin —
-   the structural 16px gap lives on #sidebar-right-content padding-bottom.
-   :has() (not :last-child) is required because layer-gated sections (lp, aurora,
-   satellite) drop in/out, so the visual last section varies; matching the last
-   one with no .sidebar-section sibling after it tracks that correctly. */
+/* The last .sidebar-section drops its bottom border, padding and margin. :has(), not
+   :last-child: layer-gated sections (lp, satellite) come and go, so the last one varies. */
 .sidebar-scroll > .sidebar-section:not(:has(~ .sidebar-section)) {
   border-bottom: none;
   padding-bottom: 0;
@@ -1570,13 +1505,12 @@ html[lang='ja'] .rail-lang-label {
   font-weight: var(--fw-medium);
   font-variant: small-caps;
   letter-spacing: 0.05em;
-  color: var(--fg-primary); /* white emphasis — header reads above brass values */
+  color: var(--fg-primary);
 }
 
-/* ---- Collapsible panel chrome ----
-   `.panel-toggle` replaces the bare <h3>: clicking flips a `panel-collapsed`
-   class on the parent `.panel`, which hides `.panel-body`. The chevron
-   rotates via CSS. State persists per panel in sessionStorage. */
+/* ---- Collapsible Panel Chrome ---- */
+
+/* .panel-toggle flips panel-collapsed on the parent .panel, which hides .panel-body. */
 .panel-toggle {
   display: flex;
   align-items: center;
@@ -1595,6 +1529,15 @@ html[lang='ja'] .rail-lang-label {
 .panel-toggle h3 {
   margin: 0;
 }
+
+/* Brass rule from the title towards the panel edge, fading out. */
+.panel-toggle::after {
+  content: '';
+  flex: 1 1 auto;
+  height: 1px;
+  margin-left: 6px;
+  background: linear-gradient(to right, var(--gilt-rule), transparent);
+}
 .panel-chevron {
   display: inline-block;
   width: 14px;
@@ -1612,17 +1555,14 @@ html[lang='ja'] .rail-lang-label {
   margin-bottom: 0;
 }
 
-/* Galactic-core transit info block above the chart */
 .galactic-meta {
   margin: 0 0 8px;
   padding-bottom: 8px;
   border-bottom: 1px dashed var(--border-soft);
 }
 
-/* A meta block that sits BELOW its table (Sun panel golden/blue hour): the
-   dashed divider moves to the top so it separates from the table above, with
-   symmetric 8px gaps on either side of the rule. No bottom rule — the section's
-   own solid border closes it. */
+/* Below its table: the dashed divider moves to the top; the section's own border closes the
+   bottom. */
 .galactic-meta--below {
   margin: 8px 0 0;
   padding: 8px 0 0;
@@ -1630,7 +1570,7 @@ html[lang='ja'] .rail-lang-label {
   border-bottom: none;
 }
 
-/* ---- Eclipses section (right info sidebar) ---- */
+/* ---- Eclipses Section ---- */
 .ecl-badge {
   font-size: var(--fs-caption, 11px);
   font-variant: normal;
@@ -1664,14 +1604,14 @@ html[lang='ja'] .rail-lang-label {
   max-width: 100%;
   height: auto;
 }
-/* Solar sky-path schematic (alt-az diagram). Below-horizon contacts are omitted
-   from the diagram entirely (they still appear, dimmed, in the contact table), so
-   no dimmed-glyph class is needed here. */
+
+/* Below-horizon contacts are omitted from the diagram, so no dimmed-glyph class exists. */
 .ecl-skypath {
   display: block;
 }
-/* Solar variant: the stat readout (Par./Tot./Mag.) is a top bar above the plot
-   rather than an overlay, so it never covers the SVG left altitude-axis labels. */
+
+/* The stat readout is a top bar, not an overlay, so it never covers the SVG altitude-axis
+   labels. */
 .ecl-diagram--solar {
   flex-direction: column;
   align-items: center;
@@ -1682,13 +1622,10 @@ html[lang='ja'] .rail-lang-label {
   align-self: stretch;
   margin-bottom: 2px;
 }
-/* Lunar: the opaque Moon discs travel diagonally, so two opposite corners are
-   always clear. Each stat column is anchored to a corner; a JS pass
-   (_placeLunarSchemStats in js/sidebar.js) drops it from the top corner to the
-   bottom corner on the same side when a disc overlaps it. The readout stays above
-   the SVG (its hover keeps working); it just sidesteps the discs instead of being
-   layered under them (which made the root <svg> swallow the columns' hover). Solar
-   stacks its stats statically and is excluded. */
+
+/* Lunar discs travel diagonally, so opposite corners stay clear; _placeLunarSchemStats
+   (js/sidebar.js) moves a stat column to the bottom corner when a disc overlaps it. The readout
+   stays above the SVG: underneath, the root <svg> swallows its hover. */
 .ecl-diagram:not(.ecl-diagram--solar) .ecl-schem-stats {
   inset: 0;
 }
@@ -1708,10 +1645,9 @@ html[lang='ja'] .rail-lang-label {
   top: auto;
   bottom: 2px;
 }
-/* Sky-path disc hover: a reference crosshair (dropped to the azimuth/x and
-   altitude/y axes) plus a highlighted altitude read-out, revealed on hover of the
-   per-contact group. CSS fill/opacity here overrides the elements' inline
-   presentation attributes, so the always-on azimuth tick and P-label highlight too. */
+
+/* Hovering a per-contact group reveals a crosshair and altitude read-out. CSS fill/opacity
+   here overrides the elements' inline presentation attributes. */
 .ecl-skp-cross {
   stroke: var(--accent);
   stroke-width: 0.8;
@@ -1742,17 +1678,16 @@ html[lang='ja'] .rail-lang-label {
 .ecl-skp-pt:hover .ecl-skp-label {
   fill: var(--accent);
 }
-/* EclipseWise-style corner readout overlaid on the lunar schematic. The wrapper
-   ignores pointer events so it never blocks the SVG; only the stat items take
-   hover (for their gloss tip). Text stays selectable/copyable. */
+
+/* The wrapper ignores pointer events so it never blocks the SVG; only the stat items take hover. */
 .ecl-schem-stats {
   position: absolute;
   inset: 2px 2px auto 2px;
   display: flex;
   justify-content: space-between;
-  /* Top-align the two columns so the shorter right column (U.Mag/P.Mag) is not
-     stretched to the left column's height and pushed out of row alignment —
-     keeps Tot.|U.Mag. and Par.|P.Mag. on the same line. */
+
+  /* Top-align so the shorter right column is not stretched; Tot.|U.Mag. and Par.|P.Mag.
+     stay on the same line. */
   align-items: flex-start;
   pointer-events: none;
   font-size: var(--fs-caption);
@@ -1764,10 +1699,9 @@ html[lang='ja'] .rail-lang-label {
 .ecl-schem-stats .ss-tr {
   text-align: left;
 }
-/* Lunar only: the U.Mag/P.Mag pair shares a 2-column subgrid so the labels
-   left-align in column 1 and the values left-align in column 2 (em-based
-   min-width can't, since "U.Mag." renders wider than "P.Mag."). Solar's single
-   "Mag." has nothing to align and keeps the plain inline space. */
+
+/* Lunar only: a 2-column subgrid left-aligns labels and values; an em-based min-width cannot,
+   as "U.Mag." renders wider than "P.Mag.". */
 .ecl-diagram:not(.ecl-diagram--solar) .ecl-schem-stats .ss-tr {
   display: grid;
   grid-template-columns: auto auto;
@@ -1788,7 +1722,7 @@ html[lang='ja'] .rail-lang-label {
 .ecl-schem-stats .ss-k {
   color: var(--text-secondary);
 }
-/* Active-eclipse contacts: key | desc | az·el | time, all on one row, time far right. */
+
 .ecl-contacts {
   width: 100%;
   border-collapse: collapse;
@@ -1818,8 +1752,7 @@ html[lang='ja'] .rail-lang-label {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-/* Column order: label | alt° | az° | dir | time (altitude first, matching the
-   sky-path diagram's left-altitude / bottom-azimuth axes). */
+
 .ecl-contacts .ecl-ct-alt {
   padding-left: 10px;
 }
@@ -1831,12 +1764,14 @@ html[lang='ja'] .rail-lang-label {
   text-align: left;
 }
 .ecl-contacts .ecl-ct-time {
+  padding-left: 10px;
   text-align: right;
   color: var(--accent);
   font-variant-numeric: tabular-nums lining-nums;
   white-space: nowrap;
 }
-/* Below-horizon contact: not observable here → dim, no accent, no jump hint. */
+
+/* Below-horizon contact: not observable here, so dim, no accent, no jump hint. */
 .ecl-contacts .ecl-ct-time.ecl-ct-below {
   color: var(--text-dim);
   cursor: default;
@@ -1845,17 +1780,34 @@ html[lang='ja'] .rail-lang-label {
   color: var(--text-dim);
   text-decoration: none;
 }
-/* Forecast "open the panel" rows read as clickable like the time-jumps. */
-#sidebar-right-content .ecl-open {
+
+/* Pin card number columns have fixed widths sized for French, whose labels leave the least room.
+   The direction column fits "NW", the widest two-letter point. */
+.pin-panel .ecl-contacts .ecl-ct-key {
+  width: 24px;
+}
+.pin-panel .ecl-contacts .ecl-ct-alt,
+.pin-panel .ecl-contacts .ecl-ct-az {
+  width: 27px;
+}
+.pin-panel .ecl-contacts .ecl-ct-dir {
+  width: 24px;
+}
+.pin-panel .ecl-contacts .ecl-ct-time {
+  width: 35px;
+}
+
+#sidebar-right-content .ecl-open,
+.pin-panel .ecl-open {
   cursor: pointer;
 }
-#sidebar-right-content .ecl-open:hover {
+#sidebar-right-content .ecl-open:hover,
+.pin-panel .ecl-open:hover {
   color: var(--accent-gold);
   text-decoration: underline;
   text-underline-offset: 2px;
 }
 
-/* Hover tooltip for celestial body sub-point markers. */
 .celestial-tooltip.leaflet-tooltip {
   background: rgba(20, 22, 32, 0.92);
   color: var(--text-primary, #d4cfb8);
@@ -1871,7 +1823,6 @@ html[lang='ja'] .rail-lang-label {
   display: none;
 }
 
-/* Right-click context menu pinned next to the location marker. */
 .map-context-menu {
   position: absolute;
   z-index: 10000;
@@ -1910,7 +1861,6 @@ html[lang='ja'] .rail-lang-label {
   color: var(--fg-primary, #e7e3da);
 }
 
-/* Transient measurement readout */
 .map-toast {
   position: absolute;
   top: 16px;
@@ -1965,8 +1915,7 @@ html[lang='ja'] .rail-lang-label {
   color: var(--text-dim);
 }
 
-/* Eclipse forecast rows: .ecl-lbl-abbr hidden by default; shown only on narrow
-   panels (≤768px MQ below) where Romance-language labels would overflow. */
+/* Hidden by default; the ≤768px media query shows it where Romance-language labels overflow. */
 .ecl-lbl-abbr {
   display: none;
 }
@@ -1977,8 +1926,6 @@ html[lang='ja'] .rail-lang-label {
   color: var(--accent-gold);
 }
 
-/* Light pollution zone badge */
-/* Eclipse permanent labels on map (umbra center, lunar visibility center) */
 .eclipse-label {
   background: transparent !important;
   border: none !important;
@@ -1987,8 +1934,8 @@ html[lang='ja'] .rail-lang-label {
   font-weight: 500;
   font-size: 13px;
   letter-spacing: 0.04em;
-  /* Denser halo than --engraved-shadow (no hard corners though): these labels
-     sit on the whitened dayside veil, so the dark glow needs body to separate. */
+
+  /* Denser halo than --engraved-shadow: these labels sit on the whitened dayside veil. */
   text-shadow:
     0 0 2px rgba(0, 0, 0, 0.95),
     0 0 5px rgba(0, 0, 0, 0.85),
@@ -2001,12 +1948,11 @@ html[lang='ja'] .rail-lang-label {
 }
 .eclipse-label-total {
   color: #fbbf24;
-} /* gold */
+}
 .eclipse-label-annular {
   color: #38bdf8;
-} /* sky-blue */
+}
 
-/* Toast for time-range limit / invalid-input feedback (above the time rail) */
 #time-toast {
   position: fixed;
   bottom: 96px;
@@ -2035,10 +1981,8 @@ html[lang='ja'] .rail-lang-label {
   transform: translate(-50%, 0);
 }
 
-/* Eclipse list ("quest log" sidebar) — sizes to its cards so the panel hugs
-   content and "加载更晚" sits right under the last card; when the panel's
-   max-height cap binds, this is the link that shrinks and scrolls. The parent
-   chain must propagate `min-height: 0` for that inner scroll to engage. */
+/* Sizes to its cards; when the panel's max-height cap binds, this list shrinks and scrolls.
+   Every parent MUST propagate `min-height: 0` for the inner scroll to engage. */
 .eclipse-list {
   display: flex;
   flex-direction: column;
@@ -2054,15 +1998,15 @@ html[lang='ja'] .rail-lang-label {
   min-height: 0;
   flex: 0 1 auto;
 }
-/* Solar/lunar filter — toggled via data-filter on the list so switching never
-   rebuilds the cards (see js/sidebar.js renderCards). */
+
+/* Set through data-filter on the list, so switching never rebuilds the cards. */
 .eclipse-list[data-filter='solar'] .eclipse-card[data-kind='lunar'],
 .eclipse-list[data-filter='lunar'] .eclipse-card[data-kind='solar'] {
   display: none;
 }
-/* Central-only sub-filter (data-central), armed on top of a solar/lunar primary:
-   solar keeps central eclipses (total/annular/hybrid), lunar keeps totals. Only
-   ever set while data-filter is solar or lunar, so no 'all'-view case is needed. */
+
+/* Central-only sub-filter: solar keeps total/annular/hybrid, lunar keeps totals. Only set
+   while data-filter is solar or lunar. */
 .eclipse-list[data-central='1'][data-filter='solar'] .eclipse-card[data-ecltype='partial'],
 .eclipse-list[data-central='1'][data-filter='lunar'] .eclipse-card[data-ecltype='partial'],
 .eclipse-list[data-central='1'][data-filter='lunar'] .eclipse-card[data-ecltype='penumbral'] {
@@ -2077,7 +2021,9 @@ html[lang='ja'] .rail-lang-label {
   isolation: isolate;
   background: rgba(255, 255, 255, 0.04);
   border: 1px solid var(--border-soft);
-  border-left: 3px solid var(--border-soft);
+
+  /* Dim brass edge at rest; hover and the current event brighten it to full gold. */
+  border-left: 3px solid var(--gilt-frame);
   border-radius: 4px;
   box-shadow:
     inset 0 1px 0 var(--bevel-light, rgba(255, 255, 255, 0.06)),
@@ -2102,7 +2048,7 @@ html[lang='ja'] .rail-lang-label {
   background: rgba(245, 158, 11, 0.18);
   border-left-color: var(--accent-gold);
 }
-/* Glyph carries identity on the left; text reflows into three rows. */
+
 .eclipse-card .ec-glyph {
   flex-shrink: 0;
   width: 42px;
@@ -2153,7 +2099,8 @@ html[lang='ja'] .rail-lang-label {
 .eclipse-card .ec-row3 .ec-kind {
   color: var(--text-secondary);
 }
-/* ---- Eclipse-type badges (semantic palette per spec 5) ---- */
+
+/* ---- Eclipse-Type Badges ---- */
 .eclipse-card .kind-badge,
 .badge {
   display: inline-block;
@@ -2166,7 +2113,6 @@ html[lang='ja'] .rail-lang-label {
   white-space: nowrap;
 }
 
-/* Solar eclipses */
 .kind-badge.total,
 .badge-total-solar {
   background: #3a2a4d;
@@ -2187,7 +2133,6 @@ html[lang='ja'] .rail-lang-label {
   color: #e8d8a0;
 }
 
-/* Lunar eclipses (spec semantics: lunar uses rust-red for total etc.) */
 .kind-badge.lunar {
   background: #7a2e2e;
   color: #e8d8c8;
@@ -2206,7 +2151,6 @@ html[lang='ja'] .rail-lang-label {
   color: #a8a39c;
 }
 
-/* Selected eclipse event in the list */
 .eclipse-card[data-active='true'] {
   background: rgba(212, 160, 78, 0.08);
   border-left: 2px solid var(--accent);
@@ -2215,7 +2159,7 @@ html[lang='ja'] .rail-lang-label {
 .eclipse-card[data-active='true'] .ec-header {
   padding-left: 10px;
 }
-/* Inline detail expansion inside the card */
+
 .ec-detail {
   padding: 0 10px 8px 10px;
   font-size: var(--fs-caption);
@@ -2271,8 +2215,7 @@ html[lang='ja'] .rail-lang-label {
   color: var(--accent-gold);
 }
 
-/* ---- Contact-curve overlay markers (greatest-eclipse star + lunar contact
-   labels) — drawn by Eclipse.drawContactCurves() when an event is selected. */
+/* ---- Contact-Curve Overlay Markers ---- */
 .eclipse-greatest-marker {
   background: transparent !important;
   border: none !important;
@@ -2285,15 +2228,14 @@ html[lang='ja'] .rail-lang-label {
     0 0 2px rgba(0, 0, 0, 0.9);
   pointer-events: none;
 }
-/* Rotate the glyph (not the marker root — Leaflet owns that element's inline
-   translate3d transform, which would override any rotate here). ✴ U+2734 rests
-   with its points on the diagonals; 22.5° brings one point to true north. */
+
+/* Rotate the glyph, not the marker root: Leaflet owns the root's inline translate3d.
+   ✴ (U+2734) rests with its points on the diagonals; 22.5° puts one point due north. */
 .eclipse-greatest-marker span {
   display: inline-block;
   transform: rotate(22.5deg);
 }
 
-/* Leaflet eclipse tooltip */
 .eclipse-tooltip {
   background: var(--bg-panel);
   border: 1px solid var(--border-gold);
@@ -2306,13 +2248,12 @@ html[lang='ja'] .rail-lang-label {
   display: none;
 }
 
-/* Light pollution tiles use screen blend so city lights add additively over
-   the dark basemap (matching Lorenz's own black-bg site). */
+/* Screen blend so city lights add over the dark basemap. */
 .lp-blend-screen img.leaflet-tile {
   mix-blend-mode: screen;
 }
 
-/* ---- Eclipse umbra + edge label + iso-magnitude rings ---- */
+/* ---- Eclipse Umbra And Rings ---- */
 .eclipse-umbra {
   filter: drop-shadow(0 0 2px rgba(212, 160, 78, 0.4));
 }
@@ -2337,10 +2278,7 @@ html[lang='ja'] .rail-lang-label {
   text-align: center;
 }
 
-/* Iso-mag curve labels (magnitude value placed at each branch's arc midpoint and
-   rotated parallel to the contour's on-screen tangent — both done in js/eclipse.js
-   placeContourLabel). Color is set inline from CURVE_STYLE.magContour; this is the
-   matching static fallback. */
+/* Colour is set inline from CURVE_STYLE.magContour (js/eclipse.js); this is the static fallback. */
 .iso-mag-curve-label {
   background: transparent !important;
   border: none !important;
@@ -2356,9 +2294,8 @@ html[lang='ja'] .rail-lang-label {
   white-space: nowrap;
 }
 
-/* Eclipse curve hover — compact name-label chip, matching the data-tip chip
-   (.glossary-tip.is-label) used for body/layer names: deep solid background,
-   no border, serif, single line. Name only (no encyclopedic blurb). */
+/* Compact name-label chip matching .glossary-tip.is-label: solid background, no border, one
+   line. */
 .eclipse-curve-tooltip {
   background: var(--bg-deep, #242628) !important;
   color: var(--fg-primary, #e7e3da) !important;
@@ -2370,8 +2307,9 @@ html[lang='ja'] .rail-lang-label {
   white-space: nowrap;
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.55);
 }
-/* Caret tinted to the chip background for every Leaflet tooltip direction, so
-   no white default caret leaks through (no-white-board tooltip rule). */
+
+/* Caret tinted to the chip background for every tooltip direction, so no white default caret
+   leaks. */
 .eclipse-curve-tooltip.leaflet-tooltip-top::before {
   border-top-color: var(--bg-deep, #242628) !important;
 }
@@ -2385,7 +2323,7 @@ html[lang='ja'] .rail-lang-label {
   border-right-color: var(--bg-deep, #242628) !important;
 }
 
-/* ---- Observer compass SVG overlay ---- */
+/* ---- Observer Compass Overlay ---- */
 .rays-overlay-svg {
   pointer-events: none;
 }
@@ -2394,12 +2332,8 @@ html[lang='ja'] .rail-lang-label {
   border: none !important;
 }
 
-/* Dark halo on observer-compass SVG text — keeps cardinals (N/S/E/W), rim
-   labels (Sunrise/Sunset/Moonrise/Moonset + times), and planet symbols (☿ etc.)
-   readable over both the warm daylight veil (#f5f2ee) and the dark night
-   background. Same paint-order:stroke trick used by ecliptic / lunar-path /
-   equator HTML labels (HALO=#181d23). Subtle width + opacity so small text
-   doesn't blob out. */
+/* Dark halo (paint-order: stroke) keeps compass text readable over both the warm daylight veil
+   (#f5f2ee) and the night background; width and opacity stay subtle so small text does not blob. */
 [class*='leaflet-observer-compass'] text {
   paint-order: stroke fill;
   stroke: #181d23;
@@ -2411,25 +2345,14 @@ html[lang='ja'] .rail-lang-label {
   pointer-events: all;
   cursor: pointer;
 }
-/* Body hit-targets on the top compass fx pane (sun/moon/planets): re-enable
-   pointer events (the pane and .rays-overlay-svg are pass-through) so hover
-   emphasis and click-to-lock fire. */
+
+/* Re-enable pointer events: the pane and .rays-overlay-svg are pass-through. */
 .compass-hit {
   pointer-events: all;
   cursor: pointer;
 }
 
-/* day-brighten pane (z=80): soft-light blend lifts Carto Dark Matter tiles toward
-   warm sunlit tone within the daylight veil's coverage. Tied to the Sun layer
-   (twilightGroup) but NOT to the twilight_mask checkbox, so the white veil can be
-   hidden independently while basemap brightening remains active.
-
-   soft-light is a backdrop-reading blend → it cannot be GPU-composited and must
-   re-rasterize against the tile backdrop each animated-zoom frame. High-zoom
-   animated-zoom jank was traced to the LunarPath great-circle SVG (noClip, up to
-   1442 vertices at z16), not to this layer; that was fixed with viewport longitude
-   culling. This pane therefore stays visible at all times, including during zoom
-   animations, with no zoomanim gate. */
+/* Soft-light blend lifting the basemap tiles toward a warm sunlit tone inside the daylight veil. */
 .leaflet-day-brighten-pane {
   mix-blend-mode: soft-light;
 }
@@ -2444,7 +2367,6 @@ html[lang='ja'] .rail-lang-label {
   font-weight: var(--fw-medium);
 }
 
-/* Tooltip explanation box */
 .tip-box {
   font-size: 13px;
   line-height: 1.5;
@@ -2461,23 +2383,22 @@ html[lang='ja'] .rail-lang-label {
   border-bottom: 1px dashed var(--text-dim);
 }
 
-/* Chart no-window explanation note */
 .chart-note {
   margin: 6px 0 0;
   font-size: 13px;
-  color: var(--fg-muted); /* neutral note, not a warning */
-  background: rgba(154, 160, 170, 0.06); /* --fg-muted tint */
-  border-left: 3px solid rgba(154, 160, 170, 0.3); /* same slate hue */
+  color: var(--fg-muted);
+  background: rgba(154, 160, 170, 0.06);
+  border-left: 3px solid rgba(154, 160, 170, 0.3);
   padding: 4px 8px;
   border-radius: 0 4px 4px 0;
   line-height: 1.4;
 }
 
-/* ---- Twilight table (Sun panel) ---- */
+/* ---- Twilight Table ---- */
 .twilight-table {
   width: 100%;
   border-collapse: collapse;
-  table-layout: fixed; /* lock time-column widths; label column takes remainder */
+  table-layout: fixed;
   font-family: var(--font-serif);
   font-size: var(--fs-body);
 }
@@ -2492,7 +2413,7 @@ html[lang='ja'] .rail-lang-label {
 .twilight-table thead th:first-child {
   text-align: left;
 }
-/* Fix each time column; label column fills the rest (~141px at sidebar width) */
+
 .twilight-table thead th:not(:first-child) {
   width: 78px;
 }
@@ -2522,37 +2443,34 @@ html[lang='ja'] .rail-lang-label {
     'lnum' 1;
   white-space: nowrap;
 }
-/* Separator line after sunrise/sunset row */
+
 .twilight-table .tt-civil td {
   border-top: 1px solid var(--border-soft);
 }
 
-/* Click-to-jump times in the right sidebar (twilight cells, moon/galactic rows,
-   best-window endpoints). Base/unclicked appearance is unchanged — only a
-   pointer cursor + a subtle hover hint are added. Text stays selectable. */
-#sidebar-right-content [data-time] {
+/* Click-to-jump times get a pointer cursor and a subtle hover hint; text stays selectable. */
+#sidebar-right-content [data-time],
+.pin-panel [data-time] {
   cursor: pointer;
 }
-#sidebar-right-content [data-time]:hover {
+#sidebar-right-content [data-time]:hover,
+.pin-panel [data-time]:hover {
   color: var(--accent-gold);
   text-decoration: underline;
   text-underline-offset: 2px;
 }
 
-/* SVG chart */
 #galactic-chart {
   display: block;
   width: 100%;
   overflow: visible;
 }
 
-/* Phase planet markers (divIcon with inline SVG) */
 .phase-planet-icon {
   background: none !important;
   border: none !important;
 }
 
-/* Terminator contour labels */
 .terminator-label {
   background: none !important;
   border: none !important;
@@ -2583,7 +2501,7 @@ html[lang='ja'] .rail-lang-label {
   display: inline-block;
   white-space: nowrap;
   pointer-events: none;
-  /* Altitude-contour degree figures join the engraved-numeral voice. */
+
   font-family: var(--font-inscription);
   letter-spacing: 0.05em;
 }
@@ -2602,9 +2520,8 @@ html[lang='ja'] .rail-lang-label {
   pointer-events: none;
 }
 
-/* Tick labels are anchored exactly at the tick crossing (latlng); the inner
- * span uses CSS-px translateX to offset along the tangent — keeping the
- * label-to-tick distance constant across zoom levels. */
+/* Anchored at the tick crossing (latlng); the inner span offsets along the tangent in CSS px so
+ * the label-to-tick distance stays constant across zoom levels. */
 .ecliptic-tick-label {
   background: none !important;
   border: none !important;
@@ -2624,14 +2541,9 @@ html[lang='ja'] .rail-lang-label {
 }
 
 /* ---- Motion-Trajectory Markers ---- */
-/* Tick + time label at intervals along a body's trajectory ribbon: a short
- * body-tinted stroke crossing the ribbon perpendicularly, date text engraved
- * alongside it running parallel (same grammar as the ecliptic solar-term ticks).
- * The pane is pointer-events:none; the inner wrap re-enables events so clicking
- * jumps the clock while the empty icon box stays click-through. --btc carries the
- * body tint. The wrap is a zero-size anchor pinned on the sub-point; its tick and
- * label are absolutely placed around that origin and rotated together by --btang
- * (the on-screen tangent), so tick ⊥ ribbon and label ∥ ribbon at every sample. */
+/* The inner wrap re-enables pointer events (the pane has none) so the tick jumps the clock while
+ * the empty icon box stays click-through. --btang, the on-screen tangent, rotates tick and label
+ * together: tick ⊥ ribbon, label ∥ ribbon. --btc carries the body tint. */
 .btraj-marker {
   background: none !important;
   border: none !important;
@@ -2649,8 +2561,8 @@ html[lang='ja'] .rail-lang-label {
 }
 .btraj-tick {
   position: absolute;
-  left: -1px; /* 2px bar centred on the origin's x */
-  top: -6px; /* 12px bar straddling the origin's y → crosses the ribbon both sides */
+  left: -1px;
+  top: -6px;
   width: 2px;
   height: 12px;
   border-radius: 1px;
@@ -2661,8 +2573,7 @@ html[lang='ja'] .rail-lang-label {
 .btraj-disk-wrap:hover .btraj-tick {
   opacity: 1;
 }
-/* Highlight the date alongside the tick on hover so it reads as the clickable
-   time-jump target, not just the thin bar — lit white with a body-tint glow. */
+
 .btraj-disk-wrap:hover .btraj-time {
   color: #fff;
   text-shadow:
@@ -2672,8 +2583,8 @@ html[lang='ja'] .rail-lang-label {
 .btraj-time {
   position: absolute;
   left: 0;
-  top: 9px; /* offset to one side of the ribbon so the date never sits on the spine */
-  transform: translateX(-50%); /* centre the date over the tick along the tangent */
+  top: 9px; /* keeps the date off the ribbon */
+  transform: translateX(-50%);
   font: 12px var(--font-inscription, serif);
   color: #ded9cc;
   letter-spacing: 0.06em;
@@ -2681,10 +2592,9 @@ html[lang='ja'] .rail-lang-label {
   text-shadow: var(--engraved-shadow);
   white-space: nowrap;
 }
-/* The label-collider hides a crowded label by adding .label-occluded to the divIcon
-   root (visibility:hidden). For trajectory markers keep the tick visible — it stays a
-   clickable time-jump scale along the ribbon — and hide only the redundant date text;
-   hovering the tick reveals its date so nothing is lost. */
+
+/* Crowded labels get .label-occluded (js/label-collider.js). Only the date text hides here: the
+   tick stays a clickable time-jump scale, and hovering it reveals the date. */
 .btraj-marker.label-occluded {
   visibility: visible;
 }
@@ -2755,19 +2665,16 @@ html[lang='ja'] .rail-lang-label {
   pointer-events: none;
 }
 
-/* Right-click context menu for Sun/Moon/Planet markers now reuses the
-   shared .map-context-menu styling (see further up) — no separate
-   .body-context-menu / .body-menu CSS needed. */
+/* ---- Leaflet Control Overrides ---- */
 
-/* Leaflet control overrides — dark shell styling, no white backgrounds */
 .leaflet-control-zoom {
   border: 0.5px solid var(--border-hairline) !important;
   border-radius: 4px !important;
   overflow: hidden;
   box-shadow: none !important;
   width: 22.5px !important;
-  /* Fixed 45px total (border-box) so the +/- control aligns top/bottom with the
-     other 45px toolbar controls (was auto-height = 2×22.5 + border ≈ 47px). */
+
+  /* Fixed 45px (border-box) so the control aligns with the other 45px toolbar controls. */
   height: 45px !important;
 }
 .leaflet-control-zoom a {
@@ -2776,17 +2683,15 @@ html[lang='ja'] .rail-lang-label {
   color: var(--fg-muted) !important;
   border-bottom: 1px solid var(--border-hairline) !important;
   border-right: none !important;
-  /* Font-family is pinned to --font-sans so +/- glyphs render in the system
-     UI font (-apple-system / BlinkMacSystemFont on Apple, Segoe UI on Windows)
-     rather than inheriting the serif body stack. U+2212 (−) has consistent
-     advance width and baseline in sans-serif system fonts but varies widely
-     across serif faces, which caused misaligned +/- on Apple. */
+
+  /* Pinned to --font-sans: U+2212 (−) has a consistent advance width and baseline in sans-serif
+     system fonts but varies widely across serif faces, which misaligns +/- on Apple. */
   font-family: var(--font-sans) !important;
   font-size: 13px !important;
   width: 22.5px !important;
-  height: 50% !important; /* two buttons split the 45px rail evenly */
-  /* Flex centering positions the glyph relative to the line-box midpoint rather
-     than relying on line-height, which shifts with font metrics. */
+  height: 50% !important;
+
+  /* Flex centring, not line-height, which shifts with font metrics. */
   display: flex !important;
   align-items: center !important;
   justify-content: center !important;
@@ -2843,8 +2748,8 @@ html[lang='ja'] .rail-lang-label {
 .leaflet-control-layers-toggle:hover::after {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23b39468' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 2 2 7l10 5 10-5-10-5z'/%3E%3Cpath d='M2 17l10 5 10-5'/%3E%3Cpath d='M2 12l10 5 10-5'/%3E%3C/svg%3E");
 }
-/* Invisible hover guard around the list — keeps mouseleave from firing
-   when the cursor overshoots or moves through the margin gap */
+
+/* Invisible hover guard: keeps mouseleave from firing when the cursor crosses the margin gap. */
 .leaflet-control-layers-list::before {
   content: '';
   position: absolute;
@@ -2855,7 +2760,7 @@ html[lang='ja'] .rail-lang-label {
   width: auto;
   height: auto;
 }
-/* Expanded layers panel: drops below the toggle button */
+
 .leaflet-control-layers-list {
   position: absolute !important;
   top: 100% !important;
@@ -2877,9 +2782,8 @@ html[lang='ja'] .rail-lang-label {
     0 4px 8px rgba(0, 0, 0, 0.4);
   z-index: 2100;
 }
-/* Native radio/checkbox re-cut in the panel's material: a hairline ring (round
-   for basemaps, square-socket for grid overlays) that takes a gilt ring with a
-   bronze pip / gold fill when armed — no browser-white widgets on the slab. */
+
+/* Native radio/checkbox re-drawn so no browser-white widget shows on the slab. */
 .leaflet-control-layers input[type='radio'],
 .leaflet-control-layers input[type='checkbox'] {
   appearance: none;
@@ -2908,8 +2812,8 @@ html[lang='ja'] .rail-lang-label {
 .leaflet-control-layers input[type='radio']:checked {
   border-color: var(--gilt-edge);
   background: var(--gilt-bright);
-  /* Opaque ring gap between gilt rim and bronze pip (bg-rail, not the
-     translucent shell, so the pip stays crisp). */
+
+  /* Opaque ring gap (bg-rail, not the translucent shell) keeps the pip crisp. */
   box-shadow: inset 0 0 0 2px var(--bg-rail);
 }
 .leaflet-control-layers input[type='checkbox']:checked {
@@ -2917,11 +2821,8 @@ html[lang='ja'] .rail-lang-label {
   background: var(--gilt-calm);
   box-shadow: inset 0 1px 1px rgba(0, 0, 0, 0.45);
 }
-/* Leaflet ships its <label> rows with no vertical padding, while the custom
-   overlay rows carry 2px — same font and line-height, so the sections read as
-   two different rhythms stacked in one panel. Padding the native rows to match
-   settles both at a 23.5px pitch, and picks the looser of the two so the hit
-   target grows rather than shrinks. */
+
+/* Padding matches the custom overlay rows (2px), so both share one row pitch. */
 .leaflet-control-layers label {
   color: var(--fg-muted) !important;
   font-family: var(--font-serif) !important;
@@ -2929,7 +2830,7 @@ html[lang='ja'] .rail-lang-label {
   padding: 2px 0;
 }
 
-/* Section titles inside layer-control dropdown (replicates .info-block-title) */
+/* Replicates .info-block-title. */
 .layer-section-title {
   font-size: 13px;
   text-transform: uppercase;
@@ -2938,11 +2839,12 @@ html[lang='ja'] .rail-lang-label {
   font-family: var(--font-serif);
   color: var(--fg-primary);
 }
-/* Celestial overlay checkboxes inside layer-control dropdown */
+
 .celestial-overlays {
   position: relative;
   z-index: 1;
 }
+
 .celestial-overlays.overlay-group {
   border-top: 0.5px solid var(--border-hairline);
   margin-top: 6px;
@@ -2973,17 +2875,13 @@ html[lang='ja'] .rail-lang-label {
   white-space: nowrap;
 }
 
-/* Lift the whole top control container above the info sidebars (z-index:2000).
-   The layer-palette flyout and search dropdown carry z-index:2100, but that only
-   orders them WITHIN Leaflet's control container, whose corners default to
-   z-index:1000 — so the entire palette was trapped under the sidebars at the
-   root level, and raising the corner itself is the only lever. Stays below
-   geo-toast (2500), attribution (2900) and the rail (3000). */
+/* Above the info sidebars (z-index 2000): the flyout's z-index 2100 only orders it within this
+   container, so the container itself MUST be raised. Stays below geo-toast (2500), attribution
+   (2900) and the rail (3000). */
 .leaflet-top {
   z-index: 2100;
 }
 
-/* Leaflet top-left: layer toggle row (logo removed — sits in the corner) */
 .leaflet-top.leaflet-left {
   top: 12px;
   left: 12px;
@@ -2992,17 +2890,14 @@ html[lang='ja'] .rail-lang-label {
   margin: 0;
 }
 
-/* Root wrapper around the rail + its overflow flyout. The flyout is a sibling
-   of the rail (not a child) so it isn't clipped by the rail's overflow:hidden
-   rounded corners; this root anchors it. */
+/* The flyout is a sibling of the rail, not a child, so the rail's overflow:hidden corners do not
+   clip it; this root anchors it. */
 .layer-toggle-root {
   position: relative;
 }
 
-/* Priority+ overflow: the "more" toggle (Bento 2×3 dot grid), appended at the
-   rail's right end. Hidden by default — _syncLayerOverflow() reveals it only
-   when icons overflow. A slim cell with no divider so the dot grid visually
-   hugs the icon to its left. */
+/* Hidden until _syncLayerOverflow() finds overflowing icons; no divider, so the dot grid hugs the
+   icon to its left. */
 .layer-btn.layer-more-btn {
   width: 26px;
   border-left: 0;
@@ -3012,22 +2907,22 @@ html[lang='ja'] .rail-lang-label {
   height: 16px;
 }
 
-/* Overflow flyout — reuses the layers-dropdown look (.leaflet-control-layers-list). */
+/* Reuses the .leaflet-control-layers-list look. */
 .layer-overflow-panel {
   position: absolute;
-  /* content-box: declared width is purely the icon columns (N × 45px); the 0.5px
-     border sits OUTSIDE it. Under the global border-box the border would steal ~2px
-     from the content box and wrap the last icon to a new row. */
+
+  /* content-box: the width is purely the icon columns (N × 45px) and the 0.5px border sits outside
+     it; under border-box the border would wrap the last icon to a new row. */
   box-sizing: content-box;
   top: 100%;
-  /* Anchor to the rail's left edge (the rail is left-anchored near the screen
-     edge), so the flyout always extends rightward into the viewport. Anchoring
-     right would push it off the left edge when the rail shrinks. */
+
+  /* Anchored to the rail's left edge so the flyout extends rightward; anchoring right would push
+     it off-screen as the rail shrinks. */
   left: 0;
   margin-top: 4px;
   display: none;
   flex-wrap: wrap;
-  width: 180px; /* 4 × 45px columns; wraps to more rows as needed */
+  width: 180px; /* 4 × 45px columns */
   background: var(--bg-shell);
   background-image: var(--surface-texture);
   border: 0.5px solid var(--border-hairline);
@@ -3044,7 +2939,7 @@ html[lang='ja'] .rail-lang-label {
   display: flex;
 }
 
-/* ---- Custom layer-toggle control — horizontal top rail (lapidary v4) ---- */
+/* ---- Layer Toggle Rail ---- */
 .layer-toggle-control {
   display: flex;
   flex-direction: row;
@@ -3060,15 +2955,14 @@ html[lang='ja'] .rail-lang-label {
     0 0 0 1px var(--gilt-ring);
   padding: 0;
   overflow: hidden;
-  /* Fixed height so the 0.5px border is absorbed (border-box) and the rail
-     totals 45px — matching the logo / search / layers controls. Without a
-     fixed height the rail's height is auto = button(45) + border, making it
-     2px taller and breaking top/bottom alignment. */
+
+  /* Fixed height absorbs the 0.5px border so the rail totals 45px, matching the search and
+     layers controls. */
   height: 45px;
 }
-/* Rail buttons fill the rail's content height (≈44px after the border) instead
-   of their own fixed 45px, so the active brass underline isn't clipped by the
-   rail's overflow:hidden. Flyout-panel buttons keep the fixed 45px (below). */
+
+/* Fill the rail's content height so the active brass underline is not clipped by overflow:hidden;
+   flyout buttons keep the fixed 45px (below). */
 .layer-toggle-control .layer-btn {
   height: 100%;
 }
@@ -3082,6 +2976,9 @@ html[lang='ja'] .rail-lang-label {
   height: 45px;
   background: transparent;
   border: none;
+
+  /* Balances the bottom border that carries the active underline, so the icon centres. */
+  border-top: 2px solid transparent;
   border-bottom: 2px solid transparent;
   border-radius: 0;
   color: var(--fg-muted);
@@ -3110,7 +3007,7 @@ html[lang='ja'] .rail-lang-label {
   line-height: 1;
 }
 
-/* Lapidary v5 SVG icons — match planet-symbol size (22px) so SVG and Unicode layers visually align */
+/* Every rail icon draws into the same 40-unit viewBox; 22px centres it in the 45px button. */
 .layer-icon svg {
   width: 22px;
   height: 22px;
@@ -3118,13 +3015,6 @@ html[lang='ja'] .rail-lang-label {
   overflow: visible;
 }
 
-.planet-symbol {
-  font-family: var(--font-symbol);
-  font-size: 23px;
-  line-height: 1;
-}
-
-/* Leaflet top-right: zoom + layers toggle */
 .leaflet-top.leaflet-right {
   top: 12px;
   right: 12px;
@@ -3141,7 +3031,7 @@ html[lang='ja'] .rail-lang-label {
   display: none;
 }
 
-/* ── Places search box — top-right, left of zoom/layers ── */
+/* ---- Places Search Box ---- */
 .places-search {
   order: -1;
   position: relative;
@@ -3165,16 +3055,16 @@ html[lang='ja'] .rail-lang-label {
   box-sizing: border-box;
   padding: 4px 8px 4px 32px;
   background-color: var(--bg-panel);
-  background-image: var(--surface-texture); /* grain + hatch baked in (input can't host ::before) */
+  background-image: var(--surface-texture); /* an input cannot host the ::before texture */
   border: 0.5px solid var(--border-hairline);
   color: var(--fg-primary);
   font-family: var(--font-serif);
   font-size: var(--text-sm);
   outline: none;
   border-radius: 4px;
-  /* Docks flush against .places-results when a search is active — the bottom
-     edge stays bare (no ring), matching the sidebar/toggle-handle docking
-     pattern, so the two read as one slab rather than a seam. */
+
+  /* Docks flush against .places-results while a search is active: the bottom edge stays bare, like
+     the sidebar and handle docking, so the two read as one slab. */
   box-shadow:
     inset 0 1px 0 var(--bevel-light),
     inset 0 -1px 0 var(--bevel-groove),
@@ -3185,29 +3075,22 @@ html[lang='ja'] .rail-lang-label {
 }
 .places-search input:focus {
   border-color: var(--brass);
-  /* Width stays at the resting value (capped at MAX_W=420 in app.js) so focus
-     never expands past the rail. Compact mode overrides below with a leftward
-     map overlay (room exists there because rail icons have dropped). */
+
+  /* Width stays at the resting value (capped by MAX_W in js/app.js) so focus never expands past the
+     rail; compact mode overrides it below. */
 }
-/* Squeezed search — when the top toolbar narrows, _syncToolbarCompact() in
-   js/app.js sets --search-rest to a continuously-shrinking width so the search
-   yields space FIRST (keeping the layer rail full) down to a ~45px floor — one
-   layer-button wide, at which point the resting box shows only the search glyph.
-   `.toolbar-compact` is added once the resting width drops below full (360px);
-   its job is to switch focus-expansion to a leftward overlay over the map, which
-   is how the collapsed box grows back to a readable width (for its results) on
-   click. The right group is right-anchored, so growing leftward never pushes the
-   zoom/layers controls off-screen. */
+
+/* .toolbar-compact (set by _syncToolbarCompact in js/app.js once the resting width shrinks) makes
+   focus expand leftward over the map. The right group is right-anchored, so growing leftward never
+   pushes the zoom/layers controls off-screen. */
 .toolbar-compact .places-search input:focus {
-  /* Expand leftward until the left edge nears the sky-layer icon (~66px from left).
-     search-right ≈ W − 88, so width = W − 88 − 66 = W − 154. */
+  /* Expands leftward to ~66px from the left edge, near the sky-layer icon; the search's right edge
+     sits at ≈ W − 88, so width = W − 154. */
   width: calc(100vw - 154px);
 }
 
-/* Outer box: the visual slab (background/ring/max-height). Flex column with
-   two children — .places-list (scrollable, flexes to fill) and .places-credit
-   (fixed-size footer) — so the credit line has its own reserved row instead
-   of sticking over results that haven't scrolled into view yet. */
+/* The visual slab. Flex column of .places-list (scrolls, fills) and the fixed-size .places-credit,
+   so the credit has its own row instead of overlapping results that have not scrolled into view. */
 .places-results {
   position: absolute;
   top: 100%;
@@ -3223,11 +3106,11 @@ html[lang='ja'] .rail-lang-label {
   z-index: 2100;
   border-radius: 0 0 4px 4px;
   box-sizing: border-box;
-  /* Clips .places-list / .places-credit (both plain rectangles) to the
-     rounded bottom corners — same technique as .layer-overflow-panel. */
+
+  /* Clips .places-list and .places-credit to the rounded bottom corners. */
   overflow: hidden;
-  /* Top edge is the docking seam with .places-search input above — bare, no
-     ring or bevel, same reasoning as the input's own bottom edge. */
+
+  /* The top edge is the docking seam with the .places-search input: bare, no ring or bevel. */
   box-shadow:
     inset 0 -1px 0 var(--bevel-groove),
     -1px 0 0 var(--gilt-ring),
@@ -3238,8 +3121,8 @@ html[lang='ja'] .rail-lang-label {
 .places-results[hidden] {
   display: none;
 }
-/* The actual scrollable option list — same flex/min-height:0 pattern as
-   .star-scroll (fixed header/footer + scrolling middle). */
+
+/* Same flex/min-height:0 pattern as .star-scroll. */
 .places-list {
   overflow-y: auto;
   flex: 1 1 auto;
@@ -3288,8 +3171,7 @@ html[lang='ja'] .rail-lang-label {
   cursor: default;
 }
 
-/* Celestial-object results — prefixed by a category glyph. House style is
-   locked monochrome + one brass accent; categories distinguished by glyph. */
+/* Prefixed by a category glyph; categories differ by glyph only. */
 .places-results .search-badge {
   flex: 0 0 auto;
   width: 1.15em;
@@ -3304,7 +3186,6 @@ html[lang='ja'] .rail-lang-label {
   color: var(--gilt-bright);
 }
 
-/* Place name line in right sidebar — panel title, matches left "Eclipse events" */
 .place-name {
   font-size: var(--fs-title);
   font-weight: var(--fw-medium);
@@ -3316,25 +3197,21 @@ html[lang='ja'] .rail-lang-label {
   text-overflow: ellipsis;
 }
 
-/* Coordinates — secondary display below place name */
 .coords-dms {
   font-size: var(--fs-sub);
   color: var(--text-secondary);
   font-variant-numeric: tabular-nums;
-  /* No bottom margin: .coords-text must be exactly the two text lines so the
-     locate arrow centres precisely; gap to the divider comes from
-     .sidebar-section padding-bottom. */
+
+  /* No bottom margin: .coords-text MUST be exactly the two text lines so the locate arrow centres;
+     the gap to the divider comes from .sidebar-section padding-bottom. */
 }
 
-/* Two-line text block (place name + coords); min-width:0 lets the place name's
-   nowrap+ellipsis truncate inside the flex row. */
+/* min-width:0 lets the place name's nowrap+ellipsis truncate inside the flex row. */
 .coords-text {
   flex: 1 1 auto;
   min-width: 0;
 }
 
-/* Place name + coords are independently clickable (fly + open compass).
-   Hover matches the sidebar's other jump-links: accent-gold + underline. */
 .coords-section #place-name-line,
 .coords-section .coords-dms {
   cursor: pointer;
@@ -3346,8 +3223,6 @@ html[lang='ja'] .rail-lang-label {
   text-underline-offset: 2px;
 }
 
-/* "Locate me" button — right of the coords header, vertically centred via the
-   flex row. Transparent, brass on hover (matches .attr-github). */
 .geo-locate-btn {
   flex: 0 0 auto;
   padding: 2px;
@@ -3384,8 +3259,6 @@ html[lang='ja'] .rail-lang-label {
   }
 }
 
-/* Toast for geolocation feedback (denied / unavailable / timeout / unsupported).
-   Mirrors #time-toast. */
 #geo-toast {
   position: fixed;
   top: 80px;
@@ -3411,8 +3284,7 @@ html[lang='ja'] .rail-lang-label {
   transform: translateY(0);
 }
 
-/* GeoNames attribution — a fixed footer row (.places-results flex child),
-   not part of the scrollable .places-list, so it never overlaps results. */
+/* A fixed footer row (flex child of .places-results), outside the scrolling .places-list. */
 .places-results .places-credit {
   display: block;
   flex: 0 0 auto;
@@ -3440,38 +3312,24 @@ html[lang='ja'] .rail-lang-label {
   }
 }
 
-/* Hide eclipse debug panel */
 #dc-panel {
   display: none !important;
 }
 
-/* Bottom rail — two responsive tiers:
-   • ≥769px  : full single row, all jump buttons (incl. ±1y/±1m) stay visible.
-   • ≤768px  : collapsible bottom-drawer (see next block). */
+/* ---- Narrow Screens ---- */
 
-/* ---- Narrow Screens (≤768px): Rail as a Collapsible Drawer ---- */
-
-/* Layout:
-   • Collapsed (default): row 1 = the 24h timeline (full width); row 2 = Now (left)
-     · date/time readout (centre) · language (right).
-   • Expanded (tap #tc-handle): adds row 3 = -1y -1m -1d -1h [play] +1h +1d +1m +1y.
-   • The speed selector and lunar/phase are never shown on narrow screens.
-   The wide nested control groups are flattened with `display: contents` so every
-   atom (play / Now / language / each jump) becomes a direct flex child of
-   .rail-inner and can be placed by `order` across the original nesting — no DOM
-   restructuring or duplicated buttons. State is persisted (sessionStorage) in
-   js/app.js (_setRailExpanded). The date/time readout stays click-to-edit in both
-   states, so the date is still settable while collapsed. */
+/* Collapsed: row 1 = the 24h timeline; row 2 = Now, readout, language. Expanded (#tc-handle) adds
+   row 3 = jump buttons and play. `display: contents` flattens the nested control groups so every
+   atom is a flex child of .rail-inner and `order` can place it across the original nesting. */
 @media (max-width: 768px) {
-  /* overflow-x:clip clips horizontally without creating a block-formatting context,
-     so overflow-y:visible is respected — the handle notch can protrude above. */
+  /* overflow-x: clip does not create a block formatting context, so overflow-y: visible holds and
+     the handle notch can protrude above. */
   .rail {
     overflow-x: clip;
     overflow-y: visible;
     height: auto;
   }
 
-  /* Flatten the wide nesting so each control is an orderable flex child. */
   .rail-ctrl,
   .rail-row1,
   .rail-row2,
@@ -3481,11 +3339,8 @@ html[lang='ja'] .rail-lang-label {
     display: contents;
   }
 
-  /* Drop the +/- zoom control on phones: pinch and double-tap already cover
-     zooming, and removing it hands the freed top-right width to the search box
-     (its resting width is driven from the measured toolbar geometry in
-     _syncToolbarCompact, js/app.js, so it reclaims the space automatically).
-     The search-to-layers gap widens to match the 12px screen-edge inset. */
+  /* The +/- control is dropped on phones (pinch and double-tap zoom); the freed width goes to the
+     search box. The search-to-layers gap widens to match the 12px screen-edge inset. */
   .leaflet-control-zoom {
     display: none;
   }
@@ -3493,10 +3348,8 @@ html[lang='ja'] .rail-lang-label {
     gap: 12px;
   }
 
-  /* Narrow: focused search expands further left so its (and the dropdown's) left
-     edge lines up with the left edge of the layer toggle rail (.layer-toggle-root).
-     --search-focus = measured searchRight − railLeft (js/app.js _syncToolbarCompact),
-     so the alignment stays exact regardless of control widths or the edge inset. */
+  /* --search-focus (_syncToolbarCompact, js/app.js) = searchRight − railLeft, so the focused
+     search's left edge lines up with .layer-toggle-root regardless of control widths. */
   .toolbar-compact .places-search input:focus {
     width: var(--search-focus);
   }
@@ -3515,21 +3368,15 @@ html[lang='ja'] .rail-lang-label {
   }
   .rail-moon {
     display: none;
-  } /* drop lunar/phase on narrow */
+  }
   .rail-rates,
   .rail-rate-sep {
     display: none;
-  } /* speed never shown on narrow */
+  }
 
-  /* Row 1: the 24h timeline, shortened and centred so its ends line up with the
-     Now (left) and language (right) of row 2 below. It can no longer use
-     flex:0 0 100% (that would span full width); a narrower width means the flex
-     line isn't filled, so .rail-break-row1 (full-width, zero-height) follows it
-     to force row 2 onto the next line. */
-  /* Fixed timeline width ≈ 1.5× the row-2 group span (Now-left → English-right),
-     centred so it overflows symmetrically past the group. max-width caps it on
-     phones. translateY drops the whole timeline a few px AND tightens the visual
-     gap to the Now row below (translate doesn't affect layout). */
+  /* Row 1: a timeline narrower than a full row leaves the flex line unfilled, so .rail-break-row1
+     (full-width, zero-height) follows it and forces row 2 onto the next line. It is centred and
+     overflows the row-2 group symmetrically; translateY tightens the gap to the Now row. */
   .scale {
     order: 0;
     flex: 0 0 auto;
@@ -3539,11 +3386,9 @@ html[lang='ja'] .rail-lang-label {
     height: 24px;
     transform: translateY(-2px);
   }
-  /* The day/night wash bands are bottom-anchored (inset bottom), the axis
-     (.scale-base) top-anchored at y=18. At the shrunk 24px height the base
-     bottom inset of 12 lands the band bottom at y=12 — 6px shy of the axis, so
-     the glow no longer reaches it. Re-anchor the bottom to 24−18=6 so the band
-     bottom sits back on the axis, as it does at the wide 30px height. */
+
+  /* The wash bands are bottom-anchored and the axis (.scale-base) top-anchored at y=18; at the
+     shrunk 24px height a bottom inset of 24 − 18 = 6 puts the band bottom on the axis. */
   .scale-wash,
   .scale-daylight {
     inset: 5px 0 6px;
@@ -3556,17 +3401,9 @@ html[lang='ja'] .rail-lang-label {
     margin: 0;
   }
 
-  /* Row 2: Now │ date/time │ language as a natural-width group, centred (the
-     date dominates the width, so flex:1 thirds would just shove Now/language to
-     the screen edges — instead we let the trio size to content and centre it,
-     pulled in from both edges). Symmetric horizontal padding on Now and language
-     keeps each roughly equidistant from the group edge and its divider.
-     Dividers via border-left (no extra DOM). */
-  /* All four internal gaps come out at 12px: A(Now→div1)=col-gap(8)+nowMarginR(4),
-     B(div1→date)=readPadL(12), C(tz→div2)=readPadR(4)+col-gap(8), D(div2→lang)=
-     langPadL(12). #tc-now carries margin-right rather than padding-right so its
-     brass border-bottom (the "now" highlight) stays flush with the text instead of
-     stretching past it. */
+  /* Row 2: Now │ date/time │ language sizes to its content and is centred; dividers are
+     border-left. All four internal gaps are 12px. #tc-now carries margin-right, not
+     padding-right, so its brass border-bottom stays flush with the text. */
   #tc-now {
     order: 2;
     flex: 0 0 auto;
@@ -3582,6 +3419,7 @@ html[lang='ja'] .rail-lang-label {
     padding-left: 12px;
     padding-right: 4px;
   }
+
   /* width:auto undoes the wide rule's width:100%. */
   .rail-lang {
     order: 4;
@@ -3592,9 +3430,8 @@ html[lang='ja'] .rail-lang-label {
     padding-left: 12px;
   }
 
-  /* Row 3 (expanded only): -1y -1m -1d -1h [play] +1h +1d +1m +1y, centred.
-     .rail-break is a full-width zero-height flex break that forces this row
-     onto its own line under the readout. */
+  /* Row 3 (expanded only): jump buttons and play, centred. .rail-break is a full-width zero-height
+     flex break that puts the row on its own line. */
   .rail-break {
     order: 5;
     flex: 0 0 100%;
@@ -3628,8 +3465,8 @@ html[lang='ja'] .rail-lang-label {
   .rail-jump[data-jump='+1y'] {
     order: 14;
   }
-  /* Normalise row-3 box heights so play SVG icon and jump text share the same
-     baseline — both become 28px inline-flex cells with centred content. */
+
+  /* Row-3 boxes are 28px inline-flex cells so the play icon and the jump text share a baseline. */
   #tc-play,
   .rail-jump {
     height: 22px;
@@ -3638,8 +3475,6 @@ html[lang='ja'] .rail-lang-label {
     justify-content: center;
   }
 
-  /* Collapsed (no .rail-expanded): hide play + non-Now jumps + the row break,
-     leaving just the timeline and the Now / readout / language row. */
   #time-bar:not(.rail-expanded) #tc-play,
   #time-bar:not(.rail-expanded) .rail-jump:not(.rail-jump-now),
   #time-bar:not(.rail-expanded) .rail-break {
@@ -3648,21 +3483,17 @@ html[lang='ja'] .rail-lang-label {
   #time-bar.rail-expanded .rail-break {
     display: block;
   }
-  /* The zero-height .rail-break forms its own wrap line, so the container's
-     row-gap (6px) is charged twice between row2 and row3 (row2→break→row3) — and
-     in a row-wrap flex that doubled gap can't be undone with a margin on the
-     break. Instead pull the whole row-3 line up with a uniform negative margin on
-     its items (not the Now button, which lives in row2). This also shrinks the
-     flex content height, so the bottom-anchored rail just gets shorter and the
-     row3→bottom-edge gap is preserved. */
+
+  /* The zero-height .rail-break is its own wrap line, so row-gap is charged twice between rows 2
+     and 3 and a margin on the break cannot undo it. Pull row 3 up with a negative margin on its
+     items instead (not Now, which is in row 2). */
   #time-bar.rail-expanded #tc-play,
   #time-bar.rail-expanded .rail-jump:not(.rail-jump-now) {
     margin-top: -6px;
   }
 
-  /* Handle: external notch tab sitting above the rail's top border.
-     Absolute-positioned with negative top so it protrudes above .rail;
-     overflow-x:clip + overflow-y:visible on .rail allows this. */
+  /* External notch tab above the rail's top border; needs overflow-x: clip and overflow-y: visible
+     on .rail. */
   .rail-handle {
     display: flex;
     position: absolute;
@@ -3673,13 +3504,10 @@ html[lang='ja'] .rail-lang-label {
     height: 18px;
     align-items: center;
     justify-content: center;
-    /* Carry the same lapidary surface as the side tabs (.sidebar-toggle) and the
-       layer/search chrome: grain+hatch texture over the rail's own fill (kept as
-       --bg-rail, not the overlay tint, since the tab is part of the rail it grows
-       out of), plus a chiseled bevel + gilt-ring edge in place of a flat hairline.
-       The side tabs protrude sideways; this one protrudes UP, so the exposed edges
-       are top/left/right and the bottom is the seam with the rail (no ring/groove
-       there — the ::after apron below covers it). */
+
+    /* Same surface as the side tabs, on --bg-rail (the tab is part of the rail). It protrudes
+       up, so top/left/right carry the ring; the bottom is the seam with the rail, covered by the
+       ::after apron. */
     background-color: var(--bg-rail, #242628);
     background-image: var(--surface-texture);
     border: 0;
@@ -3693,19 +3521,17 @@ html[lang='ja'] .rail-lang-label {
       1px 0 0 var(--gilt-ring);
     cursor: pointer;
     color: var(--text-mid, #9aa0aa);
-    /* Hidden until the rail body is hovered (or the tab focused/expanded), so it
-       doesn't cover the map/attribution. While hidden, pointer-events:none lets
-       clicks fall through to the Leaflet link beneath and stops a hover over the
-       protruding area from triggering .rail:hover (the tab is a .rail descendant,
-       so hovering it would otherwise reveal it on top of the link). */
+
+    /* Hidden until the rail is hovered (or the tab focused/expanded). pointer-events: none while
+       hidden lets clicks reach the Leaflet link beneath and stops the protruding area from
+       triggering .rail:hover (the tab is a .rail descendant). */
     opacity: 0;
     pointer-events: none;
     transition: opacity 0.18s ease;
   }
-  /* Pure-background apron under the tab: covers the rail's bright top edge
-     (border-top + bevel) for the tab's width, with NO side borders, so there
-     are no vertical "feet" extending into the rail. Belongs to the handle, so it
-     fades with it — when the tab is hidden there's no seam to cover anyway. */
+
+  /* Background-only apron under the tab covers the rail's bright top edge for the tab's width,
+     with no side borders so no vertical feet reach into the rail. It fades with the handle. */
   .rail-handle::after {
     content: '';
     position: absolute;
@@ -3730,7 +3556,8 @@ html[lang='ja'] .rail-lang-label {
     height: auto;
     transition: transform 0.2s ease;
   }
-  /* Rotation on inner icon; translateX lives on parent — no interference. */
+
+  /* Rotation on the inner icon; translateX lives on the parent. */
   #time-bar.rail-expanded .rail-handle-icon {
     transform: rotate(180deg);
   }
@@ -3738,24 +3565,13 @@ html[lang='ja'] .rail-lang-label {
 
 @media (max-width: 768px) {
   .sidebar {
-    /* Narrower than the viewport so a strip of map stays visible on the
-       map-facing side and the panel no longer crowds the bottom rail handle.
-       312px ≈ screen−88px at 400px (Xiaomi 15), leaving ~88px map gutter vs 60px
-       at the old 340px — both panels open are mutually exclusive on mobile, but
-       the gutter also determines how far the closed-side handle sits from the
-       open-side handle. Material phone drawer: screen−56dp, max 280dp; data panels
-       can run slightly wider, so 312px is the widest that still respects gutter. */
+    /* Narrower than the viewport so a strip of map stays visible on the map-facing side. */
     width: min(86vw, 312px);
   }
 
-  /* On mobile both sidebars are mutually exclusive (JS closes the other when one
-     opens), but both handles remain visible — the open panel's handle protrudes
-     into the narrow gutter exactly where the closed panel's handle sits. At
-     top:50% both handles share the same y-band, creating a ≥8×76px overlap at
-     400px. Staggering them ±44px apart gives 88px center spacing, exceeding the
-     76px hit-box height (60px handle + 2×8px ::after inset), so they never
-     overlap regardless of which side is open. Left handle moves up; right moves
-     down — keeps both within the visible panel span even for short panel content. */
+  /* Both handles stay visible on mobile; at top:50% they would overlap. Staggering them ±44px gives
+     88px centre spacing, above the 76px hit-box height (60px handle + 2×8px ::after inset). Left
+     moves up, right moves down. */
   .sidebar--left .sidebar-toggle {
     top: calc(50% - 44px);
   }
@@ -3764,16 +3580,9 @@ html[lang='ja'] .rail-lang-label {
     top: calc(50% + 44px);
   }
 
-  /* Mobile exclusivity is enforced via JS (setSidebar closes the other side
-     when one opens). Visual rules above already animate via transform. */
-
-  /* Planets & Comets body-chip filter: on the narrow drawer the ~12 seals no
-     longer fit on one row, so instead of wrapping to a second line the strip
-     scrolls horizontally. Chips lock their width (flex: none) so they overflow
-     rather than squeeze; the native bar is hidden and both edges fade to signal
-     the row can be swiped left/right. */
-  /* Eclipse forecast label swap: show the short form so Romance-language labels
-     (e.g. fr "Prochaine solaire totale/annulaire") fit in the compressed panel. */
+  /* Body-chip filter: the seals do not fit one row, so the strip scrolls horizontally. Chips
+     keep their width (flex: none) and overflow; the native scrollbar is hidden. */
+  /* Show the short label form so Romance-language labels fit in the compressed panel. */
   .ecl-lbl-full {
     display: none;
   }
@@ -3784,25 +3593,22 @@ html[lang='ja'] .rail-lang-label {
 
   .list-filter-row.pev-filter-bodies {
     flex-wrap: nowrap;
-    /* Making the row a scroll container drops its automatic min-height to 0, so
-       the height-capped flex column above would crush the 26px seals to a sliver
-       and clip them. Refuse vertical shrink; the row keeps its natural one-seal
-       height (matching the wide-screen row), and the event list below absorbs the
-       column's overflow through its own scroll. */
+
+    /* A scroll container's automatic min-height is 0, so the height-capped flex column would
+       crush the seals. Refuse vertical shrink; the event list below absorbs the overflow by
+       scrolling. */
     flex-shrink: 0;
     overflow-x: auto;
     -webkit-overflow-scrolling: touch;
     overscroll-behavior-x: contain;
     scrollbar-width: none;
-    /* The scrollbar is hidden, so a mouse has no handle: a press-drag scrolls the
-       row instead (wired in _wirePevDragScroll, js/sidebar.js). grab/grabbing cue
-       the affordance; touchscreens ignore cursor and pan natively. */
+
+    /* The scrollbar is hidden, so a press-drag scrolls the row (_wirePevDragScroll, js/sidebar.js);
+       grab/grabbing cue it. Touchscreens ignore cursor and pan natively. */
     cursor: grab;
-    /* Edge fade signals "more chips this way". It must be honest: a faded edge
-       promises hidden neighbours, so each side fades only while the row can still
-       scroll toward it. _wirePevDragScroll toggles pev-fade-l/r from scrollLeft;
-       an un-toggled side keeps width 0 (transparent 0 → #000 0px = no fade), so a
-       scrolled-to-the-end edge shows its chip flush, not ghosted. */
+
+    /* Each edge fades only while the row can still scroll toward it (_wirePevDragScroll toggles
+       pev-fade-l/r); an un-toggled side keeps width 0, so an end chip shows flush. */
     --pev-fade-l: 0px;
     --pev-fade-r: 0px;
     -webkit-mask-image: linear-gradient(
@@ -3832,49 +3638,111 @@ html[lang='ja'] .rail-lang-label {
   .pev-filter-bodies .pev-body-chip {
     flex: 0 0 auto;
   }
-  /* While a mouse drag is in progress: switch to the closed-hand cursor and
-     suppress glyph selection so the drag never paints a text selection. */
+
+  /* Closed-hand cursor during a mouse drag; selection is suppressed so the drag never paints
+     one. */
   .list-filter-row.pev-filter-bodies.pev-dragging {
     cursor: grabbing;
     user-select: none;
   }
 }
 
-/* =========================================================================
-   Sky layer (恒星 + IAU 星座 + 中国星官)
-   ========================================================================= */
+/* ---- Sky Layer ---- */
 
-/* Sky button: a coloured top border distinguishes the current mode. */
+/* A coloured top border marks the current sky mode. Set only the colour: every rail button
+   already reserves a transparent 2px top border. */
 .layer-btn[data-sky-state='stars'] {
-  border-top: 2px solid #e7e3da;
+  border-top-color: #e7e3da;
 }
 .layer-btn[data-sky-state='iau'] {
-  border-top: 2px solid #7aa9ff;
+  border-top-color: #7aa9ff;
 }
 .layer-btn[data-sky-state='cn'] {
-  border-top: 2px solid #ffb18a;
+  border-top-color: #ffb18a;
 }
 
-/* Force all-serif on Leaflet container to override its default sans */
+/* ---- Eclipse Layer ---- */
+
+/* Top border marks the live-shadow mode, as on the sky button: gold for the hatched fill,
+   parchment for contours only, none when the live shadow is hidden. */
+.layer-btn[data-eclipse-state='fill'] {
+  border-top-color: #d6aa5c;
+}
+.layer-btn[data-eclipse-state='plain'] {
+  border-top-color: #d8cfb5;
+}
+
+/* ---- Cloud Layer ---- */
+
+/* Top border marks the climatology record, as on the sky button: parchment for MODIS MODCF, blue
+   for ECMWF ERA5. */
+.layer-btn[data-cloud-state='modcf'] {
+  border-top-color: #e7e3da;
+}
+.layer-btn[data-cloud-state='era5'] {
+  border-top-color: #7fb3e0;
+}
+
 .leaflet-container {
   font-family: var(--font-serif);
 }
 
-/* Never show the browser's focus outline on clickable map vectors/markers
-   (celestial bodies, eclipse curves, labels, …). The outline traces the
-   element's bounding box, so a clicked disc renders an ugly square. Every
-   interactive Leaflet layer carries .leaflet-interactive — SVG paths AND
-   divIcon markers — so this single rule covers all cases. Real keyboard
-   controls (search input, rail handle) are not .leaflet-interactive and keep
-   their own focus styling. */
+/* Suppresses the bounding-box focus outline on clickable map vectors and markers, all of which
+   carry .leaflet-interactive. Keyboard controls (search input, rail handle) do not, and keep their
+   own focus styling. */
 .leaflet-interactive:focus {
   outline: none;
 }
 
-/* Constellation/xingguan name labels — divIcon markers, not Leaflet
-   tooltips, so we control positioning fully. Serif text with the engraved
-   soft-halo treatment: separation from the starfield comes from the halo,
-   legibility on the day side is moot (deep-sky labels sit under the veil). */
+/* One-shot fade-in for sky pieces that enter the map when a zoom or pan settles. Only the start
+   keyframe is given: the fade ends on the element's own opacity, including a hide rule's 0. */
+@keyframes sky-reveal {
+  from {
+    opacity: 0;
+  }
+}
+
+.sky-reveal {
+  animation: sky-reveal 0.38s ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sky-reveal {
+    animation: none;
+  }
+}
+
+/* A zoom gate closing on a settle fades its layers to 0 before sky.js removes them. Below z5 the
+   label pane holds only z4-gated labels, so the z4 gate fades it as one layer. */
+.sky-gate-out-z4 .leaflet-sky-labels-drift-pane,
+.sky-gate-out-z4 .leaflet-sky-bounds-pane,
+.sky-gate-out-z5 .dso-label,
+.sky-gate-out-z5 .leaflet-dso-canvas-pane {
+  opacity: 0 !important;
+  transition: opacity 0.38s ease-out;
+}
+
+/* New SVG paths fade inside a twin <svg> in this box. Leaflet's rules match direct pane children
+   only, so position and pointer rules are restated. */
+.sky-reveal-box {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+}
+
+.sky-reveal-box > svg {
+  position: absolute;
+  left: 0;
+  top: 0;
+}
+
+.sky-reveal-box path.leaflet-interactive {
+  pointer-events: visiblePainted;
+}
+
+/* Constellation and xingguan name labels are divIcon markers, not Leaflet tooltips, so positioning
+   is fully controlled. The halo separates them from the starfield. */
 .sky-label {
   font-family: var(--font-serif);
   font-size: 17px;
@@ -3886,8 +3754,8 @@ html[lang='ja'] .rail-lang-label {
   user-select: none;
   font-weight: 500;
   letter-spacing: 0.02em;
-  /* Center the label on its anchor — Leaflet places divIcon's top-left at
-     the latlng; we shift back by 50% in both axes. */
+
+  /* Leaflet places a divIcon's top-left at the latlng; shift back 50% on both axes to centre it. */
   transform: translate(-50%, -50%);
   display: inline-block;
 }
@@ -3898,9 +3766,9 @@ html[lang='ja'] .rail-lang-label {
   pointer-events: auto;
   cursor: pointer;
 }
-/* CJK constellation names read as inscriptions, not book type: characters set
-   sparsely (stele-title spacing) at regular weight. Kana names run long, so ja
-   gets a narrower tracking than zh. */
+
+/* CJK names are set sparsely (stele-title spacing) at regular weight; ja gets narrower tracking
+   than zh because kana names run long. */
 :lang(zh) .sky-label-iau,
 :lang(ja) .sky-label-iau {
   font-style: normal;
@@ -3923,16 +3791,16 @@ html[lang='ja'] .rail-lang-label {
 .sky-label-cn:hover {
   color: var(--gilt-bright, #d6b884);
 }
-/* Smaller / dimmer style for IAU rank-3 constellations (Apus, Crux, Vela, …)
-   so the rank-1/2 majors stay visually dominant when both are present. */
+
+/* Rank-3 IAU constellations (Apus, Crux, Vela, …): smaller and dimmer so rank 1/2 stay dominant. */
 .sky-label-iau-dim {
   font-size: 15px;
   opacity: 0.8;
   font-weight: 400;
 }
-/* Smaller style for individual xingguan (rank 3: 五车、南船、北斗, …)
-   so mansions (rank 1) and enclosure walls (rank 2) stay dominant. Tighter
-   tracking than the majors: minor labels cluster densely. */
+
+/* Individual xingguan (rank 3, e.g. 五车 = Wuche): smaller, with tighter tracking since minor labels
+   cluster densely. */
 .sky-label-cn-minor {
   font-size: 13px;
   opacity: 0.8;
@@ -3940,9 +3808,8 @@ html[lang='ja'] .rail-lang-label {
   letter-spacing: 0.1em;
 }
 
-/* Per-star name labels (Sirius / 天狼星, etc). The offset that keeps the text
-   beside the star (clear of its glow) is applied in JS via iconAnchor/margins,
-   sized to the glow's outer radius — see updateStarLabels in js/sky.js. */
+/* Per-star name labels (e.g. Sirius). The JS offset (updateStarLabels, js/sky.js) clears
+   the glow. */
 .sky-label-star {
   font-family: var(--font-serif);
   font-size: 13px;
@@ -3951,16 +3818,15 @@ html[lang='ja'] .rail-lang-label {
   letter-spacing: 0.02em;
   text-shadow: var(--engraved-shadow);
 }
-/* Cross-source label overlap hider — set by js/label-collider.js after a
-   sweep finds the label has lost a collision against a higher-priority one.
-   visibility:hidden keeps the DOM node alive (so Leaflet/sky.js caches stay
-   intact) and stops pointer events; next sweep can revert it. */
+
+/* Set by js/label-collider.js when a label loses a collision. visibility:hidden keeps the DOM node
+   alive (so marker caches stay intact) and blocks pointer events. */
 .label-occluded {
   visibility: hidden;
 }
-/* Deep-sky label hidden because its screen box touches the daylight veil
-   (sunAlt > 0°). Hides the whole label instead of letting the night-clip
-   path slice it at the terminator. Set/cleared by js/label-collider.js. */
+
+/* Deep-sky label whose screen box touches the daylight veil: hidden whole rather than sliced by the
+   night-clip path at the terminator. Set by js/label-collider.js. */
 .label-veil-hidden {
   visibility: hidden;
 }
@@ -3981,9 +3847,8 @@ html[lang='ja'] .rail-lang-label {
   color: #ddd9cf;
 }
 
-/* Great-circle line far-end straddle label: "To <name>" (inner) + "Az X°"
-   (outer) flanking the line's end point, rotated along the line. The wrapper is
-   a Leaflet divIcon — strip its default white box so only the text shows. */
+/* Far-end label of a great-circle line: "To <name>" (inner) and "Az X°" (outer). The divIcon
+   wrapper's default white box is stripped so only the text shows. */
 .gc-end-label {
   background: none;
   border: none;
@@ -4022,20 +3887,14 @@ html[lang='ja'] .rail-lang-label {
   font-weight: 400;
 }
 
-/* Constellation-line groove lighting: the dark casing rides 0.7px above the
-   lit stroke (light falls from the top of the plate), so the pair reads as an
-   incision with a shaded upper lip rather than a light line with a symmetric
-   dark outline. SVG paths accept CSS transforms; Leaflet's own pane transform
-   composes on top during zoom animation. */
+/* The dark casing rides 0.7px above the lit stroke (light falls from the top), so the pair reads as
+   an incision. Leaflet's pane transform composes on top of this CSS transform during zoom. */
 .sky-line-iau-shadow,
 .sky-line-cn-shadow {
   transform: translateY(-0.7px);
 }
 
-/* Enlarge the click hit area for sky-star CircleMarkers: every SVG path
-   in the sky-stars pane participates in hit testing even where its stroke
-   is invisible (we set a transparent stroke up to 8 px in buildStars). */
-/* Screen blend gives star dots an additive point-light feel on the dark canvas */
+/* Screen blend: additive point-light look on the dark canvas. */
 .leaflet-sky-glow-pane {
   mix-blend-mode: screen;
 }
@@ -4057,29 +3916,19 @@ html[lang='ja'] .rail-lang-label {
   cursor: pointer;
 }
 
-/* When the daylight veil is on the map, body halos and glares (the styled
-   inner divs of .star-glow / .star-glare divIcons) blend into the bright
-   white background via screen() instead of stacking as warm orange blobs.
-   On dark night-side regions, screen(src, ~0) ≈ src, so glows there are
-   unaffected. Toggled by document.body.classList in map.js _setDayMode. */
+/* With the daylight veil on, halos and glares blend via screen() into the bright background
+   rather than stacking as warm blobs; on the dark night side screen(src, ~0) ≈ src, so glows are
+   unaffected. Toggled from _setDayMode (js/map.js). */
 body.day-mask-active .star-glow > div,
 body.day-mask-active .star-glare > div {
   mix-blend-mode: screen;
 }
 
-/* Moonlight mask — milky veil over the moon-up hemisphere. Canvas-rendered
-   (veil-canvas-layer.js): the cool milky #eef2f5 fill at brightness-modulated
-   alpha provides the veil colour, and its two altitude bands (apparent horizon
-   + a −3° soft band) feather the moonset edge. The "frosted" softening (the old
-   per-polygon feGaussianBlur stdDeviation 3) is restored as a CSS blur on the
-   moonlight canvas element (VeilCanvasLayer blur option) — unlike the SVG
-   filter it reads only this layer's own pixels and bakes into one texture, so
-   the zoom tween just transforms it instead of re-rasterizing every frame. */
+/* The moonlight veil is canvas-rendered (js/veil-canvas-layer.js); its frosted softening is a
+   CSS blur on the canvas: that reads only this layer's pixels and bakes into one texture, so the
+   zoom tween just transforms it. */
 
-/* Star detail popup (replaces the former sidebar-right star panel). Brought
-   into the chiseled-slab family: same fill/texture/ring/bevel recipe as the
-   other floating panels — no more frosted-glass blur, which was a pre-
-   lapidary leftover and the odd one out against every other surface. */
+/* Same fill, texture, ring and bevel recipe as the other floating panels. */
 .leaflet-popup.sky-star-popup .leaflet-popup-content-wrapper {
   background: var(--bg-overlay);
   background-image: var(--surface-texture);
@@ -4093,22 +3942,21 @@ body.day-mask-active .star-glare > div {
     0 6px 24px rgba(0, 0, 0, 0.45);
 }
 .leaflet-popup.sky-star-popup .leaflet-popup-content {
-  margin: 8px 0; /* horizontal inset moved into the children so .star-scroll's
-                    scrollbar can reach the card's outer right edge */
+  /* Horizontal inset lives in the children so .star-scroll's scrollbar reaches the card's outer
+     right edge. */
+  margin: 8px 0;
   min-width: 220px;
 }
-/* Rotated-square pointer: same fill/texture as the card it hangs off of, plus
-   a matching gilt ring so the point reads as the card's own carved corner
-   rather than a separate glued-on wedge. Ring via box-shadow (not border) so
-   the 17px square's geometry — and the -10px margin that aims its point —
-   is untouched. */
+
+/* Gilt ring via box-shadow, not border, so the 17px square's geometry and the -10px margin that
+   aims its point stay untouched. */
 .leaflet-popup.sky-star-popup .leaflet-popup-tip {
   background: var(--bg-overlay);
   background-image: var(--surface-texture);
   box-shadow: 0 0 0 1px var(--gilt-ring);
 }
 
-/* ---- Asterism Layer (Hover-Reveal Celestite Overlay) ---- */
+/* ---- Asterism Layer ---- */
 .aster-line {
   stroke: var(--asterism);
   stroke-width: 1.5;
@@ -4164,32 +4012,66 @@ body.day-mask-active .star-glare > div {
     transition: none;
   }
 }
+
+/* The cross is two strokes, so its weight is font-independent and it centres in its hit square. */
 .leaflet-popup.sky-star-popup .leaflet-popup-close-button {
-  color: var(--text-mid, #9aa0aa);
-  padding: 6px 8px 0 0;
+  top: 5px;
+  right: 5px;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border-radius: 3px;
+  color: var(--text, #e8eef7);
+  opacity: 0.75;
 }
-.leaflet-popup.sky-star-popup .leaflet-popup-close-button:hover {
+.leaflet-popup.sky-star-popup .leaflet-popup-close-button > span {
+  display: none;
+}
+.leaflet-popup.sky-star-popup .leaflet-popup-close-button::before,
+.leaflet-popup.sky-star-popup .leaflet-popup-close-button::after {
+  content: '';
+  position: absolute;
+  left: 6px;
+  top: 12px;
+  width: 14px;
+  height: 1.6px;
+  border-radius: 1px;
+  background: currentColor;
+  transform: rotate(45deg);
+}
+.leaflet-popup.sky-star-popup .leaflet-popup-close-button::after {
+  transform: rotate(-45deg);
+}
+.leaflet-popup.sky-star-popup .leaflet-popup-close-button:hover,
+.leaflet-popup.sky-star-popup .leaflet-popup-close-button:focus-visible {
   color: var(--brass, #b39468);
+  opacity: 1;
+  background: rgba(255, 255, 255, 0.07);
 }
 .leaflet-popup.sky-star-popup .star-panel {
   padding: 0;
 }
-/* Split the card into a fixed header (name + identifiers, above the first
-   divider) and an independently scrolling body (.star-scroll, holding the
-   info-blocks). The height cap lives on .star-panel itself — the flex column —
-   so the flex children resolve heights without depending on parent propagation. */
+
+/* Fixed header (name and identifiers, above the first divider) over an independently scrolling body
+   (.star-scroll). The height cap lives on .star-panel, the flex column. --popup-room is set only
+   when no side of the pin has room for the whole card. */
 .leaflet-popup.sky-star-popup .star-panel {
   display: flex;
   flex-direction: column;
   min-height: 0;
-  max-height: 33vh;
+  max-height: min(33vh, var(--popup-room, 100vh));
 }
 .leaflet-popup.sky-star-popup .star-panel > .star-name,
 .leaflet-popup.sky-star-popup .star-panel > .star-meaning,
 .leaflet-popup.sky-star-popup .star-panel > .star-ids {
-  flex: 0 0 auto; /* fixed header: never scrolls, never shrinks */
+  flex: 0 0 auto;
   padding-left: 12px;
   padding-right: 12px; /* re-apply the horizontal inset removed from popup-content */
+}
+
+/* The first header line keeps clear of the close button. */
+.leaflet-popup.sky-star-popup .star-panel > .star-name {
+  padding-right: 36px;
 }
 .leaflet-popup.sky-star-popup .star-scroll {
   flex: 1 1 auto;
@@ -4198,13 +4080,14 @@ body.day-mask-active .star-glare > div {
   overflow-x: hidden;
   scrollbar-width: thin;
   scrollbar-color: var(--border-hairline, rgba(255, 255, 255, 0.15)) transparent;
-  /* Box reaches the card's inner edges; the scrollbar therefore sits at the
-     card's outer right edge (like the sidebar). padding-right is the visible
-     gap between the text column and the scrollbar. */
+
+  /* The box reaches the card's inner edges so the scrollbar sits at the outer right edge;
+     padding-right is the gap before it. */
   padding-left: 12px;
   padding-right: 12px;
-  border-top: 1px solid rgba(255, 255, 255, 0.08); /* the persistent "first divider" at the header/body seam */
+  border-top: 1px solid rgba(255, 255, 255, 0.08); /* first divider, at the header/body seam */
 }
+
 /* The first info-block carries its own border-top; drop it so the seam isn't doubled. */
 .leaflet-popup.sky-star-popup .star-scroll > .info-block:first-child {
   border-top: none;
@@ -4213,6 +4096,7 @@ body.day-mask-active .star-glare > div {
   padding-left: 12px;
   padding-right: 12px;
 }
+
 /* WebKit thin-scrollbar fallback (scrollbar-width unsupported on older WebKit). */
 .leaflet-popup.sky-star-popup .star-scroll::-webkit-scrollbar {
   width: 6px;
@@ -4231,7 +4115,305 @@ body.day-mask-active .star-glare > div {
   font-size: 12.5px;
 }
 
-/* ---- Viewport-aware popup direction (auto-flip) ---- */
+/* ---- Pin Card ---- */
+/* Charts and rows do not fit the star card's 33vh, so this card grows taller first. */
+.leaflet-popup.sky-star-popup .star-panel.pin-panel {
+  max-height: min(64vh, 560px, var(--popup-room, 100vh));
+}
+
+/* One tab per data layer on, when more than one is. */
+.pin-panel .pp-tabs {
+  flex: 0 0 auto;
+  display: flex;
+  gap: 2px;
+  padding: 0 36px 6px 8px;
+}
+.pin-panel .pp-tab {
+  font: inherit;
+  font-size: 12.5px;
+  color: var(--text-dim);
+  background: none;
+  border: none;
+  border-bottom: 1.5px solid transparent;
+  padding: 2px 6px 3px;
+  cursor: pointer;
+}
+.pin-panel .pp-tab:hover {
+  color: var(--text-primary);
+}
+
+/* Below the tabs the close button sits on the tab row, so the title may run to the right inset. */
+.leaflet-popup.sky-star-popup .pin-panel > .pp-tabs ~ .star-name {
+  padding-right: 12px;
+}
+.pin-panel .pp-tab.is-on {
+  color: var(--brass);
+  border-bottom-color: var(--brass);
+}
+.pin-panel .info-row {
+  grid-template-columns: auto 1fr;
+}
+.pin-panel .cp-sub {
+  color: var(--text-dim);
+  font-size: 12px;
+  margin-left: 4px;
+}
+.pin-panel .cp-note {
+  color: var(--text-dim);
+  font-size: 13px;
+}
+.pin-panel .cp-chart {
+  display: block;
+  overflow: visible;
+}
+.pin-panel .cp-tick {
+  fill: var(--text-dim);
+  font-size: 9.5px;
+  font-variant-numeric: tabular-nums;
+}
+.pin-panel .cp-grid {
+  stroke: rgba(255, 255, 255, 0.08);
+  stroke-width: 1;
+}
+.pin-panel .cp-hit {
+  fill: transparent;
+}
+.pin-panel .cp-now-col {
+  fill: color-mix(in srgb, var(--brass) 14%, transparent);
+}
+
+/* Haloed in the card colour so the grid and lines under it do not cut through the digits. */
+.pin-panel .cp-range-label {
+  fill: var(--accent-gold);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+}
+.pin-panel .cp-band {
+  fill: rgba(141, 176, 212, 0.22);
+}
+.pin-panel .cp-mean,
+.pin-panel .cp-night,
+.pin-panel .cp-rise,
+.pin-panel .cp-set {
+  fill: none;
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.pin-panel .cp-mean {
+  stroke: #c8d6e2;
+}
+.pin-panel .cp-night {
+  stroke: var(--brass);
+  stroke-dasharray: 4 2.5;
+}
+.pin-panel .cp-rise {
+  stroke: var(--sunrise-label);
+}
+.pin-panel .cp-set {
+  stroke: var(--sunset-label);
+}
+.pin-panel .cp-mean-dot {
+  fill: #c8d6e2;
+}
+.pin-panel .cp-night-dot {
+  fill: var(--brass);
+}
+.pin-panel .cp-rise-dot {
+  fill: var(--sunrise-label);
+}
+.pin-panel .cp-set-dot {
+  fill: var(--sunset-label);
+}
+.pin-panel .cp-now-cell {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 1.2;
+}
+.pin-panel .cp-bar-now {
+  stroke: var(--brass);
+  stroke-width: 1.2;
+}
+
+/* Haloed like the range label, so the grid lines do not cut through the digits. */
+.pin-panel .cp-bar-label {
+  fill: var(--text-secondary);
+  font-size: 9.5px;
+  font-variant-numeric: tabular-nums;
+}
+.pin-panel .cp-bar-label-now {
+  fill: var(--accent-gold);
+}
+.pin-panel .cp-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 6px;
+  margin-top: 4px;
+  font-size: 11.5px;
+  color: var(--text-dim);
+}
+.pin-panel .cp-key {
+  display: inline-block;
+  width: 14px;
+  height: 0;
+  border-top: 2px solid;
+  margin-left: 6px;
+}
+.pin-panel .cp-key:first-child {
+  margin-left: 0;
+}
+.pin-panel .cp-key-mean {
+  border-color: #c8d6e2;
+}
+.pin-panel .cp-key-night {
+  border-top-style: dashed;
+  border-color: var(--brass);
+}
+.pin-panel .cp-key-band {
+  height: 8px;
+  border: none;
+  background: rgba(141, 176, 212, 0.35);
+}
+.pin-panel .cp-key-rise {
+  border-color: var(--sunrise-label);
+}
+.pin-panel .cp-key-set {
+  border-color: var(--sunset-label);
+}
+.pin-panel .cp-ramp-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Timeline charts: nights shaded, the real now in brass, the shown instant dashed. */
+.pin-panel .cp-nightbg {
+  fill: rgba(4, 10, 24, 0.55);
+}
+.pin-panel .cp-now-line {
+  stroke: var(--brass);
+  stroke-width: 1.3;
+}
+.pin-panel .cp-at-line {
+  stroke: #fff;
+  stroke-width: 1;
+  stroke-dasharray: 3 2;
+}
+.pin-panel .cp-area {
+  fill: rgba(200, 214, 226, 0.22);
+}
+.pin-panel .cp-mean-ahead {
+  stroke-dasharray: 4 2.5;
+}
+.pin-panel .cp-at-label {
+  fill: var(--text-primary);
+}
+.pin-panel .cp-sym {
+  text-transform: none;
+}
+.pin-panel .cp-tick-small {
+  font-size: 8.5px;
+}
+.pin-panel .cp-key-nightbg {
+  height: 8px;
+  border: none;
+  background: rgba(4, 10, 24, 0.9);
+  outline: 0.5px solid var(--border-hairline);
+}
+.pin-panel .cp-key-now {
+  border-color: var(--brass);
+}
+.pin-panel .cp-key-at {
+  border-top-style: dashed;
+  border-color: #fff;
+}
+
+/* Kp bars use the NOAA scale colours: quiet below 4, active at 4, storm from 5. A bar too
+   low for aurora on the poleward horizon is shaded; a forecast bar is a dashed outline over a
+   faint fill. */
+.pin-panel .cp-kp {
+  stroke-width: 0;
+}
+.pin-panel .cp-kp-quiet {
+  fill: #4f9d6b;
+  stroke: #4f9d6b;
+}
+.pin-panel .cp-kp-active {
+  fill: #d8b23a;
+  stroke: #d8b23a;
+}
+.pin-panel .cp-kp-storm {
+  fill: #d65a3a;
+  stroke: #d65a3a;
+}
+.pin-panel .cp-kp-below {
+  opacity: 0.35;
+}
+.pin-panel .cp-kp-ahead {
+  fill-opacity: 0.25;
+  stroke-width: 1;
+  stroke-dasharray: 2 1.5;
+}
+
+/* Drawn over the bar so the frame keeps full strength when the bar is shaded. */
+.pin-panel .cp-kp-frame {
+  fill: none;
+  stroke: var(--brass);
+  stroke-width: 1.2;
+}
+
+/* Pale sky blue keeps the threshold line distinct from the brass now line and the bar colours. */
+.pin-panel .cp-thresh {
+  stroke: #8fc4ec;
+  stroke-width: 1.3;
+  stroke-dasharray: 4 2.5;
+}
+.pin-panel .cp-key-thresh {
+  border-top-style: dashed;
+  border-color: #8fc4ec;
+}
+
+/* Light pollution: the atlas zones as bands behind the yearly line. */
+.pin-panel .cp-zone {
+  opacity: 0.55;
+}
+.pin-panel .cp-frame {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.12);
+}
+
+/* A dark halo under the line keeps it readable over the pale bands of the brightest zones. */
+.pin-panel .cp-lp-halo {
+  fill: none;
+  stroke: rgba(0, 0, 0, 0.55);
+  stroke-width: 3.6;
+  stroke-linejoin: round;
+}
+.pin-panel .cp-lp-dot-halo {
+  fill: rgba(0, 0, 0, 0.55);
+}
+.pin-panel .cp-lp-line {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 1.4;
+  stroke-linejoin: round;
+}
+.pin-panel .cp-lp-dot {
+  stroke: #fff;
+  stroke-width: 1.2;
+}
+.pin-panel .cp-lp-dot-map {
+  stroke: var(--brass);
+  stroke-width: 2;
+}
+.pin-panel .cp-lp-label-ink {
+  fill: #15181c;
+}
+
+/* ---- Popup Direction ---- */
 .leaflet-popup.sky-star-popup.popup-dir-bottom {
   margin-bottom: 0;
 }
@@ -4265,7 +4447,6 @@ body.day-mask-active .star-glare > div {
   transform: rotate(-90deg);
 }
 
-/* Star detail panel in the right sidebar */
 .star-panel {
   padding: 12px 14px;
   color: var(--text, #e8eef7);
@@ -4321,6 +4502,7 @@ body.day-mask-active .star-glare > div {
   font-size: 14px;
   line-height: 1.6;
 }
+
 /* Keep the label column on one line (en/fr/es terms are long); let the value wrap. */
 .star-panel .info-row .label {
   color: var(--text-dim);
@@ -4333,7 +4515,7 @@ body.day-mask-active .star-glare > div {
   color: var(--accent-gold);
   text-align: right;
 }
-/* Satellite info card — table layout (replaces flex info-row inside sat popup). */
+
 .star-panel .sat-info-table {
   width: 100%;
   border-collapse: collapse;
@@ -4369,7 +4551,7 @@ body.day-mask-active .star-glare > div {
   vertical-align: middle;
 }
 
-/* ---- Constellation boundary styles (§5–6) ---- */
+/* ---- Constellation Boundaries ---- */
 .lyr-const-bounds {
   fill: none;
   stroke: var(--const-bounds, #9aa0b8);
@@ -4380,7 +4562,6 @@ body.day-mask-active .star-glare > div {
   opacity: 0.92;
 }
 
-/* Highlighted constellation cell (§6: gilt stone grid) */
 .cell-fill {
   fill: var(--const-hi-fill);
 }
@@ -4419,22 +4600,21 @@ body.day-mask-active .star-glare > div {
     fill 0.18s ease;
 }
 
-/* Glossary term labels carry a data-gloss definition shown by the custom themed
-   tooltip (js/glossary-tip.js); a help cursor signals that hovering reveals an
-   explanation. data-gloss does not block text selection. */
+/* The help cursor signals a definition (js/glossary-tip.js); data-gloss does not block text
+   selection. */
 [data-gloss] {
   cursor: help;
 }
 
-/* Glossary tooltip — a "definition card", deliberately distinct from the flat
-   .map-context-menu: solid deep background, brass left bar + caret, wrapping body
-   text, read-only (pointer-events:none). Positioned via fixed coords from JS. */
+/* A "definition card": solid deep background, brass left bar and caret, wrapping text, read-only by
+   default. Positioned from JS with fixed coordinates. */
 .glossary-tip {
   position: fixed;
   z-index: 10001;
   pointer-events: none;
-  /* Viewport clamp keeps the card inside narrow phone screens; the JS
-     horizontal clamping assumes the card is never wider than the viewport. */
+
+  /* Viewport clamp keeps the card inside narrow screens; the JS horizontal clamping assumes the
+     card is never wider than the viewport. */
   max-width: min(260px, calc(100vw - 16px));
   white-space: normal;
   padding: 6px 10px 6px 11px;
@@ -4448,27 +4628,26 @@ body.day-mask-active .star-glare > div {
   line-height: 1.45;
   opacity: 0;
   transition: opacity 120ms;
-  /* The definition text is copyable: a mouse can cross onto the visible card
-     (see the hover/fine rule below) and drag-select it. */
+
+  /* Copyable: a mouse can cross onto the visible card (hover/fine rule below) and drag-select. */
   user-select: text;
   -webkit-user-select: text;
 }
 .glossary-tip.is-visible {
   opacity: 1;
 }
-/* Only a real mouse gets to land on the card. The hidden card keeps
-   pointer-events:none so it never blocks clicks; touch (pointer:coarse) keeps
-   its tap-to-toggle path and taps still fall through. The compact name-label
-   chip stays read-only — it carries only a control name, nothing to copy, and
-   it hovers over interactive controls. */
+
+/* Only a real mouse may land on the card: the hidden card keeps pointer-events: none so it never
+   blocks clicks, and touch keeps tap-to-toggle. The compact name-label chip stays read-only: it
+   hovers over interactive controls. */
 @media (hover: hover) and (pointer: fine) {
   .glossary-tip.is-visible:not(.is-label) {
     pointer-events: auto;
     cursor: text;
   }
 }
-/* Compact name-label variant (data-tip): control/layer names — a short dark chip,
-   no brass bar, no wrapping, centred. Distinct from the wrapping definition card. */
+
+/* Compact name-label variant (data-tip): short dark chip, no brass bar, no wrapping, centred. */
 .glossary-tip.is-label {
   border-left: none;
   padding: 4px 9px;
@@ -4477,8 +4656,32 @@ body.day-mask-active .star-glare > div {
   text-align: center;
   color: var(--fg-primary, #e7e3da);
 }
+
+/* A chart reading on a pin card, styled as .celestial-tooltip, the map's hover readout: muted text
+   on a translucent panel with a hairline border and no caret. */
+.glossary-tip.is-label.is-reading {
+  background: rgba(20, 22, 32, 0.92);
+  color: var(--text-primary, #d4cfb8);
+  border: 1px solid var(--border-soft, #2a3a5c);
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  line-height: normal;
+  padding: 3px 7px;
+  border-radius: 3px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);
+}
+.glossary-tip.is-reading.is-visible {
+  opacity: 0.95;
+}
+.glossary-tip.is-reading::after {
+  display: none;
+}
+.glossary-tip-value {
+  font-variant-numeric: tabular-nums;
+  color: var(--accent-gold);
+}
 .glossary-tip::after {
-  /* downward caret — card sits above the term */
+  /* Downward caret: the card sits above the term. */
   content: '';
   position: absolute;
   top: 100%;
@@ -4488,17 +4691,17 @@ body.day-mask-active .star-glare > div {
   border-top-color: var(--bg-deep, #242628);
 }
 .glossary-tip.is-below::after {
-  /* flipped caret — card sits below the term */
+  /* Flipped caret: the card sits below the term. */
   top: auto;
   bottom: 100%;
   border-top-color: transparent;
   border-bottom-color: var(--bg-deep, #242628);
 }
 
-/* ---- Lapidary surface — hand-engraved hatch (45° brass lines, sp=4, 3% opacity) ----
-   Applied to .rail / .sidebar / .eclipse-card; also available as .lapidary-surface.
-   rail/sidebar already form stacking contexts (position:fixed + z-index);
-   eclipse-card uses isolation:isolate so z-index:-1 is scoped correctly. */
+/* ---- Lapidary Surface ---- */
+
+/* The ::before hatch sits at z-index: -1, so the host MUST form a stacking context: .rail and
+   .sidebar already do (position: fixed + z-index); .eclipse-card uses isolation: isolate. */
 .lapidary-surface::before,
 .rail::before,
 .sidebar::before,
@@ -4516,10 +4719,9 @@ body.day-mask-active .star-glare > div {
   z-index: -1;
   border-radius: inherit;
 }
-/* Stacking context for the top-bar shells that don't already establish one, so
-   the z-index:-1 hatch paints over the host's own bg-shell (not behind it) —
-   same trick as .eclipse-card's isolation:isolate. overflow-panel already has a
-   context (absolute + z-index). The hatch sits behind transparent buttons/glyphs. */
+
+/* Stacking context for the top-bar shells that lack one, so the z-index: -1 hatch paints over the
+   host's bg-shell, not behind it. */
 .layer-toggle-control,
 .leaflet-control-layers-toggle,
 .leaflet-control-zoom a {
@@ -4527,17 +4729,14 @@ body.day-mask-active .star-glare > div {
   isolation: isolate;
 }
 
-/* ---- Touch Adaptation ----
-   Two capability scopes, deliberately NOT width breakpoints: (pointer: coarse)
-   sizes hit areas for fingers, (hover: none) swaps hover-gated affordances for
-   always-on ones. A touchscreen laptop whose primary input is the trackpad
-   reports fine/hover and keeps the desktop behavior; narrowing a desktop
-   window never triggers these. Width-driven adjustments (type scale, density)
-   live in tokens.css and the 768px rail block instead. */
+/* ---- Touch Adaptation ---- */
+
+/* Scoped by capability: (pointer: coarse) sizes hit areas for fingers, (hover: none) swaps
+   hover-gated affordances for always-on ones. A touchscreen laptop whose primary input is the
+   trackpad reports fine/hover and keeps the desktop behaviour. */
 @media (pointer: coarse) {
-  /* Kill the double-tap-zoom disambiguation delay on app chrome so taps fire
-     immediately. The Leaflet map container is left alone — Leaflet manages its
-     own touch-action for drag/pinch tuning. */
+  /* Removes the double-tap-zoom delay on app chrome; the Leaflet map container manages its own
+     touch-action. */
   .rail,
   .sidebar,
   .sidebar-toggle,
@@ -4552,16 +4751,14 @@ body.day-mask-active .star-glare > div {
     -webkit-tap-highlight-color: transparent;
   }
 
-  /* Press-and-hold jump buttons (attachHoldRepeat, js/app.js): `manipulation`
-     still permits pan, so a finger that drifts while held is read as a scroll →
-     pointercancel → the repeat stops early. These sit in a fixed rail with
-     nothing to scroll, so `none` keeps the hold alive regardless of drift. */
+  /* `manipulation` still permits pan, so a finger drifting during press-and-hold (attachHoldRepeat,
+     js/app.js) cancels the pointer and stops the repeat; `none` keeps the hold alive. The rail has
+     nothing to scroll. */
   .rail-jump {
     touch-action: none;
   }
 
-  /* The tap highlight above is suppressed, so every control needs a pressed
-     state; mirror each control's existing hover treatment. */
+  /* The tap highlight is suppressed, so every control needs a pressed state mirroring its hover. */
   .rail-jump:active {
     color: var(--text-high, #e7e3da);
   }
@@ -4577,9 +4774,8 @@ body.day-mask-active .star-glare > div {
     color: var(--brass) !important;
   }
 
-  /* Panel scrolling stays in the panel: pan-y keeps a vertical swipe from
-     doubling as a map pan where the gesture starts on the sheet, and
-     overscroll-behavior stops the rubber-band from chaining to the page. */
+  /* pan-y keeps a vertical swipe on the sheet from doubling as a map pan; overscroll-behavior stops
+     rubber-band chaining to the page. */
   .sidebar-content,
   .sidebar-scroll,
   .eclipse-list,
@@ -4588,9 +4784,8 @@ body.day-mask-active .star-glare > div {
     overscroll-behavior: contain;
   }
 
-  /* Zoom control: 22.5px halves are half a fingertip. Widen to the 45px
-     toolbar rhythm the other corner controls already use (90px = two 45px
-     buttons); !important required to beat the base rules' own !important. */
+  /* Widened to the 45px toolbar rhythm (90px = two buttons); !important beats the base rules' own
+     !important. */
   .leaflet-control-zoom {
     width: 45px !important;
     height: 90px !important;
@@ -4600,11 +4795,8 @@ body.day-mask-active .star-glare > div {
     font-size: 18px !important;
   }
 
-  /* Layer rows: the 12px checkbox itself can stay small because Leaflet wraps
-     each row in a <label> — padding the label turns the whole row into the
-     target (≥36px tall, full panel width). Custom overlay items use a
-     different element (.celestial-overlay-item), so they need the same
-     padding to stay visually consistent with the native radio rows. */
+  /* Padding the <label> makes the whole row the target. Custom overlay items use another element
+     (.celestial-overlay-item) and need the same padding to match the native rows. */
   .leaflet-control-layers label {
     display: block;
     margin: 0;
@@ -4615,22 +4807,19 @@ body.day-mask-active .star-glare > div {
     padding: 8px 0;
   }
 
-  /* Sidebar tab: the 22px protrusion is a design feature, so grow the hit box
-     invisibly instead of the tab. Coarse-only: with a mouse the extra ring
-     would steal clicks meant for the map beside the tab. */
+  /* Grow the hit box invisibly, not the tab. Coarse-only: with a mouse the extra ring would steal
+     clicks meant for the map beside the tab. */
   .sidebar-toggle::after {
     content: '';
     position: absolute;
     inset: -8px -12px;
   }
 
-  /* Collapse headers: full-width already, but only as tall as the title text. */
   .panel-toggle {
     min-height: 36px;
   }
 
-  /* Locate-me arrow is an ~18px svg; negative margin gives the padding back so
-     the header row layout doesn't move. */
+  /* Negative margin gives the arrow's padding back so the header row layout does not move. */
   .geo-locate-btn {
     padding: 10px;
     margin: -10px -4px -10px -10px;
@@ -4643,10 +4832,8 @@ body.day-mask-active .star-glare > div {
 }
 
 @media (hover: none) {
-  /* The stepper triangles and their invisible reveal strips above/below each
-     time field are a hover affordance; without hover the strips just swallow
-     taps aimed at the fields. The touch path is tapping the field itself,
-     which brings up the numeric keyboard. */
+  /* Without hover the reveal strips just swallow taps aimed at the fields; tapping the field itself
+     brings up the numeric keyboard. */
   .tc-zone-up,
   .tc-zone-down,
   .tc-step {
@@ -4658,8 +4845,8 @@ body.day-mask-active .star-glare > div {
 }
 
 @media (max-width: 768px) and (pointer: coarse) {
-  /* Row-3 rail buttons are 22px tall in the drawer layout — grow them to a
-     tappable 32px and relax the row-3 pull-up so the taller rows don't collide. */
+  /* Row-3 buttons grow from 22px to a tappable 32px; the row-3 pull-up relaxes so taller rows do
+     not collide. */
   #tc-play,
   .rail-jump {
     height: 32px;
@@ -4672,22 +4859,17 @@ body.day-mask-active .star-glare > div {
 }
 
 @media (max-width: 768px) and (hover: none) {
-  /* Touch has no true hover, so the tab is revealed by the `rail-touched` class
-     that js/app.js sets on a pointerdown over the rail, then auto-clears — the
-     handle shows only while the bar is being touched, not persistently (covering
-     the attribution link). It is a two-step reveal (touch bar → tap tab), which
-     is the requested behavior. Keep it a bit taller for a comfortable target. */
+  /* Touch has no hover: js/app.js adds `rail-touched` on pointerdown over the rail and
+     auto-clears it, so the handle shows only while the bar is touched. Kept a bit taller for a
+     comfortable target. */
   .rail-handle {
     height: 24px;
     top: -24px;
   }
 }
 
-/* ---- Phone Density ----
-   Companion to the tokens.css type step-down at the same width: with smaller
-   type, the desktop section/table rhythm leaves oversized gaps, so vertical
-   spacing tightens one notch too. Width-gated like the type scale — this is a
-   space budget, not an input-device question. */
+/* Companion to the tokens.css type step-down at the same width: vertical spacing tightens one notch
+   to match the smaller type. */
 @media (max-width: 480px) {
   .sidebar-section {
     margin-bottom: 10px;

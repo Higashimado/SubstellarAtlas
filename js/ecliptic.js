@@ -1,66 +1,36 @@
-/** ecliptic.js — brass ecliptic projected on Earth, with casing + ruler ticks.
+/** ecliptic.js — brass ecliptic ruler traced on the map through its sub-stellar points.
  *
- * In the 'ecliptic' map pane:
- *   - twin rails  at β = ±RAIL_HALF_DEG (brass + dark casing).
- *   - ticks       zoom-tiered: z≤3 → 4 (solstices + equinoxes), z=4 → 8 (eight seasonal markers),
- *                 z≥5 → 24 (24 solar terms). Each tick is brass + dark casing,
- *                 minor (β=±0.9°) or major (β=±2.0°).
- *   - 1° micro-ticks at z≥5 — between the two rails, fine ruler graduations
- *                 (single brass layer, no casing; skips λ's already covered
- *                 by the 24 solar-term ticks).
- *   - solar-term label  at z≥4 in CJK locales, just downstream of each tick
- *                 along the curve (β=0, λ+TERM_LAMBDA_OFFSET), rotated to
- *                 match the local tangent.
- *   - degree label      at z≥4 in all locales, further downstream of the
- *                 same tick (β=0, λ+DEGREE_LAMBDA_OFFSET), same rotation.
- *                 Reading order along the curve: tick → solar term → 0°/15°/…
- *   - ecliptic label  spaced every LABEL_LNG_STEP° of map longitude on the
- *                 β=0 center curve.
+ * Twin rails at β = ±RAIL_HALF_DEG; ticks tiered by zoom (z≤3 solstices and equinoxes, z=4 the
+ * eight seasonal markers, z≥5 all 24 solar terms plus 1° micro-ticks). Hovering a tick label
+ * shows when the Sun next reaches that longitude, and clicking jumps there.
  *
- * Auto-shown when Sun or Planets layer is on, hidden when both off
- * (wired in map.js, not here).
- *
- * Interactive ruler: hovering a tick label reveals the next time the Sun
- * reaches that solar-term longitude (clicking jumps there, selects the Sun,
- * and opens its card — out-of-range jumps clamp to the time wall). Hovering a
- * 1° micro-tick (z≥6) shows its longitude. The micro-tick hit bands sit on a
- * low pane ('ecliptic-hit', z=190) so stars/bodies keep click priority.
- *
- * Depends on globals: L (Leaflet), GeoUtils.subStellarPoint, I18n,
- * MAP_LNG_WEST / MAP_LNG_EAST (from map.js).
+ * Globals: L, GeoUtils, HitWidths; optional: I18n, TimeState, Astronomy, CelestialSearch.
  */
+
 const Ecliptic = (() => {
   const RAD = Math.PI / 180;
   const DEG = 180 / Math.PI;
   const OBLIQUITY_DEG = 23.4393;
   const SAMPLES = 721; // 0.5° step, 0..360 inclusive
-  const STEP_DEG = 360 / (SAMPLES - 1); // = 0.5°
+  const STEP_DEG = 360 / (SAMPLES - 1);
 
-  // Geometry:
-  const RAIL_HALF_DEG = 0.4; // twin rails at β = ±0.4°
+  const RAIL_HALF_DEG = 0.4; // rails; half-widths are degrees of β
   const MINOR_HALF_DEG = 0.9; // 15° ticks
   const MAJOR_HALF_DEG = 2.0; // 45° ticks (eight seasonal markers)
   const MICRO_HALF_DEG = 0.35; // 1° micro-ticks (just inside the rails)
 
-  // Tick label («立夏 45°» when a solar-term name exists for this locale, «45°»
-  // otherwise) — anchored at the tick crossing and shifted via CSS along
-  // the tangent by a fixed pixel amount so the label-to-tick distance
-  // stays constant across zoom levels.
+  // Pixels a tick label shifts along the tangent, so its gap to the tick holds at every zoom.
   const TICK_LABEL_PX_OFFSET = 8;
 
-  // 「黄道」 / 「Ecliptic」 labels — anchored at fixed ecliptic-longitude
-  // midpoints between the eight seasonal-marker ticks (each ±22.5° away from any
-  // seasonal marker, ±7.5° away from any of the 24 solar terms). Stable, far from every tick label.
+  // Ecliptic-name labels sit 22.5° from each seasonal marker and 7.5° from each solar-term tick.
   const ECLIPTIC_LABEL_LAMBDAS = [22.5, 112.5, 202.5, 292.5];
 
-  // Palette:
   const COLOR_BRASS = '#c9a86a';
   const COLOR_CASING = '#181d23';
   const HALO = '#181d23';
   const HALO_DAY = (window.C && C.casingDay) || '#484848';
   const COLOR_BRASS_DAY = '#d4a840';
 
-  // Styles:
   function _S(opts) {
     return Object.assign(
       {
@@ -79,19 +49,43 @@ const Ecliptic = (() => {
   const TICK_MAJOR_CASING = _S({ color: COLOR_CASING, weight: 2.4, opacity: 1.0 });
   const TICK_MAJOR_BRASS = _S({ color: COLOR_BRASS, weight: 1.1, opacity: 0.9 });
   const MICRO_TICK = _S({ color: COLOR_BRASS, weight: 0.4, opacity: 0.55 });
+  const MICRO_HIT = {
+    pane: 'ecliptic-hit',
+    color: '#000',
+    opacity: 0,
+    weight: HitWidths.MIN,
+    interactive: true,
+    bubblingMouseEvents: true,
+    noClip: true,
+    smoothFactor: 0,
+  };
 
   let _map = null;
   let _group = null;
   let _lastKey = '';
 
+  // Labels are rebuilt each pass; the strokes reuse their SVG paths through pools, since playback
+  // re-runs _rebuild on every tick.
+  let _labelGroup = null;
+  let _linePool = null;
+  let _hitPool = null;
+  const _reveal = GeoUtils.createRevealTracker();
+
+  // Rail tables projected at _projT; a pan reuses them and only re-picks the copy offsets.
+  let _projT = NaN;
+  let _topPts0 = null;
+  let _botPts0 = null;
+  let _centerPts0 = null;
+
+  // Context read by the pooled micro-tick hover bands, refreshed by every rebuild.
+  let _hitDate = null;
+
   // Transient hover read-outs (micro-tick longitude labels) live in their own
   // group so they can be cleared independently of the memoized _group rebuild.
   let _hoverGroup = null;
 
-  // ---- Solar-Term Time (hover/jump easter egg) ----
-  // A tick at ecliptic longitude λ marks a solar term; the Sun sits over the
-  // tick exactly when its apparent longitude equals λ. Hovering a tick label
-  // reveals when that next happens, and clicking jumps there.
+  // ---- Solar-Term Time ----
+
   function _fmtFullTime(date) {
     if (!date || isNaN(date.getTime()) || typeof TimeState === 'undefined') return '';
     const parts = new Intl.DateTimeFormat('en', {
@@ -105,16 +99,12 @@ const Ecliptic = (() => {
       hour12: false,
     }).formatToParts(date);
     const g = (t) => parts.find((p) => p.type === t).value;
-    // ISO calendar order with '-' separators.
     return `${g('year')}-${g('month')}-${g('day')} ${g('hour')}:${g('minute')}:${g('second')}`;
   }
 
-  // Next time (from the current app time) the Sun reaches longitude λ. AE's
-  // SearchSunLongitude is a narrow-window root finder, not a wide scanner — a
-  // year-wide window straddles the longitude sawtooth's ±180° wrap and skips the
-  // crossing (285°/小寒 returned null). So estimate the arrival from the Sun's
-  // current longitude at the mean rate, then root a tight window around it; ±5 days
-  // covers the ≤2-day error from the Sun's uneven perihelion-to-aphelion speed.
+  // Next time after the app time that the Sun reaches longitude λ. Keep the search window narrow:
+  // a year-wide one straddles the ±180° wrap and misses the crossing. It opens 5 days before the
+  // mean-rate estimate; the Sun's uneven speed moves the arrival by up to 2 days.
   function _nextTermDate(lambda) {
     if (typeof Astronomy === 'undefined' || !Astronomy.SearchSunLongitude || !Astronomy.SunPosition) {
       return null;
@@ -129,7 +119,8 @@ const Ecliptic = (() => {
     return t ? t.date : null;
   }
 
-  // ---- (β, λ) → (RA, Dec) ----
+  // ---- Ecliptic to Equatorial ----
+
   const _eps = OBLIQUITY_DEG * RAD;
   const _sinE = Math.sin(_eps);
   const _cosE = Math.cos(_eps);
@@ -159,8 +150,6 @@ const Ecliptic = (() => {
   const _railBot = _buildRaDecTable(-RAIL_HALF_DEG);
   const _railCenter = _buildRaDecTable(0);
 
-  // Curve-rendering helpers live in GeoUtils (shared with great-circle-layer.js);
-  // these thin wrappers bind the module's _map closure so call sites stay unchanged.
   function _projectTable(table, date) {
     return GeoUtils.projectSubStellarTable(table, date);
   }
@@ -174,6 +163,7 @@ const Ecliptic = (() => {
   }
 
   // ---- Zoom-Tiered Tick Set ----
+
   function _tickSetForZoom(z) {
     if (z <= 3) {
       return [0, 90, 180, 270].map((lam) => ({ lambda: lam, isMajor: true, termIdx: lam / 15 }));
@@ -194,8 +184,7 @@ const Ecliptic = (() => {
   }
 
   function _showSolarTermNames(z) {
-    // No CJK gate — locales that have a key for this term render it, others
-    // fall through to the key-existence check in the loop.
+    // Zoom gate only; which locales show a term name is decided in the tick-label loop.
     return z >= 4;
   }
 
@@ -207,17 +196,13 @@ const Ecliptic = (() => {
     return z >= 5;
   }
 
-  // Micro-tick hover read-outs need a comfortable hit band; only worth wiring
-  // once zoomed in far enough that the 1° ticks are visually separable.
+  // Hover bands start one zoom level after the micro-ticks, where neighbouring 1° ticks separate.
   function _showMicroHit(z) {
     return z >= 6;
   }
 
-  // ---- Tangent at a Lambda Offset (degrees), using centerPts0 ----
-  // Returns the angle (deg) of the curve's tangent in screen-y-inverted frame.
-  // The unwrapped table spans 360° monotonically — wrapping the index modulo
-  // SAMPLES jumps from one end (lng = base[0]+360) to the other (lng = base[0]),
-  // giving a spurious huge Δlng and a near-zero tangent. Clamp instead.
+  // Tangent angle in degrees (screen frame, y up) of the β=0 curve at λ. Clamp the index at the
+  // ends, never wrap it modulo SAMPLES: the table's ends lie 360° of longitude apart.
   function _tangentAtLambda(centerPts0, lamDeg) {
     const idxRaw = Math.round(lamDeg / STEP_DEG);
     const idx = Math.max(0, Math.min(SAMPLES - 1, idxRaw));
@@ -240,11 +225,10 @@ const Ecliptic = (() => {
   }
 
   // ---- Marker Builders ----
+
   function _placeEclipticLabel(lat, lng, angleDeg, text, date) {
     const a = _adaptAt(lat, lng, date);
     const font = 'font-family:var(--font-serif);font-size:15px;letter-spacing:0.05em;';
-    // Soft coaxial halo in the adaptive casing colour — engraved look instead
-    // of the old 5px hard stroke, still separating on the bright day veil.
     const halo = 'text-shadow:0 0 6px ' + a.halo + ',0 0 3px ' + a.halo + ',0 0 1.5px ' + a.halo + ';';
     const html =
       '<span style="color:' +
@@ -267,8 +251,8 @@ const Ecliptic = (() => {
 
   function _placeTickLabel(lat, lng, angleDeg, text, date) {
     const a = _adaptAt(lat, lng, date);
-    // Inscription face: the solar-term degree figures render in Cinzel, the
-    // CJK term name falls through to Source Han Serif inside the same stack.
+
+    // --font-inscription carries both the degree figures and CJK solar-term names.
     const font = 'font-family:var(--font-inscription);font-size:12px;letter-spacing:0.05em;';
     const halo = 'text-shadow:0 0 6px ' + a.halo + ',0 0 3px ' + a.halo + ',0 0 1.5px ' + a.halo + ';';
     const html =
@@ -293,13 +277,11 @@ const Ecliptic = (() => {
   }
 
   // ---- Tick-Label Interactivity ----
-  // The marker's icon div is 0×0; the visible text overflows it, so the hit
-  // target must be the span itself. The pane is pointer-events:none, so we flip
-  // just this span back to auto — bodies and the map keep their click priority.
+
+  // The icon div is 0×0 and the text overflows it, so the span is the hit target. Only the span
+  // turns pointer events back on; the pane stays none so bodies and the map keep click priority.
   function _wireTermLabel(marker, lambda) {
-    // The icon DOM exists only once the marker is on the map. At the layer's
-    // toggle-on site map.js calls update() (this rebuild) *before* addTo(map),
-    // so getElement() is null here on first show — defer to the marker's 'add'.
+    // getElement() is null until the marker is on the map, and update() may run before addTo().
     const el = marker.getElement();
     if (!el) {
       marker.once('add', () => _wireTermLabel(marker, lambda));
@@ -309,16 +291,16 @@ const Ecliptic = (() => {
     if (!span) return;
     span.style.pointerEvents = 'auto';
     span.style.cursor = 'pointer';
-    // Date line lives in a sibling element so the label span's bounding box (and
-    // therefore its transform-origin) never changes on hover — no position drift.
+
+    // The date goes in a sibling span: growing the label span would move its transform-origin.
     let dateSpan = null;
     span.addEventListener('mouseenter', () => {
       const d = _nextTermDate(lambda);
       if (!d) return;
       if (!dateSpan) {
         dateSpan = document.createElement('span');
-        // Inherit visual style from the label span, then shift one line down in
-        // the rotated coordinate frame (translateY in the ecliptic-local frame).
+
+        // Copy the label's style, then drop one line in the label's rotated frame.
         dateSpan.style.cssText = span.style.cssText;
         dateSpan.style.pointerEvents = 'none';
         dateSpan.style.cursor = 'default';
@@ -335,8 +317,8 @@ const Ecliptic = (() => {
       ev.stopPropagation();
       const d = _nextTermDate(lambda);
       if (!d || typeof TimeState === 'undefined') return;
-      // jumpTo (discrete navigation) clears open trajectories, then clamps
-      // past-2099 jumps to the time wall on its own.
+
+      // No range clamp here: jumpTo clamps to the supported time range itself.
       TimeState.jumpTo(d);
       if (typeof CelestialSearch !== 'undefined' && CelestialSearch.select) {
         CelestialSearch.select({ kind: 'sun', refKey: 'sun' }, _map);
@@ -344,8 +326,6 @@ const Ecliptic = (() => {
     });
   }
 
-  // Transient brass longitude read-out beside a hovered 1° micro-tick — same
-  // brass styling/tangent/offset as a tick label, so it reads as one of the ruler.
   function _showMicroLabel(lam, centerPts0, off, date) {
     _hoverGroup.clearLayers();
     const here = centerPts0[Math.max(0, Math.min(SAMPLES - 1, Math.round(lam / STEP_DEG)))];
@@ -353,83 +333,105 @@ const Ecliptic = (() => {
     _placeTickLabel(here[0], here[1] + off, angle, lam + '°', date).addTo(_hoverGroup);
   }
 
-  // ---- Rebuild ----
   function _rebuild(date) {
     const _z = _map ? _map.getZoom() : 0;
     const _tier = _z <= 3 ? 0 : _z <= 4 ? 1 : 2;
-    // Within-world longitude culling. At high zoom the viewport spans < 1° but the
-    // rail otherwise emits all 360° of ticks + 1° micro-ticks, leaving hundreds of
-    // off-screen <path> elements that each still cost a reposition on every zoom
-    // frame (the dominant z≥10 viewreset cost). When the viewport is narrow, draw
-    // only ticks/labels whose longitude lies within the viewport ± one viewport
-    // width of margin, and gate the rebuild on an integer-degree span bucket: ticks
-    // sit on integer λ, so the bucket flips exactly when one could enter/leave, and
-    // the integer rounding itself yields a ≥1° margin that hides any pop-in at high
-    // zoom. Wide (zoomed-out) views keep the original full-globe render + wrap key,
-    // so low-zoom panning still triggers no rebuild. The continuous rails are never
-    // culled (a handful of paths, and clipping them would risk the day-strength
-    // seams).
+
+    // Views under 90° wide draw ticks and labels only within the viewport ± one width, keyed on
+    // whole-degree bounds: ticks sit on whole λ, so the key changes exactly when one can enter or
+    // leave. The rails are never culled.
     const _b = _map ? _map.getBounds() : null;
     const _vw = _b ? _b.getEast() - _b.getWest() : 360;
     const _cull = !!_b && _vw < 90;
     let _spanW = -Infinity,
       _spanE = Infinity,
-      _cullKey;
+      _cullKey = '';
     if (_cull) {
       _spanW = Math.floor(_b.getWest() - _vw);
       _spanE = Math.ceil(_b.getEast() + _vw);
       _cullKey = _spanW + ',' + _spanE;
-    } else {
-      _cullKey = GeoUtils.visibleWrapsFromBounds(_map).join(',');
     }
-    // Day-veil visibility gates label casing (_adaptAt reads _dayMaskVisible),
-    // so it must be in the memo key — else toggling the veil with time/pan
-    // unchanged hits the early-return and leaves labels stuck in their bright
-    // daylight stroke against the now-dark map.
-    // Locale is in the key so a language switch (date/view unchanged) still
-    // rebuilds — the term/「黄道」 labels are I18n.t lookups, not just geometry.
+
+    if (date.getTime() !== _projT) {
+      _projT = date.getTime();
+      _topPts0 = _unwrap(_projectTable(_railTop, date));
+      _botPts0 = _unwrap(_projectTable(_railBot, date));
+      _centerPts0 = _unwrap(_projectTable(_railCenter, date));
+    }
+    const topPts0 = _topPts0;
+    const botPts0 = _botPts0;
+    const centerPts0 = _centerPts0;
+
+    // The copy offsets enter the key themselves: they follow the curve's own seam longitude, which
+    // drifts with sidereal time, so a pan inside one ±180° wrap can still need a different copy.
+    const offsets = _visibleOffsets(topPts0);
+
+    // The memo key MUST carry the day-veil flag (_adaptAt reads it) and the locale (labels are
+    // I18n lookups): either can change while the time and view stay put.
     const _loc = typeof I18n !== 'undefined' ? I18n.getLocale() : '';
     const _key =
-      _tier + '|' + _cull + '|' + _cullKey + '|' + date.getTime() + '|' + (window._dayMaskVisible ? 1 : 0) + '|' + _loc;
+      _tier +
+      '|' +
+      _cull +
+      '|' +
+      _cullKey +
+      '|' +
+      offsets.join(',') +
+      '|' +
+      date.getTime() +
+      '|' +
+      (window._dayMaskVisible ? 1 : 0) +
+      '|' +
+      _loc;
     if (_key === _lastKey) return;
     _lastKey = _key;
 
-    _group.clearLayers();
+    _labelGroup.clearLayers();
+    _linePool.begin();
+    _hitPool.begin();
     if (_hoverGroup) _hoverGroup.clearLayers();
+    _hitDate = date;
+    _reveal.begin();
+    _drawAll(date, topPts0, botPts0, centerPts0, offsets, _cull, _spanW, _spanE);
+    _linePool.end();
+    _hitPool.end();
 
-    const topPts0 = _unwrap(_projectTable(_railTop, date));
-    const botPts0 = _unwrap(_projectTable(_railBot, date));
-    const centerPts0 = _unwrap(_projectTable(_railCenter, date));
-    const offsets = _visibleOffsets(topPts0);
+    let lo = Infinity,
+      hi = -Infinity;
+    for (const p of topPts0) {
+      if (p[1] < lo) lo = p[1];
+      if (p[1] > hi) hi = p[1];
+    }
+    if (offsets.length) _reveal.end(lo + Math.min(...offsets), hi + Math.max(...offsets));
+    else _reveal.end(Infinity, -Infinity);
+  }
+
+  function _drawAll(date, topPts0, botPts0, centerPts0, offsets, _cull, _spanW, _spanE) {
     if (offsets.length === 0) return;
-    // A world-copy longitude is in view when culling is off or it falls in the
-    // padded span. Used to drop off-screen ticks/labels without touching the rails.
+
     const _inView = (lng) => !_cull || (lng >= _spanW && lng <= _spanE);
 
-    // Twin rails (day-adaptive: split once per rail by day strength, reuse
-    // across world copies). Two passes so both casings sit under both brass
-    // strokes, preserving the original layering. ---
+    // One sidereal-time evaluation per rebuild: the tick loops below project hundreds of points.
+    const gmst = Astronomy.SiderealTime(date) * 15;
+    const _subPoint = (ra, dec) => ({ lat: dec, lng: GeoUtils.normLng(ra - gmst) });
+
+    // Both casings go down before either brass stroke, so no casing covers the other rail's brass.
     const topRuns = GeoUtils.dayStrengthRuns(topPts0, date);
     const botRuns = GeoUtils.dayStrengthRuns(botPts0, date);
     const _railSeg = (run, off) => (off === 0 ? run.pts : run.pts.map((p) => [p[0], p[1] + off]));
     for (const off of offsets) {
       for (const rail of [topRuns, botRuns])
         for (const run of rail) {
-          L.polyline(
-            _railSeg(run, off),
-            Object.assign({}, RAIL_CASING, { color: GeoUtils.lerpHex(COLOR_CASING, HALO_DAY, run.t) })
-          ).addTo(_group);
+          const style = Object.assign({}, RAIL_CASING, { color: GeoUtils.lerpHex(COLOR_CASING, HALO_DAY, run.t) });
+          for (const pc of _reveal.split(_railSeg(run, off))) _reveal.piece(_linePool.line(pc.pts, style), pc);
         }
       for (const rail of [topRuns, botRuns])
         for (const run of rail) {
-          L.polyline(
-            _railSeg(run, off),
-            Object.assign({}, RAIL_BRASS, { color: GeoUtils.lerpHex(COLOR_BRASS, COLOR_BRASS_DAY, run.t) })
-          ).addTo(_group);
+          const style = Object.assign({}, RAIL_BRASS, { color: GeoUtils.lerpHex(COLOR_BRASS, COLOR_BRASS_DAY, run.t) });
+          for (const pc of _reveal.split(_railSeg(run, off))) _reveal.piece(_linePool.line(pc.pts, style), pc);
         }
     }
 
-    // ---- Ticks (zoom-tiered) ----
     const z = _map.getZoom();
     const ticks = _tickSetForZoom(z);
     const showTerms = _showSolarTermNames(z);
@@ -441,11 +443,11 @@ const Ecliptic = (() => {
       const half = t.isMajor ? MAJOR_HALF_DEG : MINOR_HALF_DEG;
       const [raT, decT] = _radecAt(t.lambda, +half);
       const [raB, decB] = _radecAt(t.lambda, -half);
-      const spT = GeoUtils.subStellarPoint(raT, decT, date);
-      const spB = GeoUtils.subStellarPoint(raB, decB, date);
-      // Align tick endpoint lngs with the rail's unwrap frame; otherwise
-      // subStellarPoint's (-180, 180] wrap can drop a tick into the wrong
-      // world copy, hiding it from the +1/−1 panel extents.
+      const spT = _subPoint(raT, decT);
+      const spB = _subPoint(raB, decB);
+
+      // Unwrap the endpoints against the rail centre, never on their own: subStellarPoint's
+      // (−180, 180] range can place a tick in a world copy the offsets never draw.
       const idx = Math.max(0, Math.min(SAMPLES - 1, Math.round(t.lambda / STEP_DEG)));
       const refLng = centerPts0[idx][1];
       let lngT = spT.lng,
@@ -454,6 +456,7 @@ const Ecliptic = (() => {
       while (lngT - refLng < -180) lngT += 360;
       while (lngB - lngT > 180) lngB -= 360;
       while (lngB - lngT < -180) lngB += 360;
+
       // Short tick → colour the whole segment by its midpoint day strength.
       const tickT = GeoUtils.dayStrengthAtMid(
         [
@@ -470,20 +473,16 @@ const Ecliptic = (() => {
           [spT.lat, lngT + off],
           [spB.lat, lngB + off],
         ];
-        L.polyline(pts, tickCs).addTo(_group);
-        L.polyline(pts, tickBr).addTo(_group);
+        _reveal.mark('t' + t.lambda + ':' + off, _linePool.line(pts, tickCs));
+        _reveal.mark('t' + t.lambda + ':' + off, _linePool.line(pts, tickBr));
       }
 
-      // Combined tick label: «立夏 45°» where the locale has a solar-term name,
-      // «45°» otherwise. Anchor is the tick's exact center on β=0; the span
-      // does a CSS translateX(8px) along the tangent so the visual distance
-      // from the tick line is the same at any zoom.
+      // «45°», prefixed with the term name (立夏 = Start of Summer) where the locale has one.
       if (showDegs) {
         let labelText = t.lambda + '°';
-        // CJK locales have all 24 solar terms; non-CJK locales only have translations
-        // for the 4 cardinal terms (solstices + equinoxes). Without this gate, I18n.t falls
-        // back through zh-Hans and the Chinese 立春/立夏/etc would leak into
-        // en/fr/es for the cross-quarter terms.
+
+        // Only zh and ja carry all 24 term names; other locales have the four cardinal ones, and
+        // I18n.t would fall back to zh-Hans for the rest.
         const isCardinal = t.lambda === 0 || t.lambda === 90 || t.lambda === 180 || t.lambda === 270;
         const hasI18n = typeof I18n !== 'undefined';
         const queryTerm = showTerms && (isCardinal || (hasI18n && I18n.isZhOrJa && I18n.isZhOrJa()));
@@ -493,28 +492,28 @@ const Ecliptic = (() => {
             labelText = termText + ' ' + labelText;
           }
         }
-        // Tick center on β=0: midpoint of the two endpoints in lat, and the
-        // lng of the β=0 substellar point (lngT and lngB straddle β=0
-        // symmetrically by construction, so their midpoint is β=0's lng).
+
+        // The endpoints straddle β=0 symmetrically, so their midpoint is the tick's centre on β=0.
         const tickCenterLat = (spT.lat + spB.lat) / 2;
         const tickCenterLng = (lngT + lngB) / 2;
         const angle = _tangentAtLambda(centerPts0, t.lambda);
         for (const off of offsets) {
           if (!_inView(tickCenterLng + off)) continue;
-          const mk = _placeTickLabel(tickCenterLat, tickCenterLng + off, angle, labelText, date).addTo(_group);
+          const mk = _placeTickLabel(tickCenterLat, tickCenterLng + off, angle, labelText, date).addTo(_labelGroup);
           _wireTermLabel(mk, t.lambda);
+
+          // The text joins the key: a zoom that adds the term name fades the longer label in.
+          _reveal.mark('d' + t.lambda + ':' + off + ':' + labelText, mk);
         }
       }
     }
 
-    // ---- 1° micro-ticks (z ≥ 5) ----
     if (_showMicroTicks(z)) {
       for (let lam = 0; lam < 360; lam++) {
-        if (lam % 15 === 0) continue; // already drawn by the major loop
-        // Pre-cull off-screen micro-ticks before the (per-λ) subStellarPoint pair:
-        // the tick sits at this λ on the rail, so the rail centre's already-
-        // projected longitude is a sub-degree-accurate proxy, well inside the ≥1°
-        // span padding. Saves the projection work for the ~99% off-screen at z≥10.
+        if (lam % 15 === 0) continue; // drawn as a solar-term tick
+
+        // Cull before projecting: the rail centre's longitude at this λ lies within a degree of the
+        // tick, inside the span's ≥1° padding.
         if (_cull) {
           const _cl = centerPts0[Math.max(0, Math.min(SAMPLES - 1, Math.round(lam / STEP_DEG)))][1];
           let _any = false;
@@ -528,8 +527,9 @@ const Ecliptic = (() => {
         }
         const [raT, decT] = _radecAt(lam, +MICRO_HALF_DEG);
         const [raB, decB] = _radecAt(lam, -MICRO_HALF_DEG);
-        const spT = GeoUtils.subStellarPoint(raT, decT, date);
-        const spB = GeoUtils.subStellarPoint(raB, decB, date);
+        const spT = _subPoint(raT, decT);
+        const spB = _subPoint(raB, decB);
+
         // Same unwrap-against-centerPts0 as the major tick loop.
         const idx = Math.max(0, Math.min(SAMPLES - 1, Math.round(lam / STEP_DEG)));
         const refLng = centerPts0[idx][1];
@@ -556,31 +556,20 @@ const Ecliptic = (() => {
             [spT.lat, lngT + off],
             [spB.lat, lngB + off],
           ];
-          L.polyline(pts, microStyle).addTo(_group);
-          // Transparent fat hit band on a low pane (z=190): bodies/stars sit
-          // above it, so they always win an overlapping point; the band only
-          // catches hover where nothing celestial is on top. Hover-only —
-          // bubblingMouseEvents lets clicks fall through to the map.
+          _reveal.mark('m' + lam + ':' + off, _linePool.line(pts, microStyle));
+
+          // Invisible hover band on the low 'ecliptic-hit' pane, so bodies and stars win any shared
+          // point; bubblingMouseEvents passes clicks through to the map. A pooled band carries its
+          // λ and copy offset for the shared hover handler.
           if (wireHit) {
-            L.polyline(pts, {
-              pane: 'ecliptic-hit',
-              color: '#000',
-              opacity: 0,
-              weight: HitWidths.MIN,
-              interactive: true,
-              bubblingMouseEvents: true,
-              noClip: true,
-              smoothFactor: 0,
-            })
-              .addTo(_group)
-              .on('mouseover', () => _showMicroLabel(lam, centerPts0, off, date))
-              .on('mouseout', () => _hoverGroup.clearLayers());
+            const hit = _hitPool.line(pts, MICRO_HIT);
+            hit.eclLam = lam;
+            hit.eclOff = off;
           }
         }
       }
     }
 
-    // ---- Ecliptic labels — fixed λ between seasonal markers, repeated per world copy ----
     const labelText = typeof I18n !== 'undefined' ? I18n.t('ecliptic.label') : '黄道';
     for (const lam of ECLIPTIC_LABEL_LAMBDAS) {
       const idx = Math.round(lam / STEP_DEG);
@@ -588,12 +577,16 @@ const Ecliptic = (() => {
       const angle = _tangentAtLambda(centerPts0, lam);
       for (const off of offsets) {
         if (!_inView(here[1] + off)) continue;
-        _placeEclipticLabel(here[0], here[1] + off, angle, labelText, date).addTo(_group);
+        _reveal.mark(
+          'n' + lam + ':' + off,
+          _placeEclipticLabel(here[0], here[1] + off, angle, labelText, date).addTo(_labelGroup)
+        );
       }
     }
   }
 
   // ---- Public API ----
+
   function init(map) {
     if (_map) return;
     _map = map;
@@ -607,14 +600,21 @@ const Ecliptic = (() => {
       map.getPane('ecliptic-labels').style.zIndex = '623';
       map.getPane('ecliptic-labels').style.pointerEvents = 'none';
     }
-    // Micro-tick hover hit bands live below the deep-sky/star band so stars and
-    // bodies keep click/hover priority on overlapping points (see _rebuild).
+
+    // Micro-tick hover bands sit below the star and body panes, which keep hover priority.
     if (!map.getPane('ecliptic-hit')) {
       map.createPane('ecliptic-hit');
       map.getPane('ecliptic-hit').style.zIndex = '190';
       map.getPane('ecliptic-hit').style.pointerEvents = 'none';
     }
     _group = L.layerGroup();
+    _labelGroup = L.layerGroup().addTo(_group);
+    _linePool = GeoUtils.createPolylinePool(_group);
+    _hitPool = GeoUtils.createPolylinePool(_group, (hit) => {
+      hit
+        .on('mouseover', () => _showMicroLabel(hit.eclLam, _centerPts0, hit.eclOff, _hitDate))
+        .on('mouseout', () => _hoverGroup.clearLayers());
+    });
     _hoverGroup = L.layerGroup().addTo(map);
   }
 

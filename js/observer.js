@@ -1,40 +1,25 @@
 /**
- * observer.js — Observer location marker + compass renderer.
+ * observer.js — Observer pin and azimuthal compass at the observer location.
  *
- * Manages the observer pin on the map AND renders the bone-white astrolabe
- * compass at the observer location. Marker/lifecycle and the renderer (formerly
- * rays.js) live in one module since the two are tightly coupled: observer owns
- * the pane and drives the compass, the compass reads window.currentObserverLatLng.
+ * Compass: screen-fixed azimuthal equidistant disc, r = (1 − alt/90) × R; alt 0 = rim, 90 = centre.
  *
- * Compass: screen-fixed azimuthal equidistant disc at the observer:
- *   r = (1 − alt/90) × R     alt=0 → rim, alt=90 → center
- * Draw order (bottom → top): envelope, rings, ticks, sun trace, moon trace,
- * direction lines, cardinal letters, planet symbols, rim labels, hover.
- *
- * Public API:  Observer.init(map, opts)
- *              Observer.place(lat, lng)
- *              Observer.clear()
- *              Observer.lock() / unlock() / isLocked()
- *
- * opts.onPlace(lat, lng) — called each time place() runs (used by map.js to
- *   clear any active altitude-contour layer, which is map.js-private state).
- *
- * Depends on: L (Leaflet), TimeState, I18n (optional), Planets, Astronomy,
- *   showCtxMenu (map.js-global context-menu helper).
+ * Public API:  Observer.init(map, opts), place(lat, lng), clear(), lock(), unlock(), isLocked()
+ * opts.onPlace(lat, lng) is called each time place() runs.
+ * Depends on: L (Leaflet), TimeState, I18n (optional), Planets, Astronomy, showCtxMenu (global).
  */
+
 const Observer = (() => {
   const _t = typeof I18n !== 'undefined' ? I18n.t.bind(I18n) : (k) => k;
 
-  // ---- Marker / Lifecycle State ----
   let _map = null;
   let _onPlace = null;
   let _marker = null;
   let _locked = false;
   let _skipNextDblClick = false;
 
-  // ---- Compass Renderer State ----
   let _frame = null;
   let _hidden = true;
+
   // Compass is split across sibling panes by celestial tier (SVG has no per-
   // element z-index). Each pane holds one <svg> with a <g class="compass-root">;
   // all roots share the same translate.
@@ -46,45 +31,45 @@ const Observer = (() => {
     _rootPlanet = null,
     _rootMoon = null,
     _rootSun = null;
-  // Lines pane (traces + direction rays + hover ray) sits BELOW the glyph/label
-  // tiers so no line ever covers an icon or label; cardinals pane sits above the
-  // lines but below the glyph tiers. See the pane table in init().
+
+  // Lines pane (traces, rays, hover ray) sits below the glyph tiers so no line covers an icon
+  // or label; the cardinals pane sits above the lines.
   let _svgLines = null,
     _rootLines = null;
   let _svgCardinals = null,
     _rootCardinals = null;
-  // Top-most compass pane (z=950) carrying the body hit-targets and the hover
-  // name label, so both sit above every glyph regardless of tier.
+
+  // Top-most compass pane (z=950): body hit-targets and the hover name label.
   let _svgFx = null,
     _rootFx = null;
   let _hoveredBodyId = null;
+
   // id → { x, y, az, alt, raDeg, dec, tint, name, glyphId, body } for every body
-  // currently drawn on the compass (sun, moon, and each visible planet). Drives
-  // both the hover emphasis and the click-to-lock great-circle line.
+  // currently drawn on the compass (sun, moon, and each visible planet).
   let _bodyPositions = {};
-  // Hover emphasis is split across two panes so the brightened ray sits in the
-  // lines pane (below glyphs/labels) while the body name sits in the top fx pane.
+
+  // The hover ray lives in the lines pane; the hover body name lives in the fx pane.
   let _hoverRayGroup = null;
   let _hoverNameGroup = null;
-  // Pinned (click-locked) compass direction rays — a Set of body glyphIds whose
-  // azimuth line stays extended + labelled until clicked again, the compass-side
-  // analogue of the locking observer pin. Rebuilt each sync into _pinRayGroup
-  // (lines pane, below glyphs) + _pinLabelGroup (fx pane, above every glyph).
+
+  // Pinned (click-locked) compass rays: body glyphIds whose azimuth line stays extended and
+  // labelled until clicked again. Rebuilt each sync into _pinRayGroup (lines pane) and
+  // _pinLabelGroup (fx pane).
   let _pinnedBodyIds = new Set();
   let _pinRayGroup = null;
   let _pinLabelGroup = null;
-  // Rim-barb keep-out quads (viewport px) computed once per sync, cached so the
-  // pin/hover extended rays (rebuilt outside the _doSync barb scope) can truncate
-  // where they run under a rim barb — not just the resting sun/moon rays.
+
+  // Rim-barb keep-out quads (viewport px), computed once per sync so the pin/hover rays,
+  // rebuilt outside _doSync, can truncate under a rim barb.
   let _barbQuadsCache = [];
-  // Locked great-circle lines on the MAP: id → { glyphId, name, body, color }.
-  // Rebuilt into _lockedGroup each sync (the body — and its ground point — moves
-  // with time). Cleared when the observer is relocated or the compass hides.
+
+  // Locked great-circle lines on the map: id → { glyphId, name, body, color }.
+  // Rebuilt into _lockedGroup each sync because the body's ground point moves with time.
   let _lockedBodies = {};
   let _lockedGroup = null;
   let _R = 0; // current horizon radius (px), set each sync
 
-  // Envelope cache: keyed by `lat_0.1|year`
+  // Envelope cache, keyed by `lat_0.1|year`.
   let _envCache = { key: '', summer: null, winter: null };
 
   const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -123,35 +108,33 @@ const Observer = (() => {
   };
 
   const GLYPH_SCALE = 1.6;
-  // Black casing stroke for body glyphs (sun/moon/planets). Matches the compass
-  // ring's dark casing width in drawRings so every dark outline reads the same.
+
+  // Black casing stroke for body glyphs. MUST equal the ring's dark casing width in drawRings.
   const GLYPH_CASING_WIDTH = 4.4;
 
-  // ---- Direction-Line / Interaction Tuning ----
-  // Centre→body direction lines: a casing-less dotted ray that stops short of the
-  // centre (DIR_CENTER_GAP) so the hub stays clean. Hovering brightens the ray
-  // and extends it to the viewport edge; clicking the body locks a dotted
-  // great-circle line on the map running to the body's ground point.
-  const DIR_CENTER_GAP = 18; // px gap between compass centre and ray start — clears the locked star icon tips (12px) with 6px breathing room
-  const DIR_DASH = '2.2 5'; // dotted ray pattern
-  const DIR_WIDTH = 2.2; // resting ray width
-  const DIR_OPACITY = 0.7; // resting ray opacity (matched up to the great-circle line so the two read as one family)
-  const DIR_HOVER_WIDTH = 2.6; // brightened ray width on hover
-  const DIR_HOVER_OPACITY = 0.95; // brightened ray opacity on hover
-  const GC_SAMPLES = 96; // great-circle polyline sample count
-  const DIR_DIM_FACTOR = 0.2; // opacity multiplier where a line passes under a label
-  const DIR_DROP_FACTOR = 0.12; // opacity multiplier for "drop" zones (barbs / glyph icons)
-  const DIR_BRIDGE_MAX = 10; // px; a short full stub wedged between two muted runs is faded too
+  // ---- Direction Line Tuning ----
 
-  const AZ_EDGE_INSET = 64; // px in from the screen edge to the azimuth-angle tag on an extended ray
-  const AZ_BAR_GAP = 16; // px gap the azimuth tag keeps above the bottom rail / © credit box
-  const AZ_PERP_OFFSET = 14; // px the tag hangs perpendicular beside its line/tangent (compass tag + great-circle far-end tag share this)
-  const GC_END_GAP = 6; // px the great-circle far-end label keeps inside an on-screen body terminal
-  const GC_BODY_MARGIN = 10; // px clearance the far-end label slides past an on-screen body glow (along the line)
-  const GC_BELOW_HORIZON_FACTOR = 0.5; // opacity multiplier for a locked great-circle line whose body sits below the observer's horizon (el<0, not visible)
-  // Compass SVG text labels (rim labels + cardinals) to avoid in addition to the
-  // cross-source labels label-collider knows. Excludes the fx-pane hover name so
-  // a ray never dims under its own label.
+  // Centre→body rays are casing-less dotted lines that start DIR_CENTER_GAP from the centre.
+  const DIR_CENTER_GAP = 18; // px; clears the locked pin's star tips (12px)
+  const DIR_DASH = '2.2 5';
+  const DIR_WIDTH = 2.2;
+  const DIR_OPACITY = 0.7;
+  const DIR_HOVER_WIDTH = 2.6;
+  const DIR_HOVER_OPACITY = 0.95;
+  const GC_SAMPLES = 96;
+  const DIR_DIM_FACTOR = 0.2; // opacity multiplier under a label
+  const DIR_DROP_FACTOR = 0.12; // opacity multiplier over barbs and glyph icons
+  const DIR_BRIDGE_MAX = 10; // px; a short stub between two muted runs fades too
+
+  const AZ_EDGE_INSET = 64; // px from the screen edge to the azimuth tag
+  const AZ_BAR_GAP = 16; // px the azimuth tag keeps above the bottom rail
+  const AZ_PERP_OFFSET = 14; // px the tag hangs perpendicular to its line
+  const GC_END_GAP = 6; // px the far-end label keeps inside a body terminal
+  const GC_BODY_MARGIN = 10; // px the far-end label slides past a body glow
+  const GC_BELOW_HORIZON_FACTOR = 0.5; // opacity multiplier when the body is below the horizon
+
+  // Compass text labels that rays dim under, besides those label-collider knows.
+  // Excludes the fx-pane hover name so a ray never dims under its own label.
   const COMPASS_TEXT_SEL =
     '.leaflet-observer-compass-cardinals-pane text, .leaflet-observer-compass-sun-pane text, ' +
     '.leaflet-observer-compass-moon-pane text, .leaflet-observer-compass-planet-pane text';
@@ -162,21 +145,17 @@ const Observer = (() => {
   const HORIZON_RADIUS_PX_MAX = 288;
   const HORIZON_ZOOM_BASE = 2;
   const HORIZON_ZOOM_MAX = 19;
-  // Narrow-screen keep-out on each side of the disc. The sidebar handles protrude 22px in
-  // at the vertical middle — exactly where the W/E cardinals sit. Budget handle(22) + widest
-  // glyph reach past the ring (~24px, Latin "W") + comfort gap(16), so letters never crowd a
-  // handle in any locale.
+
+  // Narrow-screen keep-out per side of the disc, where the W/E cardinals meet the sidebar
+  // handles: handle (22) + widest glyph reach past the ring (~24, Latin "W") + gap (16).
   const HORIZON_RADIUS_EDGE_KEEPOUT = 62;
 
   const TRACE_STEP_HR = 0.25; // 15-min steps for day traces (96 pts/day)
   const POLAR_LAT = 66.5;
-  const MOON_GLYPH_R = 8; // phase-disc moon icon radius (px) — matches sun outer radius (5×1.6)
+  const MOON_GLYPH_R = 8; // px; equals the sun glyph's outer radius (5 × 1.6)
 
-  // Effective max disc radius, capped on narrow viewports. At the fixed 288px max on a
-  // phone-width screen the cardinals fall off-screen and W/E collide with the edge handles.
-  // Bound it so half the viewport's short edge, minus the keep-out, still holds the ring.
-  // Short edges ≥ ~688px exceed 288, so the cap is inert and desktop is unchanged; BASE (min)
-  // is never touched.
+  // Max disc radius, capped so half the viewport's short edge minus the keep-out still holds
+  // the ring. The minimum (BASE) is never lowered.
   function horizonRadiusMaxPx() {
     if (!_map || !_map.getSize) return HORIZON_RADIUS_PX_MAX;
     const size = _map.getSize();
@@ -192,9 +171,9 @@ const Observer = (() => {
     return HORIZON_RADIUS_PX_BASE + (rMax - HORIZON_RADIUS_PX_BASE) * t;
   }
 
-  // ---- Marker (Observer Pin) + Lifecycle ----
+  // ---- Marker and Lifecycle ----
 
-  // Unlocked pin — plumb bob / water-drop. Anchor at the suspension eye (0,0).
+  // Unlocked pin: plumb bob anchored at its tip.
   function _makeUnlockedIcon() {
     return L.divIcon({
       className: 'observer-pin-icon',
@@ -211,21 +190,18 @@ const Observer = (() => {
         '</g>' +
         '</svg>',
       iconSize: [24, 36],
-      // Anchor at the pin tip (SVG y=14 → pixel (14+7)/24×36 = 31.5px from top).
+      // Pin tip: SVG y=14 → (14+7)/24×36 = 31.5px from top.
       iconAnchor: [12, 32],
     });
   }
 
-  // Locked pin — filled 4-point star with cardinal ticks. 35×35, center-anchored.
-  // Astroid body spans ±10 SVG units = 20px at 1:1 scale.
+  // Locked pin: 4-point star with cardinal ticks, centre-anchored; 35 viewBox units scaled to 42px.
   function _makeLockedIcon() {
     return L.divIcon({
       className: 'observer-pin-icon',
       html:
         '<svg viewBox="-17.5 -17.5 35 35" width="42" height="42">' +
-        // Star body with a centre circle punched out as a real hole (evenodd):
-        // the inner circle subpath subtracts from the fill so the map shows
-        // through, instead of being covered by the star's own fill.
+        // Star body with the centre circle punched out (evenodd) so the map shows through.
         '<path d="M 0,-10 L 2.4,-2.4 L 10,0 L 2.4,2.4 L 0,10 L -2.4,2.4 L -10,0 L -2.4,-2.4 Z' +
         ' M -2.1,0 A 2.1,2.1 0 1,0 2.1,0 A 2.1,2.1 0 1,0 -2.1,0 Z"' +
         ' fill="var(--compass-ring)" fill-rule="evenodd" stroke="none"/>' +
@@ -244,33 +220,28 @@ const Observer = (() => {
 
   // Move or create the observer marker and update the global latlng.
   function place(lat, lng) {
-    // Snap to the world copy nearest the current view. The map spans -200°…+520°,
-    // so callers may pass a raw lng (geolocation, place search, a permalink's obs=
-    // normalized to [-180,180)) that sits a full wrap away from the on-screen copy —
-    // placing the marker there would render it (and the whole compass) off-screen.
-    // A map click already arrives in the view's copy, so this is a no-op there.
+    // Snap to the world copy nearest the view. The map spans -200°…+520°, so a raw lng
+    // (geolocation, place search, permalink obs= in [-180,180)) can sit a wrap away and
+    // render the marker and compass off-screen.
     if (_map) {
       const viewLng = _map.getCenter().lng;
       lng += 360 * Math.round((viewLng - lng) / 360);
     }
 
-    // Relocating the observer invalidates every locked great-circle line and
-    // pinned azimuth line (both anchored to the old point) — clear them. A double-
-    // click both relocates and locks, so this is also the "release" channel.
+    // Relocating invalidates locked great-circle lines and pinned azimuth lines, which are
+    // anchored to the old point. A double-click relocates and locks, so this also releases.
     _clearLockedLines();
     _pinnedBodyIds.clear();
     if (_marker) {
       _marker.setLatLng([lat, lng]);
     } else {
-      // bubblingMouseEvents:false stops the click from also firing the map's
-      // click handler (which would pick a slightly offset latlng from the
-      // icon hit area and effectively "jump" the observer to a new point).
+      // bubblingMouseEvents: false keeps the click from reaching the map's click handler,
+      // which would pick an offset latlng from the icon hit area and jump the observer.
       _marker = L.marker([lat, lng], {
         icon: _makeUnlockedIcon(),
         bubblingMouseEvents: false,
-        // Center pin sits at the BOTTOM of the compass stack (observer-pin z=943)
-        // so direction lines / glyphs can layer over it. Pane name omits
-        // "compass" so it isn't blanked by the zoom-anim visibility rule.
+        // Bottom of the compass stack (z=943) so rays and glyphs layer over it. The pane name
+        // MUST NOT contain "compass": the zoom-anim visibility rule hides such panes.
         pane: 'observer-pin',
       }).addTo(_map);
 
@@ -292,7 +263,6 @@ const Observer = (() => {
     if (typeof TimeState !== 'undefined') TimeState.setTime(TimeState.current);
     if (typeof Sidebar !== 'undefined' && Sidebar.updateHandleVisibility) Sidebar.updateHandleVisibility();
 
-    // Allow map.js to react (e.g. dismiss any active altitude-contour layer).
     if (typeof _onPlace === 'function') _onPlace(lat, lng);
   }
 
@@ -326,9 +296,7 @@ const Observer = (() => {
     return _locked;
   }
 
-  // Lock the observer at its current point and reveal the azimuth compass — the
-  // same end-state as a double-click. Exposed so sidebar jumps (locate button,
-  // place-name / coords click) can open the compass programmatically.
+  // Lock the observer at its current point and reveal the compass, as a double-click does.
   function lockAndShowCompass() {
     _locked = true;
     _updateMarkerIcon();
@@ -336,9 +304,8 @@ const Observer = (() => {
     if (typeof AppState !== 'undefined') AppState.touch();
   }
 
-  // Toggle the observer lock, opening or hiding the compass to match. Shared by
-  // the right-click menu and the compass-centre hit-target so a single click on
-  // the hub releases (or re-locks) the marker — the primary observer interaction.
+  // Toggle the observer lock and open or hide the compass to match. Shared by the
+  // right-click menu and the compass-centre hit-target.
   function _toggleLock() {
     _locked = !_locked;
     _updateMarkerIcon();
@@ -347,9 +314,8 @@ const Observer = (() => {
     if (typeof AppState !== 'undefined') AppState.touch();
   }
 
-  // Lock/unlock, remove, and (when any exist) clear-direction-line items for the
-  // observer marker's context menu. Shared by the map-level right-click near the
-  // pin and the compass-centre hit-target so both raise an identical menu.
+  // Context-menu items for the observer marker: lock/unlock, remove, and clear-direction-lines
+  // when any exist. Shared by the map right-click near the pin and the compass-centre hit-target.
   function _markerMenuItems() {
     const items = [
       {
@@ -377,11 +343,8 @@ const Observer = (() => {
     _map = map;
     _onPlace = (opts && opts.onPlace) || null;
 
-    // Create the compass panes here so observer.js owns the full lifecycle.
-    // Stack (bottom→top): observer-pin(943) + compass ring(944) at the bottom;
-    // all lines (traces + rays) in observer-compass-lines(945), strictly below
-    // the glyph/label tiers; cardinals(946) above lines; glyph tiers planet(947)
-    // < moon(948) < sun(949); fx pane(950) on top (hover name + hit-targets).
+    // Compass panes, bottom→top: observer-pin 943, ring 944, rays and traces 945, cardinals 946,
+    // glyph tiers planet 947 < moon 948 < sun 949, fx 950 (hover name + hit-targets).
     // Every SVG pane is pointer-transparent; hit-targets re-enable events.
     [
       ['observer-compass', 944],
@@ -399,19 +362,15 @@ const Observer = (() => {
       }
     });
 
-    // Center pin pane — bottom of the compass stack. Kept on a separate pane so
-    // Leaflet animates the marker natively during zoom (the ring follows via
-    // _animateZoom / zoomanim). Keeps default pointer events so the pin stays
-    // clickable for re-centering.
+    // Separate pane so Leaflet animates the marker natively during zoom. It keeps default
+    // pointer events so the pin stays clickable.
     if (!map.getPane('observer-pin')) {
       map.createPane('observer-pin');
       map.getPane('observer-pin').style.zIndex = '943';
     }
 
-    // Locked great-circle lines live on a map pane in the reference-line band
-    // (z=627: above the twilight mask at 612, meteor labels at 626 and coord
-    // grids, below eclipse curves at 629) so they read over the daylight veil
-    // like the ecliptic.
+    // Locked great-circle lines sit in the reference-line band (z=627: above the twilight
+    // mask 612, meteor labels 626 and coordinate grids; below eclipse curves 629).
     if (!map.getPane('observer-greatcircle')) {
       map.createPane('observer-greatcircle');
       map.getPane('observer-greatcircle').style.zIndex = '627';
@@ -419,10 +378,8 @@ const Observer = (() => {
     }
     _lockedGroup = L.layerGroup().addTo(map);
 
-    // Single click — place observer (unless locked); Sidebar / Places / LP
-    // are handled in map.js which subscribes to the same event.
-    // When _skyClickConsumed is set, skip placement AND signal map.js to skip
-    // its sidebar update too, via window._observerSkipped.
+    // Single click places the observer unless locked. When _skyClickConsumed is set, skip
+    // placement and set window._observerSkipped so map.js skips its sidebar update too.
     map.on('click', (e) => {
       if (_locked) return;
       Promise.resolve().then(() => {
@@ -465,18 +422,14 @@ const Observer = (() => {
       if (typeof window.showCtxMenu === 'function') window.showCtxMenu(clickPx, _markerMenuItems());
     });
 
-    // Backwards-compatible global (used by external callers, e.g. the preview
-    // console, place search and deep-link / URL state restoration).
+    // Global alias of place() for callers outside this file.
     window.enterLocationMode = place;
 
-    // Initialise the compass after the map and pane are ready.
     _compassInit(map);
 
-    // Register the compass permalink param here, not at module load: observer.js
-    // is loaded before state.js, so AppState is undefined at module-eval time and a
-    // top-level registration would silently no-op (leaving c=1 links unable to
-    // restore the compass). init() runs during initMap, after state.js has defined
-    // AppState and before applyFromURL, so the param is live when the URL is read.
+    // Register here, not at module load: observer.js loads before state.js, so a
+    // top-level call would silently no-op with AppState undefined and c=1 links could not restore
+    // the compass.
     if (typeof AppState !== 'undefined') {
       AppState.registerParam('c', {
         get: () => (isLocked() ? '1' : null),
@@ -487,9 +440,7 @@ const Observer = (() => {
     }
   }
 
-  // ---- Compass Renderer ----
-
-  // ---- Helpers ----
+  // ---- Compass Renderer Helpers ----
 
   function fmtTime(d) {
     if (!d || isNaN(d.getTime())) return '—';
@@ -530,7 +481,8 @@ const Observer = (() => {
     return 'M' + pts.map((p) => p.x.toFixed(1) + ',' + p.y.toFixed(1)).join('L');
   }
 
-  // ---- Trace Gradient Helpers (Sun/Moon Rise→Set Colour Ramp) ----
+  // ---- Trace Gradient Helpers ----
+
   function _clamp01(x) {
     return x < 0 ? 0 : x > 1 ? 1 : x;
   }
@@ -604,8 +556,7 @@ const Observer = (() => {
     return { az: hor.azimuth, alt: hor.altitude };
   }
 
-  // Like bodyAzAlt but also returns the apparent RA (deg) / Dec, used to find the
-  // body's ground point for the locked great-circle line.
+  // Like bodyAzAlt but also returns the apparent RA (deg) and Dec.
   function bodyRaDecAzAlt(body, date, aeObs) {
     const equ = Astronomy.Equator(body, date, aeObs, true, true);
     const hor = Astronomy.Horizon(date, aeObs, equ.ra, equ.dec, 'normal');
@@ -659,8 +610,8 @@ const Observer = (() => {
   }
 
   // Sample a body's (az, alt) over an arbitrary [startMs, endMs] window at
-  // TRACE_STEP_HR intervals (plus an exact endpoint at endMs). Used for the
-  // moon's continuous above-horizon arc, which may cross local midnight.
+  // TRACE_STEP_HR intervals (plus an exact endpoint at endMs). The moon arc may cross local
+  // midnight.
   function sampleBodyRange(body, obs, startMs, endMs) {
     const aeObs = aeObserver(obs);
     const stepMs = TRACE_STEP_HR * 3600000;
@@ -671,6 +622,7 @@ const Observer = (() => {
       const p = bodyAzAlt(body, t, aeObs);
       out.push({ az: p.az, alt: p.alt, time: t });
     }
+
     // Ensure the exact end instant is represented (rise/set endpoint).
     if (!out.length || out[out.length - 1].time.getTime() < endMs) {
       const t = new Date(endMs);
@@ -680,18 +632,14 @@ const Observer = (() => {
     return out;
   }
 
-  // Continuous moon arc to display (plan A1): the above-horizon arc the moon is
-  // currently in, or — if the moon is down — the next one after it rises. Avoids
-  // the calendar-day split that breaks a moon arc spanning local midnight.
-  // Returns { mRise, mSet, segs } where mRise/mSet are SearchRiseSet results
-  // (or null) and segs is drawTrace-ready point arrays.
+  // Moon arc to display: the above-horizon arc the moon is in, or the next one once it rises.
+  // Returns { mRise, mSet, segs }: SearchRiseSet results (or null) and drawTrace-ready arrays.
   function computeMoonArc(obs, date, aeObs) {
     const Moon = Astronomy.Body.Moon;
 
-    // Determine up/down via event ordering rather than geometric centre altitude.
-    // SearchRiseSet uses apparent upper-limb at −0.833°, so a centre-alt check
-    // would disagree during the ~5 min window when the limb has risen but the
-    // centre is still below zero, causing the arc to jump to the next day.
+    // Decide up/down from rise/set event order, never centre altitude: SearchRiseSet uses the
+    // upper limb at −0.833°, so a centre check disagrees while the limb is up but the centre
+    // is still below zero.
     const lastRise = searchRiseSet(Moon, aeObs, +1, date, -2);
     const lastSet = searchRiseSet(Moon, aeObs, -1, date, -2);
     const up = !!lastRise && (!lastSet || lastRise.date > lastSet.date);
@@ -706,9 +654,9 @@ const Observer = (() => {
       mRise = searchRiseSet(Moon, aeObs, +1, date, 2);
       mSet = mRise ? searchRiseSet(Moon, aeObs, -1, mRise.date, 2) : null;
     }
-    // Arc window: use event instants when available; otherwise fall back to a
-    // ±12h window around now so circumpolar / never-rising cases degrade to
-    // whatever portion is above the horizon (aboveHorizonSegments clips it).
+
+    // Arc window: event instants when available, else ±12h around now so circumpolar and
+    // never-rising cases keep whatever is above the horizon (aboveHorizonSegments clips it).
     const anchor = up || !mRise ? date : mRise.date;
     const startMs = mRise ? mRise.date.getTime() : anchor.getTime() - 12 * 3600000;
     const endMs = mSet ? mSet.date.getTime() : anchor.getTime() + 12 * 3600000;
@@ -733,7 +681,8 @@ const Observer = (() => {
 
     return segs.map((seg) => {
       const pts = [];
-      // Rim start: interpolate to alt=0 before first above-horizon sample
+
+      // Rim start: interpolate to alt=0 before the first above-horizon sample.
       const first = seg[0];
       const idx0 = samples.indexOf(first);
       if (idx0 > 0) {
@@ -744,9 +693,11 @@ const Observer = (() => {
       } else {
         pts.push(projectAltAz(first.az, 0));
       }
-      // Above-horizon points
+
+      // Above-horizon points.
       seg.forEach((s) => pts.push(projectAltAz(s.az, s.alt)));
-      // Rim end: interpolate to alt=0 after last above-horizon sample
+
+      // Rim end: interpolate to alt=0 after the last above-horizon sample.
       const last = seg[seg.length - 1];
       const idxN = samples.indexOf(last);
       if (idxN < samples.length - 1) {
@@ -764,7 +715,6 @@ const Observer = (() => {
   // ---- Drawing Functions ----
 
   function drawRings(g, R) {
-    // Outer dark casing
     g.appendChild(
       svgEl('circle', {
         r: R,
@@ -774,7 +724,7 @@ const Observer = (() => {
         'stroke-opacity': 0.55,
       })
     );
-    // Outer main
+
     g.appendChild(
       svgEl('circle', {
         r: R,
@@ -827,7 +777,7 @@ const Observer = (() => {
 
   function drawCardinals(g, R, rimAzimuths) {
     // GAP: px from ring edge to nearest character edge, equal for all four.
-    // CAP: approximate cap-height for 13px serif (used to offset S downward).
+    // CAP: approximate cap height of the 14px serif label (offsets S downward).
     const GAP = 8,
       CAP = 10;
     const dirs = [
@@ -889,7 +839,7 @@ const Observer = (() => {
     segments.forEach((pts) => {
       const d = pointsToD(pts);
       if (!d) return;
-      // Casing
+
       g.appendChild(
         svgEl('path', {
           d: d,
@@ -900,7 +850,7 @@ const Observer = (() => {
           'stroke-linecap': 'round',
         })
       );
-      // Main
+
       const attrs = {
         d: d,
         fill: 'none',
@@ -932,12 +882,9 @@ const Observer = (() => {
     return { ux, uy, len, sx: ux * DIR_CENTER_GAP, sy: uy * DIR_CENTER_GAP };
   }
 
-  // forceShow: true/false gates the glyph on the body's labelled rise/set arc so
-  // it appears at the SAME instant the rim rise/set fires (and the day-veil /
-  // visibility boundaries sweep the centre); null → fall back to alt>0.
-  // Draws the dotted direction ray into `gRay` (lines pane) and the body glyph
-  // into `gGlyph` (its tier pane), so the ray sits below every glyph/label while
-  // the glyph stays in its sun/moon tier.
+  // forceShow true/false gates the glyph on the labelled rise/set arc, so it appears when the rim
+  // rise/set fires; null falls back to alt > 0. The ray goes into `gRay` (below every glyph and
+  // label), the glyph into `gGlyph` (its sun/moon tier pane).
   function drawDirectionLine(
     gRay,
     gGlyph,
@@ -955,14 +902,14 @@ const Observer = (() => {
     const show = forceShow == null ? p.alt > 0 : forceShow;
     if (!show) return;
     const pt = projectAltAz(p.az, p.alt);
-    // When a trace gradient is supplied, the line + glyph take the gradient colour
-    // sampled at the body's current position along its rise→set arc.
+
+    // With a trace gradient, line and glyph take the colour at the body's position on its arc.
     const tint = grad ? _gradColorAt(grad, pt) : cssColor;
-    // Casing-less dotted ray that stops short of the centre (req 1+2), dimmed
-    // where it passes under a label.
+
     const ray = _rayGeom(pt);
-    // Dim under labels (tight ink, pad 0 — so a ray grazing just outside a glyph
-    // isn't falsely faded); drop where it runs under a rim barb or a body icon.
+
+    // Dim under labels (pad 0, so a ray grazing a glyph is not faded); fade harder under a rim
+    // barb or a body icon.
     _drawDimmedRay(
       gRay,
       ray.sx,
@@ -979,7 +926,8 @@ const Observer = (() => {
       _labelQuads(2, 0),
       barbQuads.concat(_glyphQuads())
     );
-    // Record this body so the hover emphasis and click-to-lock can find it.
+
+    // Record the body for hover emphasis and click-to-pin.
     _bodyPositions[glyphId] = {
       x: pt.x,
       y: pt.y,
@@ -1001,9 +949,8 @@ const Observer = (() => {
     }
     const pathD = glyphId && PLANET_PATHS[glyphId];
     if (pathD) {
-      // Sun: pin casing opacity to 0.55 (matches the moon disc), then cap the
-      // rim with a bright edge ring mirroring the moon's disc outline so the dark
-      // casing reads the same visible width at the edge.
+      // Sun: casing opacity pinned to 0.55 like the moon disc, plus a bright edge ring like the
+      // moon's outline.
       const isSun = glyphId === 'sun';
       drawPlanetGlyph(gGlyph, pathD, pt.x, pt.y, tint, 0.95, null, true, isSun ? 0.55 : null);
       if (isSun) {
@@ -1011,7 +958,7 @@ const Observer = (() => {
           svgEl('circle', {
             cx: pt.x.toFixed(1),
             cy: pt.y.toFixed(1),
-            r: (5 * GLYPH_SCALE).toFixed(2), // sun disc radius = 8 = MOON_GLYPH_R
+            r: (5 * GLYPH_SCALE).toFixed(2), // sun disc radius = MOON_GLYPH_R
             fill: 'none',
             stroke: tint,
             'stroke-width': 0.8,
@@ -1032,12 +979,9 @@ const Observer = (() => {
     }
   }
 
-  // Phase-aware moon disc (plan B1): a bone-white "disc with a hole" — dark
-  // floor + lit lens whose width follows the illuminated fraction and whose
-  // bright limb points toward `sunPt` (the sun's position on the compass disc).
-  // Reuses the phase geometry from js/planets.js buildPhasedDiskSVG. Near new
-  // moon the lit lens vanishes, so a faint ring + halo keep the moon's position
-  // legible.
+  // Moon disc: dark floor plus a lit lens whose width follows the illuminated fraction and whose
+  // limb points toward `sunPt` (the sun on the compass disc). Near new moon the lens vanishes,
+  // so a faint halo and the disc outline keep the position legible.
   function drawMoonPhaseGlyph(parent, x, y, r, date, sunPt, tint) {
     const moonCol = tint || 'var(--moon-trace)';
     const illum = Astronomy.Illumination(Astronomy.Body.Moon, date);
@@ -1045,7 +989,7 @@ const Observer = (() => {
     const frac = illum.phase_fraction; // illuminated fraction 0..1
     const b = r * Math.cos(i),
       absB = Math.abs(b);
-    const sweep = b >= 0 ? 1 : 0; // gibbous: arc through left → lit>50%; crescent: right → lit<50%
+    const sweep = b >= 0 ? 1 : 0; // 1 gibbous (lit > 50%), 0 crescent
     const dx = sunPt.x - x,
       dy = sunPt.y - y;
     const limbDeg = dx === 0 && dy === 0 ? 0 : (Math.atan2(dy, dx) * 180) / Math.PI;
@@ -1069,7 +1013,8 @@ const Observer = (() => {
       ' Z';
 
     const g = svgEl('g', { transform: 'translate(' + x.toFixed(1) + ',' + y.toFixed(1) + ')' });
-    // Faint halo — keeps the disc from vanishing into the dark casing.
+
+    // Faint halo keeps the disc from vanishing into the dark casing.
     g.appendChild(
       svgEl('circle', {
         r: (r + 0.6).toFixed(2),
@@ -1077,7 +1022,7 @@ const Observer = (() => {
         'fill-opacity': 0.06,
       })
     );
-    // Dark floor (the "hole" / night side).
+
     g.appendChild(
       svgEl('circle', {
         r: r.toFixed(2),
@@ -1085,8 +1030,8 @@ const Observer = (() => {
         'fill-opacity': 0.5,
       })
     );
-    // Dark casing ring — matches sun glyph approach: a wide --dark-casing stroke
-    // drawn below the lit lens so only the outer edge remains visible.
+
+    // Wide casing stroke below the lit lens; only its outer edge stays visible.
     g.appendChild(
       svgEl('circle', {
         r: r.toFixed(2),
@@ -1096,7 +1041,7 @@ const Observer = (() => {
         'stroke-opacity': 0.55,
       })
     );
-    // Disc outline — ramps up as the moon approaches new so position stays legible.
+
     g.appendChild(
       svgEl('circle', {
         r: r.toFixed(2),
@@ -1106,7 +1051,7 @@ const Observer = (() => {
         'stroke-opacity': 1.0,
       })
     );
-    // Lit lens.
+
     g.appendChild(
       svgEl('path', {
         d: litPath,
@@ -1120,8 +1065,9 @@ const Observer = (() => {
 
   function drawPlanetGlyph(parent, pathD, x, y, color, opacity, scale, filled, casingOpacity) {
     const s = scale || GLYPH_SCALE;
-    // Casing opacity defaults to scaling with the glyph (so dim planets get a dim
-    // casing); callers can pin it (the sun passes 0.55 to match the moon's disc).
+
+    // Casing opacity scales with the glyph so dim planets get a dim casing; callers can pin it
+    // (the sun passes 0.55 to match the moon disc).
     const co = (casingOpacity != null ? casingOpacity : 0.55 * opacity).toFixed(2);
     const tx = 'translate(' + x.toFixed(1) + ',' + y.toFixed(1) + ') scale(' + s + ')';
     if (filled) {
@@ -1178,8 +1124,9 @@ const Observer = (() => {
   function drawPlanetSymbols(g, R, date, aeObs) {
     if (typeof Planets === 'undefined' || !Planets.CONFIGS) return;
     if (!isLayerOn('planets')) return;
-    // Hide compass planet glyphs when zoomed out (≤6) — at that scale the disc is
-    // small and the planet symbols crowd the rim. Sun/moon stay.
+
+    // Hidden at zoom ≤ 6, where the disc is small and planet symbols crowd the rim. Sun and moon
+    // stay.
     if (_map && _map.getZoom() <= 6) return;
     Planets.CONFIGS.forEach((cfg) => {
       if (cfg.id === 'moon' || cfg.id === 'sun') return;
@@ -1200,23 +1147,21 @@ const Observer = (() => {
         glyphId: cfg.id,
         body: cfg.body,
       };
-      // Wrap in a <g> so _refreshPlanetGlyphs() can toggle opacity via the group
-      // attribute instead of a full redraw — this makes hover instant.
+
+      // The group lets _refreshPlanetGlyphs toggle opacity without a redraw.
       const active = _hoveredBodyId === cfg.id || _pinnedBodyIds.has(cfg.id);
       const wrap = svgEl('g', { 'data-glyph-id': cfg.id });
       wrap.setAttribute('opacity', active ? '1' : '0.45');
       g.appendChild(wrap);
-      // Draw paths at base ratios (casing 0.55, stroke 1.0); group opacity handles dim.
+
+      // Base ratios (casing 0.55, stroke 1.0); the group opacity applies the dimming.
       drawPlanetGlyph(wrap, pathD, pt.x, pt.y, 'var(--compass-planet)', 1.0, undefined, undefined, 0.55);
     });
   }
 
-  // Distance (compass-local px) from the centre to the viewport edge along the
-  // unit direction (ux, uy) — used to extend a hovered ray off the disc to the
-  // screen edge. Optional topInset / botInset pull the effective top / bottom
-  // edge inward (treating the opaque top control strip and bottom time rail as
-  // edges) so the azimuth tag isn't hidden under them; the ray itself still uses
-  // the true viewport (insets default 0).
+  // Distance (compass-local px) from the centre to the viewport edge along unit direction (ux, uy).
+  // topInset / botInset (default 0) pull the top / bottom edge inward so the azimuth tag clears
+  // the top control strip and bottom time rail; the ray itself uses the true edge.
   function _edgeDistance(ux, uy, topInset, botInset) {
     const obs = window.currentObserverLatLng;
     if (!_map || !obs) return _R * 3;
@@ -1233,11 +1178,9 @@ const Observer = (() => {
     return t;
   }
 
-  // Bottom screen furniture (full-width time rail + bottom-right © credit box) as
-  // padded client-px quads, so the azimuth tag treats them as obstacles and keeps a
-  // comfortable gap above. AZ_BAR_GAP px is padded onto the TOP edge (the side the
-  // tag approaches from). Same client-px space as _textQuad / _labelQuads
-  // (getBoundingClientRect → viewport px). Missing / unmeasured elements skipped.
+  // Client-px quads (same space as _labelQuads) for the time rail and the © credit box, padded by
+  // AZ_BAR_GAP on the TOP edge, the side the azimuth tag approaches from. Missing or unmeasured
+  // elements are skipped.
   function _bottomFurnitureQuads() {
     const quads = [];
     const add = (sel) => {
@@ -1257,9 +1200,8 @@ const Observer = (() => {
     return quads;
   }
 
-  // Heights (container px) of the opaque top control strip and bottom time rail,
-  // so the azimuth tag can treat them as screen edges (req: don't hide the tag
-  // under them). Missing element → that inset is 0 (fall back to the true edge).
+  // Heights (container px) of the opaque top control strip and bottom time rail, which the azimuth
+  // tag treats as screen edges. A missing element gives inset 0.
   function _barInsets() {
     let top = 0,
       bot = 0;
@@ -1273,22 +1215,20 @@ const Observer = (() => {
   }
 
   // ---- Label-Collision Dimming for Compass/Great-Circle Lines ----
-  // Lines passing under a rendered text label are drawn dimmed there so they
-  // don't fight the text. Basemap place-names are raster (undetectable); only
-  // our own labels (collider sources + compass rim text) are avoided.
 
-  // Current visible label keep-out polygons in client/viewport pixels — MUST be
-  // the same space as the ray's samples (_localToViewport, client px), so quads
-  // use getScreenCTM, NOT getCTM. Rotated rim text uses its TRUE oriented quad
-  // (getBBox corners through getScreenCTM), not an AABB (which would be larger and
-  // shifted off the glyph).
+  // Lines passing under one of our own labels (collider sources and compass rim text) are dimmed
+  // there. Basemap place-names are raster and cannot be detected.
+
+  // Keep-out polygons of the visible labels in client px, MUST be the same space as the ray samples
+  // (_localToViewport), so quads use getScreenCTM, NOT getCTM. Rotated rim text keeps its oriented
+  // quad (getBBox corners through getScreenCTM), never an AABB.
   function _labelQuads(padX, padY) {
     padX = padX || 0;
     padY = padY !== undefined ? padY : padX;
     const quads = [];
-    // External labels the line renderers should avoid (constellations, stars,
-    // ecliptic ticks, …). collectRects(null) returns only the collider's own
-    // sources — the compass text is added below as oriented quads, not boxes.
+
+    // External labels (constellations, stars, ecliptic ticks); compass text is added below as
+    // oriented quads.
     if (window.LabelCollider && LabelCollider.collectRects) {
       LabelCollider.collectRects(null, padX).forEach((r) =>
         quads.push([
@@ -1299,6 +1239,7 @@ const Observer = (() => {
         ])
       );
     }
+
     // Compass rim labels + cardinals — oriented quads matching the visible glyphs.
     // padX extends along the text baseline (local x), padY perpendicular to it.
     document.querySelectorAll(COMPASS_TEXT_SEL).forEach((t) => {
@@ -1355,17 +1296,16 @@ const Observer = (() => {
     return false;
   }
 
-  // Convex-quad overlap test: true if any vertex of one lies inside the other.
-  // Sufficient for the near-rectangular text quads we test (a vertex of the
-  // smaller box falls inside the larger whenever they intersect in practice).
+  // Convex-quad overlap by vertex containment; misses cross-shaped overlaps, which near-rectangular
+  // text quads do not produce.
   function _quadsOverlap(qa, qb) {
     for (let i = 0; i < qa.length; i++) if (_ptInQuad(qa[i], qb)) return true;
     for (let i = 0; i < qb.length; i++) if (_ptInQuad(qb[i], qa)) return true;
     return false;
   }
 
-  // Oriented VIEWPORT/client quad of an SVG text element (getBBox corners through
-  // getScreenCTM) — same client-px space as _labelQuads (see why there).
+  // Oriented client-px quad of an SVG text element (getBBox corners through getScreenCTM), the
+  // same space as _labelQuads.
   function _textQuad(el, padX, padY) {
     padX = padX || 0;
     padY = padY !== undefined ? padY : padX;
@@ -1389,17 +1329,9 @@ const Observer = (() => {
     ].map(([x, y]) => ({ x: m.a * x + m.c * y + m.e, y: m.b * x + m.d * y + m.f }));
   }
 
-  // Split a sampled polyline into contiguous same-state runs, INTERPOLATING the
-  // exact boundary where the state flips instead of snapping to the next sample.
-  // Without this a dimmed/dropped band overshoots its keep-out by up to one sample
-  // spacing (≈20px on an edge-extended ray, more on a coarse great-circle).
-  //   samples : [{ v:{x,y}, e:<emit> }]  — `v` viewport px (state test),
-  //                                          `e` the geometry to draw/emit
-  //   stateFn(v) -> state                — classify a viewport point (e.g.
-  //                                          'full' | 'dim' | 'drop')
-  //   lerpE(eA, eB, t) -> emit           — interpolate the emitted geometry
-  // Returns [{ state, items:[emit, …] }]; boundary emits are shared by the two
-  // adjacent runs so sub-segments meet without a gap.
+  // Splits samples [{ v: viewport px, e: emit geometry }] into same-state runs, cutting at the
+  // interpolated boundary (stateFn classifies v, lerpE interpolates e) so a band never overshoots
+  // its keep-out. Returns [{ state, items }]; adjacent runs share their boundary emit.
   function _dimRuns(samples, stateFn, lerpE) {
     const st = samples.map((s) => stateFn(s.v));
     const runs = [];
@@ -1409,6 +1341,7 @@ const Observer = (() => {
         cur.items.push(samples[i].e);
         continue;
       }
+
       // Bisect the viewport sub-segment for the precise state crossing, then split
       // both the test point and the emitted geometry at the same parameter.
       const a = samples[i - 1].v,
@@ -1431,14 +1364,9 @@ const Observer = (() => {
     return runs;
   }
 
-  // Draw a straight compass ray (local coords) split into label-dimmed runs. The
-  // ray is straight, so each run is one line from its first to its last point.
-  // baseAttrs carries stroke / stroke-width / stroke-dasharray / stroke-linecap
-  // and the un-dimmed stroke-opacity.
-  // dimQuads → the ray is faded to DIR_DIM_FACTOR where it passes under them
-  // (text labels). dropQuads (optional) → the ray is faded harder, to
-  // DIR_DROP_FACTOR, there (a fainter band, not an actual gap) — used to mute a
-  // ray's overlap with a rim barb's short solid line or a body glyph icon.
+  // Draws a straight compass ray (local coords) as one line per label-dimmed run. baseAttrs holds
+  // the stroke attributes and the undimmed stroke-opacity. Under dimQuads (text labels) the ray
+  // fades to DIR_DIM_FACTOR; under dropQuads (optional; rim barbs, body icons) to DIR_DROP_FACTOR.
   function _drawDimmedRay(parent, ax, ay, bx, by, baseAttrs, dimQuads, dropQuads) {
     const N = 24;
     const samples = [];
@@ -1453,9 +1381,8 @@ const Observer = (() => {
     const hasDrop = dropQuads && dropQuads.length;
     const stateFn = (v) => (hasDrop && _ptInQuads(v, dropQuads) ? 'drop' : _ptInQuads(v, dimQuads) ? 'dim' : 'full');
     const runs = _dimRuns(samples, stateFn, lerp);
-    // Infect a short bright stub wedged between two muted neighbours (e.g. the
-    // few-px gap between a rim label and its adjacent barb) so the faded band
-    // reads continuous instead of leaving a stray bright dot.
+
+    // Mute a short bright stub between two muted runs so the faded band reads continuous.
     const segLen = (r) => {
       const a = r.items[0],
         b = r.items[r.items.length - 1];
@@ -1486,16 +1413,12 @@ const Observer = (() => {
     });
   }
 
-  // Keep-out quads for the rim-label barbs (the short solid radial lines drawn by
-  // drawRimLabel). A resting direction ray that runs collinear with a rim barb
-  // (e.g. the sun's ray at sunset and the "Sunset" barb) would double up the line;
-  // these quads let _drawDimmedRay fade the ray (to DIR_DROP_FACTOR) where it
-  // overlaps the barb so the two don't stack into one heavy stroke.
-  // Barb geometry mirrors drawRimLabel: radial from radius R−5 to R+24 along az.
+  // Keep-out quads for the rim-label barbs, so _drawDimmedRay fades a collinear direction ray there
+  // instead of stacking two strokes. The radial extent R−5 to R+24 MUST match drawRimLabel's barb.
   function _barbQuads(events, R) {
     const quads = [];
     if (!events) return quads;
-    const halfW = 5; // perpendicular half-thickness in viewport px (barb + ray + pad)
+    const halfW = 5; // perpendicular half-thickness, viewport px
     events.forEach((e) => {
       if (e.az == null || isNaN(e.az)) return;
       const rad = (e.az * Math.PI) / 180;
@@ -1518,13 +1441,9 @@ const Observer = (() => {
     return quads;
   }
 
-  // Keep-out quads for the body GLYPH ICONS (sun/moon/planet symbols), so a ray
-  // passing under another body's icon is faded there (to DIR_DROP_FACTOR) rather
-  // than drawn at full strength across the symbol. Built geometrically from
-  // _bodyPositions — the compass is a
-  // screen-space overlay (translate only, no scale), so a square of half ≈ glyph
-  // radius around each body's local point maps 1:1 to viewport px. Skips event
-  // pseudo-bodies (rise/set rim points have no icon).
+  // Keep-out quads for the body glyph icons, so a ray under another body's icon fades there. The
+  // compass overlay is translate-only, so a square around each local point maps 1:1 to viewport
+  // px. Event pseudo-bodies (rise/set rim points) have no icon and are skipped.
   function _glyphQuads() {
     const quads = [];
     const half = MOON_GLYPH_R + 2; // ≈ widest glyph half-extent + a little air
@@ -1542,10 +1461,8 @@ const Observer = (() => {
     return quads;
   }
 
-  // Oriented quads for the persistent body NAME labels (class compass-name-label,
-  // in the fx pane) so a ray passing under another body's name is DIMMED there.
-  // Deliberately excludes the "Az…·El…" tag (a ray's own readout sits on it; we
-  // don't want the ray to fade under its own measurement).
+  // Oriented quads for the persistent body name labels (class compass-name-label). The "Az … El …"
+  // tag is excluded so a ray does not fade under its own readout.
   function _nameLabelQuads() {
     const quads = [];
     document.querySelectorAll('.compass-name-label').forEach((t) => {
@@ -1555,16 +1472,11 @@ const Observer = (() => {
     return quads;
   }
 
-  // Azimuth + elevation tag (e.g. "Az 330° · El 12°") sitting just below an
-  // extended ray, a fixed AZ_EDGE_INSET px IN from where the ray exits the screen
-  // — so the tag keeps a consistent distance from the (bar-inset) viewport edge
-  // regardless of ray angle / screen size (clamped to stay outside the disc and
-  // on-screen). Aligned with the ray and kept upright; offset to the screen-
-  // downward side so it reads "below the line" like the rim time labels.
-  // Skipped (removed) if it would overlap an existing rim/cardinal label so the
-  // two never stack into an unreadable smear (req: collide → don't show).
+  // Azimuth/elevation tag (e.g. "Az 330° · El 12°") hung below an extended ray, AZ_EDGE_INSET px in
+  // from where the ray exits the screen, rotated with the ray but kept upright, and never inside
+  // the disc. It is removed when no placement clears the obstacles.
   function _drawAzimuthLabel(parent, ux, uy, edge, az, alt, color) {
-    // Perpendicular pointing screen-down (local +y) so the tag hangs below the ray.
+    // Perpendicular pointing screen-down (local +y).
     let nx = -uy,
       ny = ux;
     if (ny < 0) {
@@ -1585,6 +1497,7 @@ const Observer = (() => {
     const azR = Math.round(((az % 360) + 360) % 360);
     t.textContent = alt == null ? 'Az ' + azR + '°' : 'Az ' + azR + '° · El ' + Math.round(alt) + '°';
     parent.appendChild(t);
+
     // Place the tag at distance D along the ray + a perpendicular offset. side=+1
     // hangs it below the ray (default, reads like the rim time labels); side=-1
     // lifts it above the ray (fallback when below would sit on the bottom furniture).
@@ -1595,6 +1508,7 @@ const Observer = (() => {
       t.setAttribute('y', cy.toFixed(1));
       t.setAttribute('transform', 'rotate(' + deg.toFixed(1) + ' ' + cx.toFixed(1) + ' ' + cy.toFixed(1) + ')');
     };
+
     // Obstacles (client px): rim/cardinal labels + the bottom time rail + © credit
     // box. The tag lives on the fx pane, which COMPASS_TEXT_SEL excludes, so
     // _labelQuads never sees itself.
@@ -1608,10 +1522,9 @@ const Observer = (() => {
     const floor = _R + 30;
     let D0 = edge - AZ_EDGE_INSET;
     if (D0 < floor) D0 = Math.max(floor, edge - 8);
-    // Pull the tag inward along the ray until it clears every obstacle (sits closer
-    // to centre rather than stacking on a label or the rail). Try below the ray
-    // first; if it can't clear even at the disc edge, flip above the ray and retry.
-    // Drop it only if neither side clears.
+
+    // Pull the tag inward along the ray until it clears every obstacle. Try below the ray first,
+    // then above it; remove the tag if neither side clears.
     for (const side of [1, -1]) {
       let D = D0,
         guard = 0;
@@ -1625,17 +1538,14 @@ const Observer = (() => {
     parent.removeChild(t);
   }
 
-  // Build transparent hit-targets for every recorded body on the top fx pane, so
-  // the hover emphasis fires for the sun, moon and planets. Clicking a body glyph
-  // PINS its azimuth line (req 2): the extended ray + name + azimuth tag stay put
-  // until clicked again — the compass-side analogue of the locking observer pin.
-  // Right-clicking opens a Lock/Unlock direction-line menu toggling the same pin.
-  // Rise/set rim pseudo-bodies (`isEvent`) drive hover only; they aren't icons.
+  // Builds transparent hit targets on the top fx pane for every recorded body: hover emphasis,
+  // click to pin its azimuth line, right-click for the Lock/Unlock direction-line menu.
+  // Rise/set rim pseudo-bodies (`isEvent`) drive hover only.
   function _buildInteraction() {
     if (!_rootFx) return;
-    // Wire a hit element to a body id: hover emphasis, click-to-pin, and the
-    // Lock/Unlock direction-line context menu. Shared by the glyph/event hits and
-    // the sun/moon direction-line hits so the line behaves exactly like the glyph.
+
+    // Wires a hit element to a body id: hover emphasis, click-to-pin and the context menu. Shared
+    // by the glyph, event and direction-line hits.
     const wire = (hit, id) => {
       hit.addEventListener('mouseenter', () => {
         _hoveredBodyId = id;
@@ -1652,9 +1562,9 @@ const Observer = (() => {
         if (ev.preventDefault) ev.preventDefault();
         _togglePin(id);
       });
-      // Right-click → Lock/Unlock direction line menu. stopPropagation keeps the
-      // event off the map's marker contextmenu handler (the sun sits within its
-      // 40px hit radius); preventDefault suppresses the native browser menu.
+
+      // stopPropagation keeps the event off the map's marker contextmenu handler; preventDefault
+      // suppresses the native browser menu.
       hit.addEventListener('contextmenu', (ev) => {
         ev.preventDefault();
         ev.stopPropagation();
@@ -1672,9 +1582,8 @@ const Observer = (() => {
       _rootFx.appendChild(hit);
     };
 
-    // Pass 1 — sun/moon direction-line hits, appended FIRST so they sit beneath
-    // every glyph/event hit (an overlapping glyph always wins). A fat transparent
-    // line along the ray (centre→glyph) lets the line body hover/pin like the glyph.
+    // Pass 1: sun/moon ray hits (wide transparent line, centre to glyph) go in FIRST, so any
+    // overlapping glyph hit wins.
     ['moon', 'sun'].forEach((id) => {
       const pos = _bodyPositions[id];
       if (!pos) return;
@@ -1694,16 +1603,17 @@ const Observer = (() => {
       wire(lineHit, id);
     });
 
-    // Pass 2 — glyph/event hits, appended in ascending tier rank so the sun ends
-    // up on top: sun > moon > planet > event (> the line hits from pass 1).
+    // Pass 2: glyph/event hits in ascending rank, so the sun ends up on top: sun > moon > planet >
+    // event > pass-1 line hits.
     const rank = (id, pos) => (id === 'sun' ? 3 : id === 'moon' ? 2 : pos.isEvent ? 0 : 1);
     Object.keys(_bodyPositions)
       .sort((a, b) => rank(a, _bodyPositions[a]) - rank(b, _bodyPositions[b]))
       .forEach((id) => {
         const pos = _bodyPositions[id];
+
         // Rise/set pseudo-bodies use a rect spanning their whole rim label (barb +
         // text) so the trigger range covers the label, not just the rim point; real
-        // bodies (and any event missing a measured bbox) keep the round glyph hit.
+        // bodies (and any event without a bbox) keep the round glyph hit.
         let hit;
         if (pos.isEvent && pos.hitRect) {
           const r = pos.hitRect;
@@ -1727,10 +1637,8 @@ const Observer = (() => {
         wire(hit, id);
       });
 
-    // Centre hub hit-target, appended LAST so it sits above every glyph/ray/event
-    // hit (_rootFx is translated to the compass centre, so 0,0 is the hub). Locking
-    // and clearing the observer is the primary interaction, so a click in the hub
-    // must never be stolen by a body glyph that happens to fall near the centre.
+    // Centre hub hit target goes in LAST so it sits above every other hit (_rootFx is translated to
+    // the compass centre). A body glyph near the centre must not steal the observer lock click.
     const centerHit = svgEl('circle', {
       cx: '0',
       cy: '0',
@@ -1753,10 +1661,8 @@ const Observer = (() => {
     _rootFx.appendChild(centerHit);
   }
 
-  // Toggle a body's pinned azimuth line, then redraw the pin layer + refresh the
-  // hover (so a now-pinned hovered body stops double-drawing). A full sync() too,
-  // so the body's glyph picks up its now-pinned bright/dim state (drawn in
-  // drawPlanetSymbols / drawDirectionLine, not in _renderPins).
+  // Toggles a body's pinned azimuth line, redraws the pins and refreshes the hover, then runs a
+  // full sync() so the glyph picks up its pinned bright/dim state (drawn outside _renderPins).
   function _togglePin(id) {
     if (_pinnedBodyIds.has(id)) _pinnedBodyIds.delete(id);
     else _pinnedBodyIds.add(id);
@@ -1765,8 +1671,8 @@ const Observer = (() => {
     sync();
   }
 
-  // Persistent body name label (class compass-name-label so _nameLabelQuads can
-  // pick it up). Rise/set rim points reuse their rim label's text — skip them.
+  // Persistent body name label (class compass-name-label, read by _nameLabelQuads). Rise/set rim
+  // points reuse their rim label's text and are skipped.
   function _drawNameLabel(labelGroup, pos) {
     if (pos.isEvent) return;
     const nameText = svgEl('text', {
@@ -1783,12 +1689,9 @@ const Observer = (() => {
     labelGroup.appendChild(nameText);
   }
 
-  // Draw the brightened, screen-edge-extended ray for a body plus its azimuth tag.
-  // Shared by hover (transient) and pin (persistent). The ray is DIMMED under text
-  // labels (rim/cardinal + other bodies' names, tight ink so a graze isn't faded)
-  // and DROPPED under rim barbs + body icons (a clean gap). nameDrawn=true means a
-  // prior pass already emitted the name label (so its quad is available to dim the
-  // ray); otherwise draw it here (hover).
+  // Draws a body's brightened, screen-edge-extended ray and azimuth tag, for hover and pin alike.
+  // The ray dims under text labels and fades harder under rim barbs and body icons. nameDrawn=true
+  // means a prior pass emitted the name label, so its quad is available to dim the ray.
   function _drawExtendedRay(rayGroup, labelGroup, pos, nameDrawn) {
     if (!nameDrawn) _drawNameLabel(labelGroup, pos);
     const ray = _rayGeom({ x: pos.x, y: pos.y });
@@ -1809,6 +1712,7 @@ const Observer = (() => {
       _labelQuads(2, 0).concat(_nameLabelQuads()),
       _barbQuadsCache.concat(_glyphQuads())
     );
+
     // Azimuth + elevation tag below the extended ray. Uses the bar-inset edge so
     // it stays clear of the top control strip / bottom time rail.
     const ins = _barInsets();
@@ -1816,10 +1720,8 @@ const Observer = (() => {
     _drawAzimuthLabel(labelGroup, ray.ux, ray.uy, edgeLbl, pos.az, pos.alt, pos.tint);
   }
 
-  // Rebuild the persistent pinned rays (req 2). Pinned ids that aren't currently
-  // on the compass (body set, layer off) are kept in the Set but skipped, so the
-  // pin reappears when the body returns. Two passes: emit ALL name labels first so
-  // every pin ray can dim under any name (not just names drawn before it).
+  // Rebuilds the pinned rays. Pinned ids not on the compass (body set, layer off) stay in the Set
+  // and reappear with the body. All name labels are emitted first so every ray dims under any name.
   function _renderPins() {
     if (!_pinRayGroup || !_pinLabelGroup) return;
     [_pinRayGroup, _pinLabelGroup].forEach((g) => {
@@ -1834,8 +1736,8 @@ const Observer = (() => {
     live.forEach((pos) => _drawExtendedRay(_pinRayGroup, _pinLabelGroup, pos, true));
   }
 
-  // Hover emphasis: brighten + extend the ray to the screen edge and label the
-  // body. Skipped for pinned bodies — their persistent pin already shows it all.
+  // Hover emphasis: brighten and extend the ray to the screen edge and label the body. Pinned
+  // bodies are skipped; their pin already shows it.
   function _applyHover() {
     if (!_hoverRayGroup || !_hoverNameGroup || !_hoveredBodyId) return;
     _clearHover(); // also calls _refreshPlanetGlyphs()
@@ -1862,19 +1764,12 @@ const Observer = (() => {
   }
 
   // ---- Locked Great-Circle Lines ----
-  //
-  // A locked line runs from the observer to a body's ground point (sub-stellar /
-  // sub-solar / sub-lunar point) and is triggered by clicking that body's
-  // rendering ON THE MAP (not the compass glyph). The target may be the
-  // sun/moon/a planet (`kind:'body'`, sub-point via Planets.getSearchLatLng) or
-  // any star / DSO (`kind:'fixed'`, sub-point via GeoUtils.subStellarPoint).
-  // Each entry is `{ id, kind, name, body?|raDeg?+dec? }`, keyed by id. Only ONE
-  // line is shown at a time — clicking a new body replaces the previous line;
-  // re-clicking the same body toggles it off.
 
-  // Public: toggle the great-circle line to a body. No-op (returns false) unless
-  // the observer is locked and the compass is showing, so a normal body click
-  // outside that mode keeps its existing behaviour untouched.
+  // A locked line runs from the observer to a body's ground point, set by clicking the body on the
+  // map. Specs are `{ id, kind:'body', name }` (sun, moon, planet) or `{ id, kind:'fixed', name,
+  // raDeg, dec }` (star, DSO). At most one line exists; re-clicking the same body removes it.
+
+  // Returns false, leaving normal body clicks alone, unless the observer is locked and shown.
   function toggleGreatCircleTo(spec) {
     if (!_locked || _hidden) return false;
     if (!spec || !spec.id) return false;
@@ -1903,8 +1798,7 @@ const Observer = (() => {
     return _resolveVar('--fg-primary') || '#e7e3da'; // stars / DSOs
   }
 
-  // Current ground point {lat, lng} for a locked spec at `date` (recomputed each
-  // sync since bodies — and the sub-stellar longitude — drift with time).
+  // Ground point {lat, lng} of a locked spec at `date`; recomputed every sync because it drifts.
   function _subPointFor(spec, date) {
     try {
       if (spec.kind === 'fixed') {
@@ -1917,14 +1811,8 @@ const Observer = (() => {
     return null;
   }
 
-  // Initial great-circle bearing (deg, 0-360, N=0 clockwise) from point 1 to
-  // point 2. For the observer→sub-point line this equals the body's horizontal
-  // azimuth — which is exactly what the great-circle line represents on the map.
-  // Substitute {name} into a localized template, inserting a single space at any
-  // CJK↔non-CJK character boundary the substitution creates. So the Chinese template
-  // "指向{name}" yields "指向河鼓二" for a CJK name but "指向 Menkent" for a Latin
-  // fallback, and the Japanese "{name}へ" yields "月へ" but "Menkent へ". Latin
-  // templates ("To {name}") already have their own spacing and are untouched.
+  // Substitutes {name} into a localized template, adding a space at any CJK/non-CJK boundary the
+  // substitution creates: 指向 = toward, so "指向{name}" gives "指向 Menkent" for a Latin name.
   function _joinLocalizedName(template, name) {
     const isCJK = (ch) => /[⺀-鿿　-〿぀-ヿ＀-￯豈-﫿]/.test(ch);
     const idx = template.indexOf('{name}');
@@ -1944,6 +1832,7 @@ const Observer = (() => {
     return before + sep1 + name + sep2 + after;
   }
 
+  // Initial great-circle bearing in degrees, 0-360 clockwise from north, from point 1 to point 2.
   function _initialBearing(lat1, lng1, lat2, lng2) {
     const D = Math.PI / 180;
     const phi1 = lat1 * D,
@@ -2030,10 +1919,8 @@ const Observer = (() => {
     if (typeof GeoUtils === 'undefined') return;
     const date = TimeState.current;
     const casingCol = _resolveVar('--dark-casing') || '#0e1014';
-    // Great-circle lines read as a navigation/geodesic layer, not as the body
-    // itself — so the line + far-end label use a dedicated neutral "drafting"
-    // tone (kept outside the warm/cool/verdigris body hues). The endpoint dot
-    // stays body-coloured (see below) to carry which-body identity.
+
+    // The line and far-end label use a neutral tone; only the endpoint dot takes the body's colour.
     const lineCol = _resolveVar('--great-circle') || '#b6c0cf';
     const quads = _labelQuads(2);
     const box = _map.getContainer().getBoundingClientRect();
@@ -2044,15 +1931,12 @@ const Observer = (() => {
       const base = _slerpLatLngs(obs.lat, obs.lng, sub.lat, sub.lng, GC_SAMPLES);
       if (base.length < 2) return;
       const color = _lockedColor(spec);
-      // Far-end label inputs (per spec; one locked body at a time). Azimuth is the
-      // observer→sub-point bearing.
+
       const azR = Math.round(_initialBearing(obs.lat, obs.lng, sub.lat, sub.lng));
-      // Elevation: report the body's apparent topocentric altitude — the value the
-      // compass ray shows. A resolvable body goes through Equator/Horizon 'normal',
-      // which folds in horizontal parallax (~0.9° for the Moon); the observer→sub-point
-      // central angle would give the geocentric altitude, off by enough to round a
-      // whole degree. Stars/DSOs and planetary moons (no Astronomy.Body, negligible
-      // parallax) fall back to that central angle + refraction.
+
+      // Apparent topocentric altitude, as the compass ray shows. Equator/Horizon 'normal' includes
+      // parallax, which the observer→sub-point central angle (geocentric) lacks. Stars, DSOs and
+      // planetary moons have no Astronomy.Body and use that central angle plus refraction.
       const _D = Math.PI / 180;
       const _aeBody = spec.kind === 'body' ? Astronomy.Body[spec.id.charAt(0).toUpperCase() + spec.id.slice(1)] : null;
       let gcAlt;
@@ -2065,12 +1949,11 @@ const Observer = (() => {
         const _geomAlt = Math.asin(Math.max(-1, Math.min(1, _sinAlt))) / _D;
         gcAlt = Math.round(_geomAlt + Astronomy.Refraction('normal', _geomAlt));
       }
-      // Below the horizon (el<0) the body isn't visible from the observer, so the
-      // whole line reads one notch fainter than a line pointing at a visible body.
+
       const elFactor = gcAlt < 0 ? GC_BELOW_HORIZON_FACTOR : 1;
-      // Name: bodies via bodyName; stars/DSOs via the same resolver their info card
-      // uses (Sky.starDisplayName → xingguan name in Chinese), recomputed each rebuild
-      // so a language switch updates it. Falls back to the spec's static name.
+
+      // Stars and DSOs resolve through Sky.starDisplayName (xingguan names in Chinese),
+      // re-evaluated every rebuild for language switches; the spec's static name is the fallback.
       let gcName;
       if (spec.kind === 'body') {
         gcName = bodyName(spec.id);
@@ -2079,16 +1962,15 @@ const Observer = (() => {
       } else {
         gcName = spec.name || '';
       }
-      // Build "指向{name}" etc. with a space inserted at any CJK↔Latin boundary so a
-      // Latin fallback name in a CJK template reads "指向 Menkent" not "指向Menkent".
+
       const gcToText = _joinLocalizedName(_t('rays.to_body'), gcName);
       const gcSize = _map.getSize();
       const gcObsC = _map.latLngToContainerPoint(L.latLng(obs.lat, obs.lng));
       const gcInsets = _barInsets(); // opaque top strip / bottom rail
       const gcObstacles = quads.concat(_bottomFurnitureQuads()); // same set the compass tag avoids
-      // Round dots: zero-length dashes + round linecap render as true circles
-      // (diameter = weight), spaced by the gap — not stubby short dashes. Each
-      // wrap copy is split into label-dimmed runs so the dots fade under labels.
+
+      // Zero-length dashes with a round linecap render as circles (diameter = weight). Each wrap
+      // copy is split into runs so the dots dim under labels.
       _gcOffsets(base).forEach((off) => {
         const samples = base.map((p2) => {
           const ll = [p2[0], p2[1] + off];
@@ -2140,11 +2022,8 @@ const Observer = (() => {
     });
   }
 
-  // Live client-px radius of the body glyph/glow rendered at container point
-  // (px, py) — the largest element in any `body-*` pane whose centre sits near that
-  // point. Lets the far-end label clear the ACTUAL on-screen disk/halo (which grows
-  // with zoom) rather than a guessed constant. 0 when nothing is drawn there (e.g. a
-  // fixed star with no map glyph).
+  // Client-px radius of the largest `body-*` pane element centred near container point (px, py),
+  // or 0 if none. Measured live because glyphs and halos grow with zoom.
   function _bodyRadiusAt(px, py, box) {
     const cx = box.left + px,
       cy = box.top + py;
@@ -2162,15 +2041,13 @@ const Observer = (() => {
     return R;
   }
 
-  // Walk INWARD (toward the hub) along the sampled great-circle polyline, starting
-  // at the terminal point P (which lies between sample `fi` and the screen-edge, or
-  // exactly on sample fi for an on-screen body), accumulating container-px segment
-  // lengths until `dist` is reached. Returns { x, y, tx, ty } — the point plus the
-  // unit tangent of the segment it landed on (pointing inward). null if `dist`
-  // exceeds the visible inward length.
+  // Walks `dist` container px inward (toward the hub) along the polyline from terminal P, which
+  // lies on sample `fi` or between `fi` and the screen edge. Returns { x, y, tx, ty }, the point
+  // and the inward unit tangent of its segment, or null if `dist` exceeds the visible length.
   function _walkInward(samples, fi, P, dist) {
     let cur = { x: P.x, y: P.y };
     let startIdx = fi;
+
     // If P coincides with sample fi (body terminal), the first inward vertex is fi-1.
     if (Math.abs(P.x - samples[fi].c.x) < 1e-6 && Math.abs(P.y - samples[fi].c.y) < 1e-6) startIdx = fi - 1;
     let remaining = dist;
@@ -2193,25 +2070,16 @@ const Observer = (() => {
     return null;
   }
 
-  // Far-end label for a locked great-circle line: body name on the inner
-  // (observer-facing) side, azimuth on the outer side, the whole tag sitting JUST
-  // INSIDE the line's visible terminal so the azimuth never overshoots past where
-  // the dots stop. The terminal is the body sub-point when it's on screen, else the
-  // line's crossing of the bar-inset viewport (top control strip / bottom rail
-  // treated as edges). Mirrors the compass azimuth tag (`_drawAzimuthLabel`): the
-  // tag HANGS BESIDE the line at a fixed AZ_PERP_OFFSET perpendicular gap (computed
-  // off the local tangent at the anchor), screen-down side first then flipped above,
-  // sliding inward along the line to dodge the same obstacle set; if neither side
-  // clears before the hub it isn't drawn. Rotated to the line's on-screen tangent and
-  // kept upright. `samples[i].c` are container points; obsC is the hub; box maps
-  // container→client px.
+  // Far-end label of a locked line, just inside its visible terminal (sub-point if on screen, else
+  // the line's crossing of the bar-inset viewport), hung beside the line like `_drawAzimuthLabel`.
+  // `samples[i].c` are container points; obsC is the hub; box maps container to client px.
   function _drawGcEndLabel(samples, sz, insets, obsC, box, color, toText, azR, altR, obstacles) {
     const N = samples.length;
     if (N < 2) return;
     const top = insets.top || 0,
       bot = insets.bot || 0;
     const inRect = (p) => p.x >= 0 && p.x <= sz.x && p.y >= top && p.y <= sz.y - bot;
-    // Visible terminal: outermost sample inside the bar-inset rect, walking inward.
+
     let fi = -1;
     for (let i = N - 1; i >= 0; i--) {
       if (inRect(samples[i].c)) {
@@ -2241,10 +2109,8 @@ const Observer = (() => {
     if (Math.hypot(P.x - obsC.x, P.y - obsC.y) < floor) return; // nothing to label near the hub
 
     const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-    // Label text: Az · El · To Name (Az on the outer/terminal side, To on the inner/hub side).
-    // When reverse=true the tag rotates 180° to stay upright, so Az and To swap DOM positions
-    // to keep Az at the terminal end. Both orientations read "Az X° · El Y° · To Name" from
-    // the terminal end inward.
+
+    // The DOM order is always "Az X° · El Y° · To Name"; rotation alone keeps the text upright.
     const azElStr = 'Az ' + azR + '° · El ' + altR + '°';
     const toStr = esc(toText);
     const mk = (html, deg) =>
@@ -2255,8 +2121,8 @@ const Observer = (() => {
       '">' +
       html +
       '</div>';
-    // Create once at P to measure the tag's along-line length (offsetWidth is the
-    // pre-rotation layout width; rotation does not change it).
+
+    // Created at P first to measure the tag's along-line length (offsetWidth ignores rotation).
     const marker = L.marker(_map.containerPointToLatLng(L.point(P.x, P.y)), {
       icon: L.divIcon({
         className: 'gc-end-label',
@@ -2277,17 +2143,14 @@ const Observer = (() => {
       marker.remove();
       return;
     }
-    // On-screen body: measure its glyph/glow radius live (it grows with zoom) and
-    // start the tag inward enough to clear it ALONG the line. `gap` is the along-line
-    // start; the perpendicular AZ_PERP_OFFSET (below) lifts it off the dots themselves.
+
+    // An on-screen body's radius grows with zoom, so `gap` (the along-line start) clears it live;
+    // AZ_PERP_OFFSET lifts the tag off the dots.
     const Rb = terminalIsEdge ? 0 : _bodyRadiusAt(P.x, P.y, box);
     const gap = terminalIsEdge ? AZ_EDGE_INSET : Rb > 0 ? Rb + GC_BODY_MARGIN : GC_END_GAP;
 
-    // Hang the tag BESIDE the line, exactly like the compass azimuth tag: take the
-    // local tangent at each candidate anchor, offset perpendicular by AZ_PERP_OFFSET
-    // (screen-down side first, then flipped above), and slide the anchor inward along
-    // the line in 12px steps until the client-px AABB clears every obstacle. Drop it
-    // if neither side clears before the hub. Positions are analytic — no per-step reflow.
+    // Slide the anchor inward in 12px steps, screen-down side first then above, until the
+    // client-px AABB clears every obstacle. Positions are analytic, so no per-step reflow.
     let chosen = null;
     for (const side of [1, -1]) {
       for (let c = W / 2 + gap, guard = 0; guard < 120; c += 12, guard++) {
@@ -2300,6 +2163,7 @@ const Observer = (() => {
           deg += 180;
           reverse = true;
         }
+
         // Perpendicular pointing screen-down (local +y), same convention as the compass tag.
         let nx = -w.ty,
           ny = w.tx;
@@ -2341,7 +2205,6 @@ const Observer = (() => {
       return;
     } // collide everywhere → don't show
 
-    // Always read Az · El · To Name; `reverse` only flips the rotation to keep text upright.
     const orderHtml = azElStr + ' · ' + toStr;
     marker.setIcon(
       L.divIcon({ className: 'gc-end-label', html: mk(orderHtml, chosen.deg), iconSize: null, iconAnchor: [0, 0] })
@@ -2357,19 +2220,17 @@ const Observer = (() => {
     const rimX = sinA * R;
     const rimY = -cosA * R;
 
-    // Radial outward barb direction (fixes diagonal barbs near cardinals)
     const barbLen = 24;
     const dx = sinA * barbLen;
     const dy = -cosA * barbLen;
-    // Inner (rim-side) end of the text is pinned to the barb tip:
-    // East half (0°-180°, sinA>0): first char at tip → anchor='start'
-    // West half (180°-360°, sinA<0): last char at tip → anchor='end'
+
+    // The rim-side end of the text is pinned to the barb tip: anchor 'start' in the east half,
+    // 'end' in the west half.
     const east = !(az > 180 && az < 360);
     const anchor = east ? 'start' : 'end';
 
     const labelG = svgEl('g', { transform: 'translate(' + rimX.toFixed(1) + ',' + rimY.toFixed(1) + ')' });
 
-    // Barb line: from slightly inside rim to barb tip
     labelG.appendChild(
       svgEl('line', {
         x1: (-sinA * 5).toFixed(1),
@@ -2383,14 +2244,12 @@ const Observer = (() => {
       })
     );
 
-    // Pivot = barb tip + small radial gap; both text lines hang off this point.
+    // Both label rows hang off the barb tip plus a small radial gap.
     const pivotX = sinA * (barbLen + 6);
     const pivotY = -cosA * (barbLen + 6);
-    // Baseline parallel to the spoke. East half reads outward; west half reads
-    // inward (toward the disc) so glyphs stay upright instead of mirrored. The
-    // two reading directions differ by 180°, which keeps text upright on both
-    // sides while the baseline stays collinear with the radial direction line.
-    // SVG rotate is CW (y-down): map local +x (reading dir) onto that vector.
+
+    // The baseline stays parallel to the spoke: the east half reads outward, the west half inward,
+    // so glyphs stay upright. SVG rotate is clockwise (y-down).
     const deg =
       ((east
         ? Math.atan2(-cosA, sinA) // reading dir = radial outward
@@ -2402,7 +2261,7 @@ const Observer = (() => {
       transform: 'translate(' + pivotX.toFixed(1) + ',' + pivotY.toFixed(1) + ') ' + 'rotate(' + deg.toFixed(1) + ')',
     });
 
-    // Label text line 1 (name) — pinned at pivot, parallel to spoke
+    // First label row (name).
     const t1 = svgEl('text', {
       x: 0,
       y: 4,
@@ -2414,7 +2273,7 @@ const Observer = (() => {
     t1.textContent = label;
     textG.appendChild(t1);
 
-    // Label text line 2 (time) — stacked below name, same color/font
+    // Second label row (time), stacked below the name.
     const t2 = svgEl('text', {
       x: 0,
       y: 18,
@@ -2459,9 +2318,8 @@ const Observer = (() => {
     const winAbove = data.winter.filter((s) => s.alt > 0);
     if (sumAbove.length < 2) return;
 
-    // Summer arc points (projected)
     const sumPts = sumAbove.map((s) => projectAltAz(s.az, s.alt));
-    // Summer rim endpoints
+
     const sumRiseAz = sumAbove[0].az;
     const sumSetAz = sumAbove[sumAbove.length - 1].az;
     const sumRiseRim = projectAltAz(sumRiseAz, 0);
@@ -2476,7 +2334,8 @@ const Observer = (() => {
         pathD += 'L' + p.x.toFixed(1) + ',' + p.y.toFixed(1);
       });
       pathD += 'L' + sumSetRim.x.toFixed(1) + ',' + sumSetRim.y.toFixed(1);
-      // Arc along rim from sumSet back to sumRise (the "sun side" — going through S for northern hemisphere)
+
+      // Rim arc from sumSet back to sumRise through the sun side (south in the northern one).
       const sweepFlag = shortestArcSweep(sumSetAz, sumRiseAz, obs.lat >= 0) ? 1 : 0;
       pathD +=
         'A' +
@@ -2498,14 +2357,13 @@ const Observer = (() => {
       const winRiseRim = projectAltAz(winRiseAz, 0);
       const winSetRim = projectAltAz(winSetAz, 0);
 
-      // 1. Summer arc (sunrise → sunset)
       pathD = 'M' + sumRiseRim.x.toFixed(1) + ',' + sumRiseRim.y.toFixed(1);
       sumPts.forEach((p) => {
         pathD += 'L' + p.x.toFixed(1) + ',' + p.y.toFixed(1);
       });
       pathD += 'L' + sumSetRim.x.toFixed(1) + ',' + sumSetRim.y.toFixed(1);
 
-      // 2. West rim arc: sumSet → winSet (short way, clockwise for northern hemisphere)
+      // Both rim arcs take the short way round.
       const westSweep = rimArcSweep(sumSetAz, winSetAz);
       const westLarge = rimArcLarge(sumSetAz, winSetAz);
       pathD +=
@@ -2522,7 +2380,6 @@ const Observer = (() => {
         ',' +
         winSetRim.y.toFixed(1);
 
-      // 3. Winter arc reversed (sunset → sunrise)
       winPts
         .slice()
         .reverse()
@@ -2531,7 +2388,6 @@ const Observer = (() => {
         });
       pathD += 'L' + winRiseRim.x.toFixed(1) + ',' + winRiseRim.y.toFixed(1);
 
-      // 4. East rim arc: winRise → sumRise (short way)
       const eastSweep = rimArcSweep(winRiseAz, sumRiseAz);
       const eastLarge = rimArcLarge(winRiseAz, sumRiseAz);
       pathD +=
@@ -2560,14 +2416,13 @@ const Observer = (() => {
     );
   }
 
-  // Determine SVG arc sweep/large flags for a rim arc from azStart to azEnd.
-  // In SVG coordinate space, compass N is -Y, azimuth increases clockwise
-  // (matching SVG's clockwise sweep=1).
+  // SVG arc sweep/large flags for a rim arc from azStart to azEnd. Compass N is -Y and azimuth
+  // increases clockwise, matching SVG's sweep=1.
   function rimArcSweep(azStart, azEnd) {
     let delta = azEnd - azStart;
     while (delta < -180) delta += 360;
     while (delta > 180) delta -= 360;
-    // Positive delta = clockwise (sweep=1), negative = counter-clockwise (sweep=0)
+
     return delta >= 0 ? 1 : 0;
   }
 
@@ -2578,10 +2433,10 @@ const Observer = (() => {
   }
 
   function shortestArcSweep(azFrom, azTo, isNorth) {
-    // For degenerate winter crescent: arc should go through the "sun side"
-    // (south for northern hemisphere, north for southern).
+    // The degenerate winter crescent runs through the sun side: south in the northern hemisphere,
+    // north in the southern.
     const sunSideAz = isNorth ? 180 : 0;
-    // Try clockwise
+
     let cw = azTo - azFrom;
     if (cw < 0) cw += 360;
     const midCw = (azFrom + cw / 2) % 360;
@@ -2671,7 +2526,7 @@ const Observer = (() => {
     const cpTransform = 'translate(' + cp.x.toFixed(1) + ',' + cp.y.toFixed(1) + ')';
     _compassRoots().forEach((root) => {
       if (!root) return;
-      root.style.transform = ''; // drop any zoom-tween CSS transform before attribute takes over
+      root.style.transform = ''; // clear zoom-tween transform for the attribute
       root.setAttribute('transform', cpTransform);
     });
 
@@ -2680,13 +2535,11 @@ const Observer = (() => {
     const moonOn = isLayerOn('moon');
     const dayStart = new Date(observerMidnightMs(obs, date));
 
-    // Moon's continuous above-horizon arc (current arc, or next one if down).
-    // Computed up here so the trace, rim labels and cardinal-fade all share its
-    // rise/set endpoints rather than calendar-day rise/set.
+    // The Moon's continuous above-horizon arc (current, or next if down), shared by the trace,
+    // rim labels and cardinal fade.
     const moonArc = moonOn ? computeMoonArc(obs, date, aeObs) : null;
 
-    // Compute rise/set events once — shared by cardinal-fade, rim labels AND the
-    // direction-line glyph gating (so glyph appearance == labelled rise instant).
+    // Rise/set events are shared by the cardinal fade, rim labels and direction-line glyph gating.
     const events = []; // { az, label, timeStr, color, body }
     let sunRiseDate = null,
       sunSetDate = null;
@@ -2744,11 +2597,9 @@ const Observer = (() => {
     }
     const rimAzimuths = events.map((e) => e.az);
 
-    // Groups for z-order. The ring/envelope go to the base root (bottom); ALL
-    // lines (both traces + both direction rays) go to the lines root so no line
-    // covers an icon/label; cardinals go to their own root above the lines; the
-    // body glyphs + rim labels are split by body so their panes stack
-    // planet < moon < sun (see ensureSvg / init).
+    // Ring and envelope go to the base root, all lines to the lines root (so none covers an icon or
+    // label), cardinals above them. Glyphs and rim labels split by body so panes stack
+    // planet < moon < sun.
     const gEnvelope = svgEl('g', { class: 'envelope' });
     const gRings = svgEl('g', { class: 'rings' });
     const gSunTrace = svgEl('g', { class: 'sun-trace' });
@@ -2762,18 +2613,15 @@ const Observer = (() => {
     const gSunRim = svgEl('g', { class: 'rim-labels sun-rim' });
     const gMoonRim = svgEl('g', { class: 'rim-labels moon-rim' });
 
-    // ---- Envelope (twilight-gated) — base ----
     if (twilightOn) {
       drawEnvelope(gEnvelope, R, obs, date.getFullYear());
     }
     _rootBase.appendChild(gEnvelope);
 
-    // ---- Compass chrome: outer ring only (ticks + inner ring removed) — base ----
     drawRings(gRings, R);
     _rootBase.appendChild(gRings);
 
-    // Diurnal trace colours: sun ramps sunrise→sunset, moon moonrise→moonset.
-    // Resolved to hex so the gradient stops and the glyph tint stay identical.
+    // Trace colours ramp rise→set, resolved to hex so gradient stops and glyph tint stay identical.
     const cSunRise = _resolveVar('--sunrise-label'),
       cSunSet = _resolveVar('--sunset-label');
     const cMoonRise = _resolveVar('--moonrise-label'),
@@ -2781,8 +2629,6 @@ const Observer = (() => {
     let sunGrad = null,
       moonGrad = null;
 
-    // ---- Sun Trace (twilight-gated) — base ----
-    // Stroke = rise→set gradient.
     if (twilightOn) {
       const sunSamples = sampleBodyPath(Astronomy.Body.Sun, obs, date);
       const sunSegs = aboveHorizonSegments(sunSamples);
@@ -2791,31 +2637,24 @@ const Observer = (() => {
     }
     _rootLines.appendChild(gSunTrace);
 
-    // ---- Moon Trace (moon-gated) — lines ----
-    // The continuous arc, rise→set gradient. moonArc.segs is the current/next arc.
     if (moonArc) {
       moonGrad = addTraceGradient(gMoonTrace, 'obs-moon-trace-grad', moonArc.segs, cMoonRise, cMoonSet);
       drawTrace(gMoonTrace, moonArc.segs, moonGrad ? moonGrad.url : cMoonRise, 2.0, 4.8, null);
     }
     _rootLines.appendChild(gMoonTrace);
 
-    // ---- Cardinals (always visible; faded where a rim label collides) — own pane ----
-    // Above the lines so a ray never covers a cardinal letter.
+    // Cardinals sit in their own root above the lines so a ray never covers a letter.
     const cardinalEls = drawCardinals(gCardinals, R, rimAzimuths);
     _rootCardinals.appendChild(gCardinals);
 
-    // ---- Direction Lines From Center → Current Sun/Moon ----
-    // Gated on the labelled
-    // rise/set arc (null → alt>0 fallback for polar day/night) so the glyph
-    // appears exactly when the rim rise fires and the map boundaries sweep here.
-    // The ray goes to the lines pane (below glyphs); the glyph to its own tier
-    // pane (sun above moon).
-    // Rim-barb keep-out quads: a resting direction ray is faded where it runs
-    // under one of these short solid lines (e.g. the sunset ray vs the "Sunset" barb).
+    // Keep-out quads of the rim barbs: a resting direction ray fades where it runs under one.
     const barbQuads = _barbQuads(events, R);
-    // Cache for the pin/hover extended rays (rebuilt outside this scope) so they
-    // fade at rim barbs too — not just the resting sun/moon rays below.
+
+    // Cached so the pin/hover extended rays, rebuilt elsewhere, fade at rim barbs too.
     _barbQuadsCache = barbQuads;
+
+    // The glyph shows only inside the labelled rise/set window (null falls back to alt>0 for polar
+    // day and night), so it appears exactly when the rim rise label does.
     if (twilightOn) {
       const sunShow = inRiseSetWindow(date, sunRiseDate, sunSetDate);
       drawDirectionLine(
@@ -2857,32 +2696,24 @@ const Observer = (() => {
     _rootMoon.appendChild(gMoonGlyph);
     _rootSun.appendChild(gSunGlyph);
 
-    // ---- Planet symbols around the rim (planets-layer-gated, alt>0 only) — planet pane ----
     drawPlanetSymbols(gPlanets, R, date, aeObs);
     _rootPlanet.appendChild(gPlanets);
 
-    // ---- Rim Labels (reuse precomputed events) ----
-    // Routed by body so sun labels
-    // sit above moon labels. Appended AFTER the glyphs so rim labels render on top
-    // of them (original z-order). The pin/hover extended rays and the pseudo-body
-    // registration below both run after this, so the rim text is already in the DOM
-    // when _labelQuads queries it; the resting direction ray stops at radius R and
-    // never reaches the rim text (R+30+), so it needs no rim-label quad either.
+    // Appended after the glyphs so rim labels render on top. The pin/hover rays and the pseudo-body
+    // registration below run later, so the rim text is in the DOM when _labelQuads reads it.
     events.forEach((e) => {
       e._labelG = drawRimLabel(e.body === 'sun' ? gSunRim : gMoonRim, R, e.az, e.label, e.timeStr, e.color);
     });
     _rootSun.appendChild(gSunRim);
     _rootMoon.appendChild(gMoonRim);
 
-    // Register each rise/set rim point as a hover-only pseudo-body so the shared
-    // hit-target + ray-extension machinery gives the sunrise/sunset/moonrise/
-    // moonset directions the same screen-edge ray on hover as the body glyphs.
+    // Rise/set rim points register as hover-only pseudo-bodies, giving them the same hit target
+    // and screen-edge ray as body glyphs.
     events.forEach((e) => {
       const pt = projectAltAz(e.az, 0);
-      // Hit area = the rim label's full extent (barb + both text lines): labelG is
-      // translated to (rimX,rimY) == (pt.x,pt.y), so its local bbox shifted by pt
-      // gives a compass-local rect (same space as the fx-pane hit targets). This
-      // matches the ray's shadow zone (barb drop + label dim) the user wants.
+
+      // Hit area is the rim label's bbox (barb and both label rows) shifted by pt, a compass-local
+      // rect in the same space as the fx-pane hit targets.
       let hitRect = null;
       if (e._labelG) {
         try {
@@ -2904,11 +2735,8 @@ const Observer = (() => {
       };
     });
 
-    // Register the four cardinal letters as clickable pseudo-bodies — same hover /
-    // pin / lock ray machinery as the rise/set rim points, minus the elevation
-    // readout (a cardinal direction has no altitude → alt:null). isEvent:true reuses
-    // the rect hit-target and skips the duplicate name label (N/E/W/S already labels
-    // it). gCardinals is in the DOM at this point so getBBox is available.
+    // Cardinal letters register as pseudo-bodies too: alt:null (no altitude) and isEvent:true skip
+    // the elevation readout and the duplicate name label. gCardinals is in the DOM for getBBox.
     cardinalEls.forEach((c) => {
       const pt = projectAltAz(c.az, 0);
       let hitRect = null;
@@ -2930,10 +2758,8 @@ const Observer = (() => {
       };
     });
 
-    // Interaction layer. Both the hover ray and the pinned rays go to the lines
-    // pane (below glyphs/labels, like the resting rays); their names + azimuth
-    // tags + the hit-targets go to the top fx pane (z=950) so they sit above every
-    // glyph and label. Pins are rebuilt every sync since the bodies move with time.
+    // Hover and pinned rays go to the lines root; their names, azimuth tags and hit targets go to
+    // the fx root above every glyph and label. Pins rebuild every sync because bodies move.
     _hoverRayGroup = svgEl('g', { class: 'compass-hover-ray' });
     _hoverNameGroup = svgEl('g', { class: 'compass-hover' });
     _pinRayGroup = svgEl('g', { class: 'compass-pin-ray' });
@@ -2952,7 +2778,7 @@ const Observer = (() => {
       }
     }
 
-    // ---- Locked great-circle lines on the map (rebuilt: bodies move with time) ----
+    // Locked lines follow moving bodies, so they rebuild every sync.
     _rebuildLockedLines();
   }
 
@@ -2964,11 +2790,9 @@ const Observer = (() => {
     }, 0);
   }
 
-  // Lightweight reposition — only update <g> transform during drag, no rebuild.
-  // Writes the attribute translate only; it must NOT clear style.transform, because
-  // Leaflet fires 'move' at the tail of an animated zoom (_onZoomTransitionEnd) —
-  // clearing the _animateZoom scale there would snap the disc back to its old drawn
-  // radius for a frame before _doSync rebuilds. _doSync owns the transform cleanup.
+  // Moves the roots during drag without a rebuild. MUST NOT clear style.transform: Leaflet fires
+  // 'move' at the end of an animated zoom, and clearing the scale there flashes the old radius
+  // until _doSync rebuilds.
   function _reposition() {
     if (!_map || !_rootBase) return;
     const obs = window.currentObserverLatLng;
@@ -2978,13 +2802,9 @@ const Observer = (() => {
     _compassRoots().forEach((root) => root && root.setAttribute('transform', cpTransform));
   }
 
-  // Glide the compass with the basemap through an animated zoom instead of being
-  // CSS-hidden for the whole tween. The disc is a semi-fixed instrument: its radius
-  // follows horizonRadiusPx()'s gentle lerp, NOT the map's 2^Δz zoom scale — so the
-  // scale factor here is the radius RATIO, and the translate is the observer's target
-  // layer point. The leaflet-zoom-animated class on each root supplies the matching
-  // 0.25s CSS transition; _doSync clears this inline transform so the attribute-based
-  // translate + true-radius redraw take over at rest.
+  // The compass radius follows horizonRadiusPx(), not the map's 2^Δz scale, so the scale is the
+  // radius ratio and the translate is the observer's target layer point. _doSync clears this
+  // inline transform at rest.
   function _animateZoom(ev) {
     if (!_map || !_rootBase) return;
     const obs = window.currentObserverLatLng;
@@ -3004,14 +2824,15 @@ const Observer = (() => {
     if (typeof TimeState !== 'undefined') {
       TimeState.subscribe(() => sync());
     }
-    // Re-render cardinal letters + rim labels when user switches language
+
+    // Localized cardinal letters and rim labels rebuild on language change.
     if (typeof I18n !== 'undefined' && I18n.subscribe) {
       I18n.subscribe(() => sync());
     }
     map.on('move', _reposition); // smooth follow during drag
     map.on('zoomanim', _animateZoom); // glide compass during zoom tween, no blanking
     map.on('zoomend moveend', sync);
-    map.on('resize', sync); // viewport short-edge change rescales the narrow-screen radius cap
+    map.on('resize', sync); // narrow-screen radius cap follows the viewport
 
     function watchButtons() {
       document.querySelectorAll('.layer-btn').forEach((btn) => {

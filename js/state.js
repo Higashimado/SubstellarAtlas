@@ -1,4 +1,5 @@
 /** state.js — AppState: URL permalink serialization & layer registry. */
+
 const AppState = (() => {
   const _layers = {};
   const _params = {};
@@ -6,10 +7,9 @@ const AppState = (() => {
   let _watching = false;
 
   const SUPPORTED_LANGS = ['zh-Hans', 'zh-Hant', 'en', 'fr', 'es', 'it', 'ja'];
-  // Path-prefix alternation for strip/detect. zh-Hans / zh-Hant are the
-  // canonical Chinese segments (segment == locale code); zh / zh-CN are tolerated
-  // legacy spellings → zh-Hans. The longer zh-* forms must precede bare zh so
-  // they match first.
+
+  // Path-segment alternation; the segment equals the locale code. zh and zh-CN are accepted
+  // as zh-Hans. The longer zh-* forms MUST precede bare zh.
   const LANG_PATH_GROUP = '(?:zh-Hans|zh-Hant|zh-CN|zh|en|fr|es|it|ja)';
 
   function registerLayer(key, handlers) {
@@ -21,8 +21,7 @@ const AppState = (() => {
     return !!(h && h.isOn && h.isOn());
   }
 
-  // Register a stateful URL parameter. handlers.get() returns the string value
-  // to encode (null/undefined = omit from URL). handlers.set(v) restores state.
+  // handlers.get() returns the string to encode (null/undefined omits it); set(v) restores.
   function registerParam(key, handlers) {
     _params[key] = handlers;
   }
@@ -40,26 +39,20 @@ const AppState = (() => {
     const c = map.getCenter();
     const p = new URLSearchParams();
 
-    // ---- View ----
     p.set('v', c.lat.toFixed(4) + ',' + c.lng.toFixed(4) + ',' + map.getZoom());
 
-    // ---- Time ----
     if (typeof TimeState !== 'undefined') {
       if (!TimeState.isPlaying()) {
-        // Keep sub-second precision: jump-to-instant permalinks (sunrise,
-        // eclipse contacts) land on a fractional second, and the day-veil
-        // terminator moves ~0.0032°/s near the horizon — integer truncation
-        // here dropped up to ~0.5s, i.e. ~150m / dozens of px of terminator
-        // offset at high zoom. parseFloat(toFixed(3)) quantises to ms and
-        // strips trailing zeros (whole second → "…672", sunrise → "…672.33").
+        // Keep sub-second precision of t (toFixed(3)); truncating to whole seconds shifts the
+        // terminator on reload. Parsing MUST use parseFloat.
         const tSec = TimeState.current.getTime() / 1000;
         p.set('t', String(parseFloat(tSec.toFixed(3))));
       }
       if (TimeState.timezone) p.set('tz', TimeState.timezone);
     }
 
-    // ---- Appearance ----
     _emitParam(p, 'base');
+    _emitParam(p, 'cloud');
 
     if (typeof Sky !== 'undefined') {
       const m = Sky.getMode();
@@ -69,21 +62,18 @@ const AppState = (() => {
     const on = Object.keys(_layers).filter((k) => _layers[k].isOn());
     if (on.length) p.set('layers', on.join(','));
 
-    // ---- Trajectories ----
     _emitParam(p, 'traj');
 
-    // ---- Interaction ----
-    // Compass lock flag (c) is appended as a third comma-separated field of obs
-    // (obs=lat,lng,1) so the two semantically coupled values share one URL key.
+    // The compass lock flag c travels as the third field of obs (obs=lat,lng,1).
     if (window.currentObserverLatLng) {
       const o = window.currentObserverLatLng;
       const locked = _params['c'] && _params['c'].get ? _params['c'].get() : null;
       p.set('obs', o.lat.toFixed(4) + ',' + o.lng.toFixed(4) + (locked === '1' ? ',1' : ''));
     }
 
-    // ---- Left-panel browse state ----
     _emitParam(p, 'list');
     _emitParam(p, 'ecl');
+    _emitParam(p, 'shadow');
     _emitParam(p, 'pev');
 
     _emitParam(p, 'panel');
@@ -94,11 +84,8 @@ const AppState = (() => {
   function applyFromURL() {
     const p = new URLSearchParams(location.search);
 
-    // Language comes from the /lang/ path prefix (or ?lang=) and must be applied
-    // even with no query params — a bare /zh-Hans/ or /fr/ link is a valid
-    // language entry point, so this runs before the permalink-restoration
-    // early-out. Path segment equals the locale code; zh / zh-CN are tolerated
-    // as legacy spellings of zh-Hans.
+    // Language comes from the path segment or ?lang=. Apply it BEFORE the early-out below:
+    // a bare /fr/ link carries no query params.
     const pathForLang = location.pathname.replace(/index\.html$/, '');
     const pathLangMatch = pathForLang.match(new RegExp('/(' + LANG_PATH_GROUP + ')/?$'));
     let lang = pathLangMatch ? pathLangMatch[1] : p.get('lang');
@@ -107,12 +94,10 @@ const AppState = (() => {
       I18n.setLocale(lang);
     }
 
-    // The rest of the permalink (view, time, layers) needs query params.
     if (!p.toString()) return;
 
     const map = window.appMap || window.__map;
 
-    // ---- View ----
     const v = p.get('v');
     if (v && map) {
       const parts = v.split(',').map(Number);
@@ -124,10 +109,9 @@ const AppState = (() => {
       }
     }
 
-    // ---- Time ----
-    const t = parseFloat(p.get('t')); // parseFloat reads both integer and sub-second decimal forms
+    const t = parseFloat(p.get('t')); // MUST be parseFloat: t carries milliseconds
     if (!isNaN(t) && typeof TimeState !== 'undefined') {
-      TimeState.setTime(new Date(Math.round(t * 1000))); // Math.round guards float-mult drift (…329.99 → …330)
+      TimeState.setTime(new Date(Math.round(t * 1000))); // rounds away float multiplication drift
     }
 
     const tz = p.get('tz');
@@ -135,17 +119,16 @@ const AppState = (() => {
       TimeState.setTimezone(tz);
     }
 
-    // ---- Appearance ----
     const base = p.get('base');
     if (_params['base'] && _params['base'].set) _params['base'].set(base || 'carto');
 
-    // ---- Left-panel browse state ----
-    // Before the layers below, which is what builds the two lists: the filters are
-    // read while a list's DOM is created, so restoring them first means the panel
-    // opens already filtered instead of rendering the full list and re-filtering.
-    // 'list' is a preference the arbiter consumes whenever its card claims, so its
-    // order does not matter.
-    for (const key of ['list', 'ecl', 'pev']) {
+    // Restore before the layers below so the cloud group comes on with the chosen source.
+    // Absent means the default is already in place.
+    const cloud = p.get('cloud');
+    if (cloud && _params['cloud'] && _params['cloud'].set) _params['cloud'].set(cloud);
+
+    // Restore before the layers below: the filters are read while a list's DOM is built.
+    for (const key of ['list', 'ecl', 'shadow', 'pev']) {
       const val = p.get(key);
       if (val && _params[key] && _params[key].set) _params[key].set(val);
     }
@@ -168,17 +151,12 @@ const AppState = (() => {
       }
     }
 
-    // ---- Trajectories ----
-    // Applied after view + time above so each restored trajectory anchors to the
-    // permalink instant and viewport, not the page-load defaults.
+    // Apply after view and time so trajectories anchor to the permalink instant.
     const traj = p.get('traj');
     if (traj && _params['traj'] && _params['traj'].set) _params['traj'].set(traj);
 
-    // ---- Interaction ----
-    // obs must be applied before the compass flag (compass attaches to the
-    // observer marker) and before panel (right sidebar renders observer content).
-    // The compass lock flag is the optional third field: obs=lat,lng[,1].
-    // Standalone c=1 is accepted as a fallback for old-format permalinks.
+    // obs MUST precede the compass flag (the compass attaches to the observer marker) and panel.
+    // The optional third field is the compass lock: obs=lat,lng[,1]; standalone c=1 also works.
     const obs = p.get('obs');
     if (obs) {
       const parts = obs.split(',');
@@ -198,8 +176,8 @@ const AppState = (() => {
 
   function _basePath() {
     let path = location.pathname.replace(/index\.html$/, '');
-    // Strip ALL trailing language segments; the (?:...)+ self-heals historically
-    // accumulated nesting like /it/it/it/ → /
+
+    // Strip ALL trailing language segments, so nested /it/it/ collapses to /.
     path = path.replace(new RegExp('(?:/' + LANG_PATH_GROUP + ')+/?$'), '/');
     if (!path.endsWith('/')) path += '/';
     return path;
@@ -209,21 +187,15 @@ const AppState = (() => {
     const qs = serialize().toString();
     const base = _basePath();
     const lang = typeof I18n !== 'undefined' ? I18n.getLocale() : 'zh-Hans';
-    // Every language carries a /lang/ prefix whose segment is exactly the locale
-    // code (matching the en/ fr/ ja/ zh-Hans/ zh-Hant/ entry shells); there is no
-    // prefix-less root.
+
+    // Every language carries a /lang/ prefix equal to the locale code; there is no bare root.
     const url = base + lang + '/' + (qs ? '?' + qs : '');
     history.replaceState(null, '', url);
   }
 
   function _scheduleWrite() {
-    // Leading throttle, not a reset-on-every-call debounce. _writeURL → serialize()
-    // reads live map state when the timer fires, so there's no need to clear+rearm to
-    // capture "the last" event. That churn mattered: a single zoom fires thousands of
-    // layeradd/layerremove (Leaflet re-fires every sublayer add on the map) and time
-    // playback fires every frame, so the old clearTimeout+setTimeout pair was one of
-    // the trace's top self-time costs. One pending timer per burst; the next event
-    // after it fires rearms it — a throttle that still converges on the final state.
+    // Leading throttle: never clear and rearm the timer. serialize() reads live state when
+    // it fires, and zoom and playback emit thousands of events.
     if (_debounceTimer) return;
     _debounceTimer = setTimeout(() => {
       _debounceTimer = null;

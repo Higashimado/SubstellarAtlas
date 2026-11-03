@@ -1,9 +1,14 @@
 /**
- * asterism.js — Catalog and rendering of named star-pattern figures
- * (seasonal triangles, the Big Dipper, the crosses, etc.) on the map.
+ * asterism.js — named star-pattern figures (seasonal triangles, Big Dipper, crosses) on the map.
+ *
+ * Each figure lists its stars by Bayer designation, resolved against data/sky/stars.json.
  */
+
 const Asterism = (() => {
-  // ---- Greek letter → HYG Bayer abbreviation ----
+  // ---- Greek Letters ----
+
+  // Greek letter → the Bayer abbreviation used in the star catalog's `bf` field.
+
   const GREEK = {
     α: 'Alp',
     β: 'Bet',
@@ -32,6 +37,7 @@ const Asterism = (() => {
   };
 
   // ---- Asterism Catalog ----
+
   const ASTERISMS = [
     {
       id: 'spring-triangle',
@@ -259,27 +265,30 @@ const Asterism = (() => {
     },
   ];
 
-  // ---- World-wrap constants (mirror map.js / sky.js) ----
+  // ---- World Wrap ----
+
   const MAP_LNG_WEST = -200;
   const MAP_LNG_EAST = 520;
-  // Panel spans 720° (2 world copies). Sky labels use wrapOffsets() to pick
-  // 4 dynamic offsets per feature; asterism uses fixed offsets to keep the
-  // marker count stable at build time. 5 symmetric copies (−720..+720) cover
-  // any centroid in (−180, 180] across the full panel.
+
+  // MAP_LNG_WEST and MAP_LNG_EAST MUST equal the map's longitude range in js/map.js. Fixed
+  // copies (−720..+720) are built once and cover any centroid in (−180, 180] across it.
   const COPY_OFFSETS = [-720, -360, 0, +360, +720];
 
-  // ---- Visibility thresholds ----
+  // ---- Visibility Thresholds ----
+
   const PAD = 0.12;
   const MIN_SPAN_PX = 120;
 
   // ---- State ----
+
   let _map = null;
   let _layer = null;
   let _visible = false;
   let _gmst = 0;
   let _bayerIndex = null;
 
-  // ---- Math helpers (duplicated from sky.js — pure, stable) ----
+  // ---- Math Helpers ----
+
   function wrap180(x) {
     return ((x + 540) % 360) - 180;
   }
@@ -302,30 +311,13 @@ const Asterism = (() => {
     return out;
   }
 
-  function wrapOffsets(minLon, maxLon) {
-    // v3 perf: clamp to viewport ∩ MAP_LNG_WEST/EAST. See js/sky.js wrapOffsets.
-    let west = MAP_LNG_WEST,
-      east = MAP_LNG_EAST;
-    if (_map) {
-      const b = _map.getBounds();
-      const vw = b.getWest(),
-        ve = b.getEast();
-      if (vw > west) west = vw;
-      if (ve < east) east = ve;
-    }
-    const kMin = Math.floor((west - maxLon) / 360);
-    const kMax = Math.ceil((east - minLon) / 360);
-    const ks = [];
-    for (let k = kMin; k <= kMax; k++) ks.push(k * 360);
-    return ks.length ? ks : [0];
-  }
-
   function shiftLatLngs(points, dLon) {
     if (dLon === 0) return points;
     return points.map((p) => [p[0], p[1] + dLon]);
   }
 
-  // ---- Bayer resolution ----
+  // ---- Bayer Resolution ----
+
   function parseBayer(notation) {
     const m = notation.match(/^([α-ω])(.+)$/);
     if (!m) return null;
@@ -365,7 +357,6 @@ const Asterism = (() => {
     return a._resolved.every((s) => s !== null);
   }
 
-  // ---- Centroid with special cases ----
   function centroid(a, positions) {
     if (a.open) {
       const midIdx = Math.floor(a.segments.length / 2);
@@ -386,7 +377,8 @@ const Asterism = (() => {
     return [positions.reduce((s, p) => s + p[0], 0) / n, positions.reduce((s, p) => s + p[1], 0) / n];
   }
 
-  // ---- Build Leaflet primitives ----
+  // ---- Leaflet Primitives ----
+
   function buildPrimitives() {
     _layer = L.layerGroup();
 
@@ -395,7 +387,6 @@ const Asterism = (() => {
       a._fit = false;
       a._revealed = false;
 
-      // Per-segment visible + hit polylines
       a._lines = [];
       a._hits = [];
       for (let si = 0; si < a.segments.length; si++) {
@@ -406,7 +397,7 @@ const Asterism = (() => {
               [0, 0],
             ],
             {
-              pane: 'asterism',
+              pane: 'asterism-drift',
               className: 'aster-line',
               interactive: false,
             }
@@ -422,7 +413,7 @@ const Asterism = (() => {
               [0, 0],
             ],
             {
-              pane: 'asterism',
+              pane: 'asterism-drift',
               weight: HitWidths.ASTERISM,
               opacity: 0,
               interactive: true,
@@ -437,7 +428,6 @@ const Asterism = (() => {
         }
       }
 
-      // Vertex rings + hit circles
       a._verts = [];
       a._hitVerts = [];
       for (let vi = 0; vi < a._resolved.length; vi++) {
@@ -445,7 +435,7 @@ const Asterism = (() => {
         const r = Lum.coreRadius(Lum.lnB(mag)) + 4;
         for (const dk of COPY_OFFSETS) {
           const vert = L.circleMarker([0, 0], {
-            pane: 'asterism',
+            pane: 'asterism-drift',
             className: 'aster-vertex',
             radius: r,
             interactive: false,
@@ -456,7 +446,7 @@ const Asterism = (() => {
           _layer.addLayer(vert);
 
           const hitV = L.circleMarker([0, 0], {
-            pane: 'asterism',
+            pane: 'asterism-drift',
             radius: HitWidths.VERTEX,
             opacity: 0,
             fillOpacity: 0,
@@ -471,11 +461,10 @@ const Asterism = (() => {
         }
       }
 
-      // Label
       a._labels = [];
       for (const dk of COPY_OFFSETS) {
         const label = L.marker([0, 0], {
-          pane: 'asterism-top',
+          pane: 'asterism-top-drift',
           interactive: false,
           icon: L.divIcon({
             className: '',
@@ -488,11 +477,9 @@ const Asterism = (() => {
         _layer.addLayer(label);
       }
 
-      // v4-2: mark as initially attached (buildPrimitives added all primitives).
-      // refreshFit() will detach those that don't fit on next pan/zoom.
+      // All primitives start attached; refreshFit detaches those that do not fit.
       a._attached = true;
 
-      // Hover events — gated by a._fit flag, per-asterism timer
       a._revealTimer = null;
       const allHits = a._hits.concat(a._hitVerts);
       for (const h of allHits) {
@@ -512,11 +499,8 @@ const Asterism = (() => {
           a._revealTimer = setTimeout(() => setReveal(a, false), 50);
         });
         h.on('click', () => {
-          // Touch path: taps arrive as click, so this is the only reveal
-          // trigger on a hoverless device. A tap also fires a synthetic
-          // mouseover just before its click — the recency guard keeps that
-          // pair from revealing and instantly un-revealing on the first tap;
-          // only a click well after the reveal toggles it off.
+          // The only reveal trigger on hoverless devices. A tap also fires a synthetic mouseover
+          // just before the click, so only a click well after the reveal toggles it off.
           if (!a._fit) return;
           if (a._revealTimer) {
             clearTimeout(a._revealTimer);
@@ -534,7 +518,6 @@ const Asterism = (() => {
     return a.name[locale] || a.name.en;
   }
 
-  // ---- Position update ----
   function updatePositions() {
     for (const a of ASTERISMS) {
       if (!a._resolved) continue;
@@ -543,7 +526,6 @@ const Asterism = (() => {
       const unwrapped = unwrapLons(positions);
       a._currentPositions = unwrapped;
 
-      // Update segment polylines
       for (const line of a._lines) {
         const [i, j] = a.segments[line._segIdx];
         const seg = [unwrapped[i], unwrapped[j]];
@@ -555,7 +537,6 @@ const Asterism = (() => {
         hit.setLatLngs(shiftLatLngs(seg, hit._copyOffset));
       }
 
-      // Update vertex positions
       for (const v of a._verts) {
         const p = unwrapped[v._starIdx];
         v.setLatLng([p[0], p[1] + v._copyOffset]);
@@ -565,7 +546,6 @@ const Asterism = (() => {
         hv.setLatLng([p[0], p[1] + hv._copyOffset]);
       }
 
-      // Update label position (centroid)
       const c = centroid(a, unwrapped);
       for (const label of a._labels) {
         label.setLatLng([c[0], c[1] + label._copyOffset]);
@@ -574,6 +554,7 @@ const Asterism = (() => {
   }
 
   // ---- Visibility ----
+
   function fits(a) {
     if (!a._currentPositions) return false;
     if (_map.getZoom() <= 5) return true;
@@ -588,12 +569,8 @@ const Asterism = (() => {
     return false;
   }
 
-  // v4-2: detach asterism primitives from layer when they don't fit the
-  // viewport. Each asterism has its own per-wrap polylines + verts + labels
-  // all created upfront in buildPrimitives. Even though `fits()` already
-  // returns false out-of-viewport, the DOM nodes still exist and Leaflet's
-  // SVG renderer pays per-path transform cost on every pan. Detaching cuts
-  // the live path count when only 1–2 asterisms are visible.
+  // Detach the primitives of an asterism that does not fit: attached but hidden paths still cost
+  // Leaflet's SVG renderer a transform on every pan.
   function detachAsterism(a) {
     if (!a._attached) return;
     for (const l of a._lines) _layer.removeLayer(l);
@@ -638,7 +615,6 @@ const Asterism = (() => {
     }
   }
 
-  // ---- i18n ----
   function updateLabels() {
     for (const a of ASTERISMS) {
       if (!a._labels) continue;
@@ -657,6 +633,7 @@ const Asterism = (() => {
   }
 
   // ---- Lifecycle ----
+
   async function init(map) {
     _map = map;
 
@@ -670,8 +647,22 @@ const Asterism = (() => {
       _map.getPane('asterism-top').style.pointerEvents = 'none';
     }
 
-    const resp = await fetch('data/sky/stars.json');
-    const stars = await resp.json();
+    // Lines and labels go in a child of each pane, which a time step translates instead of
+    // reprojecting every primitive (GeoUtils.createSkyDrift).
+    for (const parent of ['asterism', 'asterism-top']) {
+      const name = parent + '-drift';
+      if (_map.getPane(name)) continue;
+      _map.createPane(name, _map.getPane(parent));
+      _map.getPane(name).style.zIndex = 'auto';
+    }
+    _drift = GeoUtils.createSkyDrift(_map, ['asterism-drift', 'asterism-top-drift']);
+
+    // init runs once Sky.init has parsed the catalog; download it only when Sky has none.
+    let stars = typeof Sky !== 'undefined' && Sky.getStars ? Sky.getStars() : [];
+    if (!stars.length) {
+      const resp = await fetch('data/sky/stars.json');
+      stars = await resp.json();
+    }
     _bayerIndex = buildBayerIndex(stars);
 
     for (const a of ASTERISMS) {
@@ -682,7 +673,15 @@ const Asterism = (() => {
 
     buildPrimitives();
 
-    _map.on('zoomend moveend', refreshFit);
+    // fits() reads the built positions, so a drifted view rebuilds instead of refitting; a pane
+    // offset is not scaled by the zoom animation, so it rebuilds before one too.
+    _map.on('zoomend moveend', () => {
+      if (_drift.offset() !== 0 && typeof TimeState !== 'undefined') update(TimeState.current);
+      else refreshFit();
+    });
+    _map.on('zoomstart', () => {
+      if (_drift.offset() !== 0 && typeof TimeState !== 'undefined') update(TimeState.current);
+    });
 
     if (typeof I18n !== 'undefined') {
       I18n.subscribe(() => updateLabels());
@@ -694,6 +693,37 @@ const Asterism = (() => {
     _gmst = Astronomy.SiderealTime(date) * 15;
     updatePositions();
     refreshFit();
+    _drift.reset(_gmst);
+  }
+
+  // ---- Time Steps ----
+
+  // A drifted view rebuilds once the time has rested this long, so fits() and the label collider
+  // see exact positions again.
+  const DRIFT_SETTLE_MS = 300;
+  let _drift = null;
+  let _lastDriftAt = 0;
+  let _settleTimer = null;
+
+  function _settleDrift() {
+    _settleTimer = null;
+    const wait = DRIFT_SETTLE_MS - (performance.now() - _lastDriftAt);
+    if (wait > 0) {
+      _settleTimer = setTimeout(_settleDrift, wait);
+      return;
+    }
+    if (_drift.offset() !== 0 && typeof TimeState !== 'undefined') update(TimeState.current);
+  }
+
+  // Time-change entry: translates the panes while the drift accepts the shift, else runs update.
+  function step(date) {
+    if (!_layer || !_visible) return;
+    if (!_drift.shift(Astronomy.SiderealTime(date) * 15)) {
+      update(date);
+      return;
+    }
+    _lastDriftAt = performance.now();
+    if (!_settleTimer) _settleTimer = setTimeout(_settleDrift, DRIFT_SETTLE_MS);
   }
 
   function show() {
@@ -714,5 +744,5 @@ const Asterism = (() => {
     }
   }
 
-  return { init, update, show, hide };
+  return { init, update, step, show, hide };
 })();

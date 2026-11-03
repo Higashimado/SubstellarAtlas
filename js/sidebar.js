@@ -1,8 +1,9 @@
 /**
- * sidebar.js — Dual location-info sidebars: the right panel inspects the clicked
- * point (sun/moon/planet almanac, galactic core, eclipses, light pollution,
- * aurora, satellites), the left panel browses the eclipse list and detail.
+ * sidebar.js — Dual location-info sidebars: the right panel inspects the clicked point
+ * (sun/moon/planet almanac, galactic core, eclipses, satellites), the left panel browses the
+ * eclipse list and detail.
  */
+
 const Sidebar = (() => {
   const _t =
     typeof I18n !== 'undefined'
@@ -10,23 +11,24 @@ const Sidebar = (() => {
       : function (k) {
           return k;
         };
-  // ` data-gloss="…"` attribute (by slug) for a term label — themed definition
-  // card on hover (js/glossary-tip.js). Works on both HTML and SVG elements.
+
+  // ` data-gloss="…"` attribute (by slug) for a term label; works on HTML and SVG elements.
   const _glossAttr =
     typeof I18n !== 'undefined'
       ? I18n.glossAttr.bind(I18n)
       : function () {
           return '';
         };
-  // Raw glossary text (for row() tips, which build the attribute themselves).
+
+  // Raw glossary text, for row() tips that build the attribute themselves.
   const _gloss =
     typeof I18n !== 'undefined'
       ? I18n.gloss.bind(I18n)
       : function () {
           return '';
         };
-  // ` data-gloss="…"` attribute from already-resolved text (not a slug), e.g.
-  // row()/timeRow()/twilightTable() tips that are pre-translated tooltip strings.
+
+  // ` data-gloss="…"` attribute from already-translated text (not a slug).
   function _glossTip(text) {
     if (!text) return '';
     const esc = text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
@@ -36,22 +38,14 @@ const Sidebar = (() => {
   let _lat = null;
   let _lng = null;
 
-  let _weatherData = null; // last fetched weather payload (for highlight updates)
+  let _weatherData = null; // last fetched weather payload
   let _weatherInitDate = null;
 
-  // Light-pollution section state. The section mirrors the lp tile layer: it is
-  // emitted by render() only while the layer is on AND we hold fetched data, so
-  // toggling the layer shows/hides it. Caching the data (rather than filling a
-  // placeholder post-render) also keeps the section alive across time ticks —
-  // render() runs every tick and would otherwise wipe a placeholder to empty.
-  let _lpData = null; // last LightPollution.fetch result (outOfBounds / error / normal)
-  let _lpLayerOn = false; // lp tile layer on? pushed from map.js via setLpLayerActive
-
   // ---- Dual-Sidebar State Machine ----
-  // left  = browse/select (eclipse list, future search/index)
-  // right = inspect/detail (clicked location, eclipse detail)
-  // manualOverride: if user explicitly closed a side, autoOpen won't re-open it
-  // until they explicitly re-open or until the layer that opened it goes off→on.
+
+  // Left browses (eclipse list), right inspects (clicked location, eclipse detail).
+  // manualOverride false (set by a manual close) suppresses autoOpen until a manual
+  // reopen or the opening layer going off→on.
   const sidebarState = {
     left: { open: false, manualOverride: null },
     right: { open: false, manualOverride: null },
@@ -63,18 +57,14 @@ const Sidebar = (() => {
   const contentRight = () => document.getElementById('sidebar-right-content');
   const elFor = (side) => (side === 'left' ? elLeft() : elRight());
 
-  // Sync the chevron handle visibility for both sidebars from live state.
-  // Left handle follows the eclipse layer; right handle follows the observer pin / lock.
-  // A handle also stays visible whenever its panel is still open, so the user can
-  // always collapse a panel that lost its content (e.g. clearing the observer) —
-  // the handle then rides out with the slide and is hidden only after the panel
-  // has fully retracted (see the transitionend hook in wireToggles).
-  // Called at every state-change that could flip either condition.
+  // Left handle follows the eclipse/planets/moon layers, right follows the observer pin or lock.
+  // A handle stays visible while its panel is open so an emptied panel can still be collapsed;
+  // the transitionend hook in wireToggles hides it once the panel has retracted.
   function _updateHandleVisibility() {
     const eclipseOn = typeof AppState !== 'undefined' && AppState.isLayerOn && AppState.isLayerOn('eclipse');
     const planetsOn = typeof AppState !== 'undefined' && AppState.isLayerOn && AppState.isLayerOn('planets');
-    // The planet-events list (now "Planets & Comets": planetary events + lunar
-    // phases + comet milestones) rides either the planets or the moon layer.
+
+    // The planet-events list rides either the planets or the moon layer.
     const moonOn = typeof AppState !== 'undefined' && AppState.isLayerOn && AppState.isLayerOn('moon');
     const pinOn =
       !!window.currentObserverLatLng || !!(typeof Observer !== 'undefined' && Observer.isLocked && Observer.isLocked());
@@ -110,10 +100,9 @@ const Sidebar = (() => {
 
     if (typeof AppState !== 'undefined') AppState.touch();
 
-    // Render-on-open for the right panel: its time-dependent content is cached HTML
-    // and the TimeState.subscribe below is gated on the panel being open, so a
-    // time/timezone change while closed would show stale times on reopen.
-    // Re-rendering on open covers both. Reuse the authoritative observer location.
+    // The right panel's time-dependent content is cached HTML and its TimeState.subscribe is
+    // gated on the panel being open, so re-render on open to avoid stale times.
+    // Reuse the authoritative observer location.
     if (side === 'right' && open) {
       const o = typeof window !== 'undefined' ? window.currentObserverLatLng : null;
       const rLat = o ? o.lat : _lat;
@@ -155,6 +144,7 @@ const Sidebar = (() => {
       }
       if (_leftFront === layerId) _leftFront = null; // released front yields to the survivor
       _renderLeftOwner();
+
       // Close the drawer only when no claimant remains on this panel.
       if (meta.defaultPanel === 'left' ? _leftOwner() == null : true) {
         sidebarState[meta.defaultPanel].manualOverride = null;
@@ -164,24 +154,20 @@ const Sidebar = (() => {
     _updateHandleVisibility();
   }
 
-  // Wire toggle handles after DOM ready
   function wireToggles() {
     registerUrlParams();
     document.querySelectorAll('.sidebar-toggle').forEach((btn) => {
       btn.addEventListener('click', (e) => {
         const aside = e.currentTarget.closest('.sidebar');
         const side = aside.classList.contains('sidebar--left') ? 'left' : 'right';
-        // Tap the tab to open or close, on touch and mouse alike. An earlier
-        // edge-swipe-to-open path was dropped: its inward drag from the screen
-        // edge clashed with the browser's own back/forward edge gesture.
+
+        // Tap only: an edge-swipe to open would clash with the browser's back/forward edge gesture.
         setSidebar(side, !sidebarState[side].open, 'manual');
       });
     });
 
-    // Once a panel finishes its collapse slide, re-evaluate handle visibility so a
-    // content-less, now-retracted panel finally drops its handle. The handle stayed
-    // visible through the slide (the open OR-clause above) so the user could trigger
-    // the collapse in the first place.
+    // Re-evaluate handle visibility once a collapse slide ends, so a content-less retracted
+    // panel drops its handle.
     ['left', 'right'].forEach((side) => {
       const aside = elFor(side);
       if (!aside) return;
@@ -197,11 +183,11 @@ const Sidebar = (() => {
     wireToggles();
   }
 
-  // ---- Coordinate Helpers ----
+  // ---- Formatting Helpers ----
+
   function toDMS(deg, isLat) {
-    // Longitude may arrive in a wrapped world copy (the map spans -200°…520°, so a
-    // click east of the antimeridian reads e.g. 431°E). Fold it back to [-180,180)
-    // for display. Latitude is already in range.
+    // Longitude may arrive in a wrapped world copy (the map spans -200°…520°, e.g. 431°E);
+    // fold it back to [-180,180).
     if (!isLat) deg = GeoUtils.normLng(deg);
     const abs = Math.abs(deg);
     let d = Math.floor(abs);
@@ -224,11 +210,7 @@ const Sidebar = (() => {
     return TimeState.formatTime(date, false);
   }
 
-  /**
-   * A labelled info row.  Pass `tip` to show a native browser tooltip on
-   * hover (appears below the label after the OS hover delay, like the
-   * "+1 day" hint on the ±1d button).
-   */
+  // A labelled info row; `tip` becomes a data-gloss hover card on the label.
   function row(label, value, tip = '', valueClass = 'data-value') {
     const titleAttr = _glossTip(tip);
     return (
@@ -239,15 +221,13 @@ const Sidebar = (() => {
     );
   }
 
-  // ` data-time="<ISO>"` for a valid Date, '' otherwise — marks an element as a
-  // click-to-jump target (wired in render()). No-op for polar '—' placeholders.
+  // ` data-time="<ISO>"` for a valid Date, '' otherwise; marks a click-to-jump target.
   function timeAttr(date) {
     return date && !isNaN(date.getTime()) ? ` data-time="${date.toISOString()}"` : '';
   }
 
-  // Clickable-time variant of row(): the value carries data-time so clicking it
-  // jumps the app clock (TimeState.resetTo) to that instant. Falls back to a
-  // plain non-clickable value for null/invalid dates.
+  // Clickable-time variant of row(): clicking the value jumps the app clock (TimeState.resetTo)
+  // to that instant. Null or invalid dates give a plain value.
   function timeRow(label, date, tip = '') {
     const titleAttr = _glossTip(tip);
     const valid = date && !isNaN(date.getTime());
@@ -266,10 +246,8 @@ const Sidebar = (() => {
     return `<span class="${valid ? 'time-jump' : ''}"${timeAttr(date)}>${fmtTime(date)}</span>`;
   }
 
-  // A clickable time RANGE rendered as one jump target: "start–end" carrying a
-  // single data-time at the range midpoint, so clicking jumps the clock to the
-  // middle of the interval. No nested data-time (the whole span is one target).
-  // Falls back to plain non-clickable text for any invalid endpoint.
+  // A time RANGE as one jump target: a single data-time at the midpoint, no nested data-time.
+  // Any invalid endpoint gives plain text.
   function timeRangeJump(start, end) {
     const valid = start && end && !isNaN(start.getTime()) && !isNaN(end.getTime());
     const txt = fmtTime(start) + '–' + fmtTime(end);
@@ -278,7 +256,6 @@ const Sidebar = (() => {
     return `<span class="time-jump"${timeAttr(mid)}>${txt}</span>`;
   }
 
-  // ---- Sun Panel Twilight Table ----
   function twilightTable(info) {
     const fmt = (d) => fmtTime(d) || '—'; // em-dash for polar day/night
     const rows = [
@@ -315,10 +292,9 @@ const Sidebar = (() => {
         dusk: info.astroDusk,
       },
     ];
-    // A time cell: real time → click-to-jump; '—' → glossary tooltip with the
-    // PRECISE reason. A null time means the sun never crossed −dep today, i.e. it
-    // stayed entirely above it (polar day / white night) or entirely below it
-    // (polar night) — told apart by the day's sun altitude extremes.
+
+    // A null time means the sun stayed entirely above −dep (polar day / white night) or entirely
+    // below it (polar night), told apart by sunMinAlt.
     const timeCell = (d, dep) => {
       const txt = fmt(d);
       if (txt !== '—') return `<td class="tt-time"${timeAttr(d)}>${txt}</td>`;
@@ -348,12 +324,9 @@ const Sidebar = (() => {
     );
   }
 
-  // ---- Moon/Planets Almanac Table ----
-  // Observe window / visual magnitude / in-window peak altitude per body. The
-  // window cell is a click-to-jump range (jumps to its midpoint). Highlight is
-  // driven by r.highlight (has a window AND is well placed by elongation), decoupled
-  // from the window/"—" display: a body can show a time range yet stay un-highlighted
-  // when it is poorly placed (near conjunction / inside the quadratures).
+  // Observe window, visual magnitude and in-window peak altitude per body. r.highlight (has a
+  // window AND is well placed by elongation) is independent of the window display: a poorly
+  // placed body shows its range without the highlight.
   function bodyAlmanacTable(rows) {
     // '—' reason code from getBodyAlmanac → glossary slug for the tooltip.
     const _REASON_SLUG = {
@@ -366,8 +339,7 @@ const Sidebar = (() => {
 
     const tbody = rows
       .map((r) => {
-        // '—' = no observable window; r.reason carries the precise cause computed
-        // against the actual geometry (see _planetObserveWindow / Moon branch).
+        // '—' = no observable window; r.reason names the cause.
         const naAttr = _glossAttr(_REASON_SLUG[r.reason] || 'na_below_horizon');
         const winTxt = r.window
           ? `<span>${timeRangeJump(r.window.start, r.window.end)}</span>`
@@ -396,10 +368,9 @@ const Sidebar = (() => {
   }
 
   // ---- Galactic Core Altitude Chart ----
-  // Text width in SVG user units (= px at a given font-size), via one reused
-  // offscreen canvas. The chart's <text> has no font of its own, so it inherits
-  // the sidebar's — measuring with that same family keeps CJK and Latin widths
-  // honest when the legend centers itself.
+
+  // Text width in SVG user units via one reused offscreen canvas. The chart's <text> inherits
+  // the sidebar's font, so measure with that family to keep CJK and Latin legend centering right.
   let _measureCtx = null;
   function _textWidthUnits(str, px, family) {
     if (typeof document === 'undefined' || !document.createElement) return str.length * px * 0.6;
@@ -441,14 +412,12 @@ const Sidebar = (() => {
 
     const parts = [`<svg id="galactic-chart" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg">`];
 
-    // Clip path
     parts.push(
       `<defs><clipPath id="chart-clip">` +
         `<rect x="${PAD.left}" y="${PAD.top}" width="${chartW}" height="${chartH}"/>` +
         `</clipPath></defs>`
     );
 
-    // Y-axis labels
     [-30, 0, 30, 60, 90].forEach((alt) => {
       const y = yOf(alt).toFixed(1);
       parts.push(
@@ -456,7 +425,6 @@ const Sidebar = (() => {
       );
     });
 
-    // X-axis labels + tick lines (timezone-aware)
     const xLabels = [0, 24, 48, 72, 96];
     xLabels.forEach((idx) => {
       const t = points[idx]?.time;
@@ -468,13 +436,10 @@ const Sidebar = (() => {
       );
     });
 
-    // Chart border
     const borderRect = `<rect x="${PAD.left}" y="${PAD.top}" width="${chartW}" height="${chartH}" fill="none" stroke="#334155" stroke-width="0.5"/>`;
 
-    // Clipped data layer
     parts.push(`<g clip-path="url(#chart-clip)">`);
 
-    // X-axis tick lines
     xLabels.forEach((idx) => {
       const x = xOf(idx).toFixed(1);
       parts.push(
@@ -515,13 +480,11 @@ const Sidebar = (() => {
       }
     }
 
-    // Horizon dashed line (0°)
     const y0 = yOf(0).toFixed(1);
     parts.push(
       `<line x1="${PAD.left}" y1="${y0}" x2="${PAD.left + chartW}" y2="${y0}" stroke="#64748b" stroke-width="1" stroke-dasharray="4 3"/>`
     );
 
-    // Galactic core altitude curve
     const validPts = points.filter((p) => !isNaN(p.altitude));
     if (validPts.length > 1) {
       const polyline = validPts
@@ -535,15 +498,13 @@ const Sidebar = (() => {
       );
     }
 
-    parts.push(`</g>`); // end clip group
+    parts.push(`</g>`);
 
-    // Border on top
+    // Drawn after the data so the border sits on top.
     parts.push(borderRect);
 
-    // Legend — single row; i18n strings are abbreviated so they fit all locales.
-    // Items keep their fixed internal offsets; the whole row is then shifted so it
-    // sits centered in the box, since the abbreviated labels differ in width by
-    // locale/script and a fixed left edge leaves them lopsided.
+    // Legend items keep fixed internal offsets; the whole row is shifted to center, since the
+    // labels differ in width by locale and script.
     const coreLabel = _t('panel.galactic.legend.galactic_core');
     const legendW = 204 + _textWidthUnits(coreLabel, 13, _chartFontFamily()); // last text's right edge, from PAD.left
     const legendDx = (W - legendW) / 2 - PAD.left;
@@ -566,7 +527,6 @@ const Sidebar = (() => {
 
     parts.push('</svg>');
 
-    // No-window explanation
     let msg = '';
     if (!hasAstroNight) {
       msg = _t('panel.galactic.warning.no_astro_night');
@@ -585,6 +545,7 @@ const Sidebar = (() => {
   }
 
   // ---- Collapsible Panel State ----
+
   const COLLAPSE_KEY = 'substellaratlas.panelCollapsed';
   function _loadCollapse() {
     try {
@@ -602,8 +563,10 @@ const Sidebar = (() => {
 
   function _isCollapsed(panelId) {
     const state = _loadCollapse();
+
     // An explicit user choice always wins, on any screen.
     if (panelId in state) return state[panelId] === true;
+
     // Phone default: the stacked right-panel sections overwhelm a small
     // screen, so untouched panels start folded — except the Sun panel, which
     // stays open as the anchor so the sheet never opens to a wall of headers.
@@ -640,50 +603,6 @@ const Sidebar = (() => {
     });
   }
 
-  // ---- Aurora Panel (Only When the Aurora Layer Is On) ----
-  function auroraSection() {
-    if (typeof Aurora === 'undefined' || !Aurora.isOn()) return '';
-    const prob = Aurora.sampleAt(_lat, _lng);
-    const kp = Aurora.getCurrentKp();
-    const valid = Aurora.isValidForCurrentTime();
-    const obs = Aurora.getObservationTime();
-
-    let body = '';
-    const probTxt = prob == null || prob < 1 ? '—' : Math.round(prob) + '%';
-    body += row(_t('panel.aurora.probability'), probTxt, _t('panel.aurora.probability.tooltip'));
-
-    if (kp && kp.kp != null) {
-      const state = kp.observed === 'observed' ? _t('panel.aurora.kp.observed') : _t('panel.aurora.kp.predicted');
-      // Per-band hover on the Kp value: pick the activity band (0–2 / 3–4 / 5–6 /
-      // 7–9) the current value falls into. Label keeps the general kp.tooltip.
-      const k = +kp.kp;
-      const band = k < 3 ? 'quiet' : k < 5 ? 'active' : k < 7 ? 'storm' : 'severe';
-      const kpVal = `<span${_glossTip(_t('panel.aurora.kp.band.' + band))}>${k.toFixed(1)}</span>`;
-      body += row(_t('panel.aurora.kp'), kpVal + ' · ' + state, _t('panel.aurora.kp.tooltip'));
-    }
-
-    // Source + last-update line (small, muted). Out of range → the
-    // "not applicable" note replaces the update time.
-    let tail = '';
-    if (!valid) {
-      tail = _t('aurora.out_of_range');
-    } else if (obs) {
-      const hhmm = new Date(obs).toLocaleTimeString([], {
-        hour: '2-digit',
-        minute: '2-digit',
-        hour12: false,
-        timeZone: 'UTC',
-      });
-      tail = _t('credits.updated', { time: hhmm + ' UTC' });
-    }
-    const auroraSrc =
-      '© <a href="https://www.swpc.noaa.gov/products/aurora-30-minute-forecast" target="_blank" rel="noopener">NOAA SWPC OVATION</a>';
-    body += `<div class="aurora-credits">${auroraSrc}${tail ? ' ' + tail : ''}</div>`;
-
-    return section('aurora', `<h3>${_t('panel.aurora.title')}</h3>`, body);
-  }
-
-  // ---- Satellite Panel (Only When the Satellite Layer Is On) ----
   function satSection() {
     if (typeof Sat === 'undefined' || !Sat.isOn()) return '';
     const info = Sat.getEpochInfo && Sat.getEpochInfo();
@@ -691,8 +610,7 @@ const Sidebar = (() => {
 
     let body = '';
 
-    // Today's passes for this location (above-horizon; reflection-visible ones
-    // are highlighted gold). Empty list / no observer → fall through to credits.
+    // Today's above-horizon passes; reflection-visible ones are highlighted gold.
     const passes = fresh && Sat.getDayPasses && _lat != null ? Sat.getDayPasses(_lat, _lng, TimeState.current) : [];
     if (fresh && _lat != null) {
       if (passes.length) {
@@ -721,8 +639,7 @@ const Sidebar = (() => {
       }
     }
 
-    // Source + TLE epoch line (small, muted). When out of the trust window the
-    // stale note replaces the epoch time.
+    // Outside the trust window, the stale note replaces the TLE epoch time.
     let tail = '';
     if (!fresh) {
       tail = _t('sat.stale');
@@ -736,9 +653,9 @@ const Sidebar = (() => {
     return section('sat', `<h3>${_t('panel.sat.title')}</h3>`, body);
   }
 
-  // ---- Geolocation ("Locate Me") ----
-  // Lightweight toast (own element + CSS, mirrors #time-toast — the project
-  // keeps a small per-feature toast rather than one shared widget).
+  // ---- Geolocation ----
+
+  // Toast with its own element and CSS, mirroring #time-toast.
   function showGeoToast(msg) {
     let toast = document.getElementById('geo-toast');
     if (!toast) {
@@ -752,11 +669,8 @@ const Sidebar = (() => {
     showGeoToast._t = setTimeout(() => toast.classList.remove('visible'), 3500);
   }
 
-  // Ask the browser for the user's position, then fly there and place the
-  // observer. Reuses the exact jump sequence as the search box's selectResult
-  // (places.js): flyTo → enterLocationMode → show → light-pollution fetch.
-  // Reverse-geocoding of the place name happens automatically via
-  // Observer.place → onPlace → Places.reverseAndRender, so it is not repeated here.
+  // Ask the browser for the position, then fly there and place the observer:
+  // flyTo → enterLocationMode → show → light-pollution fetch.
   function _geoLocate(btn) {
     if (!navigator.geolocation) {
       showGeoToast(_t('sidebar.locate.unsupported'));
@@ -771,9 +685,8 @@ const Sidebar = (() => {
 
     navigator.geolocation.getCurrentPosition(
       (pos) => {
-        // Success path rebuilds the header (Sidebar.show → render), replacing this
-        // button, so the loading state is discarded with it — restore() here is a
-        // harmless no-op safety net for the rare race where render hasn't run yet.
+        // Success rebuilds the header (Sidebar.show → render) and discards this button;
+        // restore() is a no-op safety net for when render has not run yet.
         const lat = pos.coords.latitude;
         const lng = pos.coords.longitude;
         const map = window.appMap;
@@ -786,19 +699,11 @@ const Sidebar = (() => {
           map.flyTo([lat, targetLng], zoom, { animate: !reduced });
         }
         if (typeof window.enterLocationMode === 'function') window.enterLocationMode(lat, lng);
-        // Lock + show the compass immediately (places marker first, above). The compass
-        // follows the flyTo via its own map 'move' subscription and re-syncs on moveend,
-        // so deferring to moveend is unnecessary — and unsafe: a near-zero flyTo may
-        // never fire moveend, leaving the observer unlocked (no c=1 in the permalink,
-        // no compass on reload), which is exactly the "locate didn't open compass" bug.
+
+        // Lock and show the compass immediately: a near-zero flyTo may never fire moveend,
+        // so deferring to it could leave the observer unlocked.
         if (typeof Observer !== 'undefined' && Observer.lockAndShowCompass) Observer.lockAndShowCompass();
         Sidebar.show(lat, lng);
-        if (typeof LightPollution !== 'undefined' && LightPollution.fetch) {
-          LightPollution.fetch(lat, lng, 2024, (err, data) => {
-            if (err) showLightPollution({ outOfBounds: false, error: err.message });
-            else showLightPollution(data);
-          });
-        }
         restore();
       },
       (err) => {
@@ -812,9 +717,7 @@ const Sidebar = (() => {
     );
   }
 
-  // Fly to a known point and open the observer compass — shared by the header's
-  // place-name / coords click. Mirrors the locate-button sequence (world-wrap,
-  // reduced-motion) but uses the rendered coords instead of browser geolocation.
+  // Fly to a known point and open the observer compass, as the locate button does.
   function _jumpAndShowCompass(lat, lng) {
     const map = window.appMap;
     if (map) {
@@ -828,15 +731,12 @@ const Sidebar = (() => {
     if (typeof Observer !== 'undefined' && Observer.lockAndShowCompass) Observer.lockAndShowCompass();
   }
 
-  // ---- Full Sidebar Render ----
-  // ---- Eclipse Section (Right Info Sidebar) ----
-  // Standalone "Eclipses" panel anchored on the clicked location + current time.
-  // Two modes: (a) no eclipse in progress → the next of each kind visible from
-  // here; (b) one in progress → its contact/maximum instants with the body's
-  // az/el, plus a crossing-trajectory schematic.
+  // ---- Eclipse Section ----
 
-  // Per-render store mapping a forecast row's dom id → its event object, so the
-  // click handler (wired after innerHTML) can pass it to Eclipse.openEvent.
+  // With no eclipse in progress the panel lists the next of each kind visible from here; during
+  // one it shows contact and maximum instants with the body's az/el plus a sky-path schematic.
+
+  // Per-render map from a row's data-ecl-open id to its event, read by the click handler.
   let _eclipseFcEvents = {};
   let _eclipseReadyHooked = false;
 
@@ -848,9 +748,7 @@ const Sidebar = (() => {
     });
   }
 
-  // Azimuth degree "217°" and compass direction "SW" as two separate cells.
-  // These are plain coordinate read-outs — no hover definition (the contact-name
-  // label carries the tip instead). Empty cells when az is absent.
+  // Azimuth degree "217°" and compass direction "SW" as two cells; empty when az is absent.
   function _azCells(h) {
     if (!h || isNaN(h.az)) return `<td class="ecl-ct-az"></td><td class="ecl-ct-dir"></td>`;
     const az = Math.round(((h.az % 360) + 360) % 360);
@@ -858,9 +756,8 @@ const Sidebar = (() => {
     return `<td class="ecl-ct-az">${az}°</td>` + `<td class="ecl-ct-dir">${compass}</td>`;
   }
 
-  // "+34°" altitude cell (plain read-out, no tip). Negative uses − per convention.
-  // A horizon marker (sunrise/sunset/moonrise/moonset) sits at apparent altitude 0 by
-  // construction; forceVisible clamps the tiny bisection residue so it reads +0°.
+  // "+34°" altitude cell; negative values use −. A horizon marker sits at apparent altitude 0,
+  // so forceVisible clamps its bisection residue to read +0°.
   function _altCell(h, forceVisible) {
     if (!h || isNaN(h.alt)) return `<td class="ecl-ct-alt"></td>`;
     const alt = forceVisible && Math.abs(h.alt) < 0.5 ? 0 : h.alt;
@@ -869,16 +766,9 @@ const Sidebar = (() => {
     return `<td class="ecl-ct-alt">${altStr}</td>`;
   }
 
-  // Contact table for an in-progress eclipse: one row per contact carrying the
-  // localized label, the body's azimuth degree / compass direction / altitude in
-  // separate columns, and a click-to-jump time on the far right.
-  // defs entries are [labelKey, Date|null, glossSlug?, opts?]. A null date is an
-  // absent contact (e.g. solar C2/C3 of a partial) and is skipped, so callers can
-  // list every possible contact unconditionally. The optional slug puts a hover
-  // definition on the contact-name label (the coordinate cells stay tip-free).
-  // opts.forceVisible marks a horizon-crossing marker (sunrise/sunset/moonrise/moonset)
-  // as observable even though its apparent altitude is ~0 — it stays a gold click-to-jump
-  // row instead of being dimmed as below-horizon.
+  // Contact table for an in-progress eclipse. defs entries are [labelKey, Date|null, glossSlug?,
+  // opts?]; a null date (e.g. C2/C3 of a partial) is skipped. opts.forceVisible marks a horizon
+  // marker (apparent altitude ~0) that stays a click-to-jump row instead of dimming as below.
   function _eclContactTable(defs, body, lat, lng) {
     const haveAzEl = typeof Astronomy !== 'undefined' && typeof bodyHorizontal === 'function';
     const rows = defs
@@ -886,19 +776,19 @@ const Sidebar = (() => {
         if (!date || isNaN(date.getTime())) return '';
         const force = !!(opts && opts.forceVisible);
         const h = haveAzEl ? bodyHorizontal(body, date, lat, lng) : null;
-        // Below the horizon → the contact isn't observable here, so the time is
-        // shown dim and plain (no accent, no hover, no click-to-jump). Text stays
-        // selectable. Otherwise it's an accented click-to-jump target.
+
+        // A contact below the apparent horizon gets a dim, non-clickable time.
         const below = !force && h && isFinite(h.alt) && h.alt < 0;
         const timeCell = below
           ? `<td class="ecl-ct-time ecl-ct-below">${fmtTime(date)}</td>`
           : `<td class="ecl-ct-time time-jump"${timeAttr(date)}>${fmtTime(date)}</td>`;
-        // Altitude before azimuth, matching the sky-path diagram (altitude on the
-        // left/y axis, azimuth on the bottom/x axis).
+
         const label = _t(labelKey);
         const lm = label.match(/^([A-Z]\d*)\s+(.+)$/);
         const cKey = lm ? lm[1] : '';
         const cDesc = lm ? lm[2] : label;
+
+        // Altitude before azimuth, matching the sky-path diagram's axes.
         return (
           `<tr>` +
           `<td class="ecl-ct-key">${cKey}</td>` +
@@ -913,9 +803,8 @@ const Sidebar = (() => {
     return rows ? `<table class="ecl-contacts">${rows}</table>` : '';
   }
 
-  // EclipseWise-style corner readout for the lunar schematic: Par./γ top-left,
-  // U.Mag/P.Mag top-right, each with a localized hover definition. Overlaid (in
-  // HTML) on the SVG diagram so the gloss-tip system works on the labels.
+  // Corner readout for the lunar schematic: Tot./Par. durations and γ top-left, U.Mag./P.Mag.
+  // top-right. Overlaid as HTML rather than SVG so the gloss tips work on the labels.
   function _eclSchemStats(ev) {
     if (typeof EclipseGlyph === 'undefined' || !EclipseGlyph.lunarStats) return '';
     const st = EclipseGlyph.lunarStats(ev);
@@ -956,11 +845,8 @@ const Sidebar = (() => {
     );
   }
 
-  // Solar analogue of _eclSchemStats overlaid on the sky-path diagram. Tot.
-  // (totality) or Ann. (annularity) duration is c2→c3, present only when the
-  // eclipse is central at this location; Par. is c1→c4; Mag. the local maximum
-  // magnitude. All fields come from the same local-contacts object the contact
-  // table uses. Reuses the .ecl-schem-stats / .ss-item / .ss-k layout.
+  // Solar counterpart of _eclSchemStats. Tot. or Ann. is c2→c3 and appears only for a central
+  // eclipse here; Par. is c1→c4; Mag. is the local maximum magnitude.
   function _eclSolarSchemStats(lc) {
     if (!lc || !lc.visible) return '';
     const item = (slug, k, v) =>
@@ -987,19 +873,22 @@ const Sidebar = (() => {
     );
   }
 
-  // Active-eclipse footer: a dashed divider then the next-of-each-kind forecast,
-  // computed from just after this eclipse ends so the active event isn't relisted.
-  function _eclForecastBelow(lat, lng, ev) {
+  // Next-of-each-kind forecast rows, starting 1 s after ev ends so it is not relisted, or at the
+  // shown instant without ev; '' until the catalog loads. reg collects each row's event by id.
+  function eclipseForecast(lat, lng, ev, reg) {
     if (!Eclipse.nextVisible) return '';
-    const endIso = ev._kind === 'lunar' ? ev.times && ev.times.p4 : ev.p4;
+    const endIso = ev ? (ev._kind === 'lunar' ? ev.times && ev.times.p4 : ev.p4) : null;
     const from = endIso ? new Date(new Date(endIso).getTime() + 1000) : TimeState.current;
     const slots = Eclipse.nextVisible(lat, lng, from);
-    if (!slots) return '';
-    return `<div class="galactic-meta galactic-meta--below">${eclipseForecastBody(slots)}</div>`;
+    return slots ? eclipseForecastBody(slots, reg) : '';
   }
 
-  // Clickable event title (no divider). Clicking opens the eclipse-list layer
-  // and locates this event (same path as the forecast rows).
+  function _eclForecastBelow(lat, lng, ev) {
+    const body = eclipseForecast(lat, lng, ev);
+    return body ? `<div class="galactic-meta galactic-meta--below">${body}</div>` : '';
+  }
+
+  // Clickable event title; data-ecl-nojump makes the click keep the current time.
   function _eclTypeMeta(ev) {
     const kindKey = (ev.kind || '').toLowerCase();
     const label = _t((ev._kind === 'solar' ? 'eclipse.type.solar.' : 'eclipse.type.lunar.') + kindKey) || ev.kind;
@@ -1008,19 +897,32 @@ const Sidebar = (() => {
     return `<div class="ecl-meta-line"><span class="ecl-open" data-ecl-open="${id}" data-ecl-nojump>${ev.date} · ${label}</span></div>`;
   }
 
-  function eclipseSolarActive(ev, lat, lng) {
+  // An in-progress eclipse: its title, the local circumstances or a note that it cannot be seen
+  // here, and the next eclipses after it.
+  function eclipseActive(ev, lat, lng) {
+    const local = eclipseLocal(ev, lat, lng);
+    return (
+      _eclTypeMeta(ev) +
+      (local ? local.diagram + local.table : `<div class="ecl-note">${_t('panel.eclipse.not_visible_here')}</div>`) +
+      _eclForecastBelow(lat, lng, ev)
+    );
+  }
+
+  // The schematic and contact table of an eclipse as seen from a point, as { diagram, table };
+  // null when it cannot be seen from there.
+  function eclipseLocal(ev, lat, lng) {
+    return ev._kind === 'solar' ? _eclSolarLocal(ev, lat, lng) : _eclLunarLocal(ev, lat, lng);
+  }
+
+  function _eclSolarLocal(ev, lat, lng) {
     const lc = Eclipse.solarLocalContacts ? Eclipse.solarLocalContacts(ev, lat, lng) : null;
-    let html = _eclTypeMeta(ev);
     const Sun = Astronomy.Body.Sun;
-    // classifySolar already gates on apparent visibility (Sun above the horizon during
-    // the eclipse), so lc.visible is the authoritative "observable here" test.
-    if (!lc || !lc.visible) {
-      html += `<div class="ecl-note">${_t('panel.eclipse.not_visible_here')}</div>`;
-      return html + _eclForecastBelow(lat, lng, ev);
-    }
-    // Sun rose/set mid-eclipse → a sunrise/sunset marker exists; the diagram draws the Sun
-    // on the horizon at that instant (the true P1/P4 are below it) and labels it
-    // accordingly instead of implying the Moon had cleared.
+
+    // lc.visible is the "observable here" test.
+    if (!lc || !lc.visible) return null;
+
+    // lc.sunrise / lc.sunset exist when the Sun crosses the horizon mid-eclipse; the diagram
+    // then draws the Sun on the horizon at that instant, where the geometric P1/P4 lie below it.
     const sgloss = {
       P1: _gloss(lc.sunrise ? 'ecl_c_sunrise' : 'ecl_c_p1_solar'),
       G: _gloss('ecl_c_greatest'),
@@ -1031,8 +933,9 @@ const Sidebar = (() => {
       P1: lc.sunrise ? _t('eclipse.contact.sunrise') : undefined,
       P4: lc.sunset ? _t('eclipse.contact.sunset') : undefined,
     };
-    // Diagram contacts: swap the below-horizon exterior contact for its horizon marker so
-    // the sky path keeps a visible endpoint (the geometric P1/P4 stay in the table only).
+
+    // The diagram replaces a below-horizon exterior contact with its horizon marker; only the
+    // table lists the geometric P1/P4.
     const diagContacts = {
       maxPhase: lc.maxPhase,
       maxTime: lc.maxTime,
@@ -1051,12 +954,14 @@ const Sidebar = (() => {
             labels: slabels,
           })
         : '';
-    // Solar variant stacks the stat readout as a top bar above the plot (not an
-    // overlay) so it never covers the SVG's left altitude-axis labels.
-    if (diagram) html += `<div class="ecl-diagram ecl-diagram--solar">${_eclSolarSchemStats(lc)}${diagram}</div>`;
-    // Table: all five geometric contacts (dimmed when below the horizon, as the lunar
-    // table does) plus a gold sunrise/sunset marker row when the Sun crossed the horizon
-    // mid-eclipse. Sorted by time so markers land among the contacts they fall between.
+
+    // The stat readout is a bar above the plot so it cannot cover the left altitude-axis labels.
+    const html = diagram
+      ? `<div class="ecl-diagram ecl-diagram--solar">${_eclSolarSchemStats(lc)}${diagram}</div>`
+      : '';
+
+    // All five geometric contacts plus sunrise/sunset marker rows, sorted by time so a marker
+    // lands between the contacts around it.
     const defs = [
       ['eclipse.contact.p1', lc.c1, 'ecl_c_p1_solar'],
       ['eclipse.contact.p2', lc.c2, 'ecl_c_p2_solar'],
@@ -1067,17 +972,14 @@ const Sidebar = (() => {
     if (lc.sunrise) defs.push(['eclipse.contact.sunrise', lc.sunrise, 'ecl_c_sunrise', { forceVisible: true }]);
     if (lc.sunset) defs.push(['eclipse.contact.sunset', lc.sunset, 'ecl_c_sunset', { forceVisible: true }]);
     defs.sort((a, b) => (a[1] ? a[1].getTime() : Infinity) - (b[1] ? b[1].getTime() : Infinity));
-    html += _eclContactTable(defs, Sun, lat, lng);
-    return html + _eclForecastBelow(lat, lng, ev);
+    return { diagram: html, table: _eclContactTable(defs, Sun, lat, lng) };
   }
 
-  function eclipseLunarActive(ev, lat, lng) {
+  function _eclLunarLocal(ev, lat, lng) {
     const t = ev.times || {};
-    let html = _eclTypeMeta(ev);
     const Moon = Astronomy.Body.Moon;
 
-    // If the Moon is below the horizon at every named contact the eclipse is not
-    // observable here — skip the diagram and table and show a brief note instead.
+    // With the Moon below the apparent horizon at every named contact, there is nothing to show.
     const haveAzEl = typeof Astronomy !== 'undefined' && typeof bodyHorizontal === 'function';
     const contactIsos = [t.p1, t.u1, t.u2, t.peak, t.u3, t.u4, t.p4].filter(Boolean);
     const anyVisible =
@@ -1086,10 +988,7 @@ const Sidebar = (() => {
         const h = bodyHorizontal(Moon, new Date(iso), lat, lng);
         return h && isFinite(h.alt) && h.alt >= 0;
       });
-    if (!anyVisible) {
-      html += `<div class="ecl-note">${_t('panel.eclipse.not_visible_here')}</div>`;
-      return html + _eclForecastBelow(lat, lng, ev);
-    }
+    if (!anyVisible) return null;
 
     const gloss = {
       umbra: _gloss('ecl_umbra'),
@@ -1109,7 +1008,7 @@ const Sidebar = (() => {
     };
 
     const diagram = typeof EclipseGlyph !== 'undefined' ? EclipseGlyph.renderSchematic(ev, { gloss }) : '';
-    if (diagram) html += `<div class="ecl-diagram">${_eclSchemStats(ev)}${diagram}</div>`;
+    const html = diagram ? `<div class="ecl-diagram">${_eclSchemStats(ev)}${diagram}</div>` : '';
     const defs = [
       ['eclipse.lunar.contact.p1', t.p1, 'ecl_c_p1_lunar'],
       ['eclipse.lunar.contact.u1', t.u1, 'ecl_c_u1'],
@@ -1119,19 +1018,16 @@ const Sidebar = (() => {
       ['eclipse.lunar.contact.u4', t.u4, 'ecl_c_u4'],
       ['eclipse.lunar.contact.p4', t.p4, 'ecl_c_p4_lunar'],
     ].map(([k, iso, slug]) => [k, iso ? new Date(iso) : null, slug]);
-    // Reciprocal of the solar markers: the Moon rising/setting mid-eclipse (within
-    // P1..P4) becomes a gold moonrise/moonset row at apparent altitude 0. The lunar
-    // diagram is a shadow-cone schematic with no horizon axis, so markers are table-only.
+
+    // Moonrise/moonset between P1 and P4 are table-only rows: the schematic has no horizon axis.
     for (const m of _lunarHorizonMarkers(t.p1, t.p4, lat, lng)) defs.push(m);
     defs.sort((a, b) => (a[1] ? a[1].getTime() : Infinity) - (b[1] ? b[1].getTime() : Infinity));
-    html += _eclContactTable(defs, Moon, lat, lng);
-    return html + _eclForecastBelow(lat, lng, ev);
+    return { diagram: html, table: _eclContactTable(defs, Moon, lat, lng) };
   }
 
-  // Moonrise/moonset instants (apparent altitude 0) that fall within an in-progress
-  // lunar eclipse's [p1Iso, p4Iso] window, as forceVisible marker defs for the contact
-  // table. Mirrors the solar sunrise/sunset scan: a coarse sign sweep on the Moon's
-  // apparent altitude, then bisection of each rising (moonrise) / falling (moonset) edge.
+  // Moonrise/moonset instants (apparent altitude 0) inside [p1Iso, p4Iso] as forceVisible defs:
+  // a 48-step sweep of the sign of the Moon's apparent altitude, then bisection of the first
+  // rising edge and the last falling edge.
   function _lunarHorizonMarkers(p1Iso, p4Iso, lat, lng) {
     const out = [];
     const haveAzEl = typeof Astronomy !== 'undefined' && typeof bodyHorizontal === 'function';
@@ -1202,12 +1098,9 @@ const Sidebar = (() => {
     }
   }
 
-  function eclipseForecastBody(slots) {
+  function eclipseForecastBody(slots, reg = _eclipseFcEvents) {
     const openRow = (labelKey, slot) => {
-      // Per-row tooltip emphasises "next one visible from THIS location" (not the
-      // next globally). Tooltip key derives from the label key + '.tooltip'.
-      // Two inner spans carry full vs abbreviated text; CSS hides the full form on
-      // narrow panels (≤768px) where Romance-language strings overflow the row.
+      // Two spans carry the full and the abbreviated label.
       const abbr = _t(labelKey + '.abbr');
       const lbl =
         `<span class="label"${_glossTip(_t(labelKey + '.tooltip'))}>` +
@@ -1220,7 +1113,7 @@ const Sidebar = (() => {
           `<span class="value data-value"${I18n.glossAttr('ecl_none_here', { year: TimeState.RANGE_END_YEAR_EXCLUSIVE })}>—</span></div>`
         );
       const id = slot.event._kind + '-' + slot.event.date;
-      _eclipseFcEvents[id] = slot.event;
+      reg[id] = slot.event;
       return (
         `<div class="info-row">${lbl}` +
         `<span class="value data-value time-jump ecl-open" data-ecl-open="${id}">${fmtFcDate(slot)}</span></div>`
@@ -1242,7 +1135,7 @@ const Sidebar = (() => {
     const header = `<h3>${_t('panel.eclipse.title')}</h3>`;
     let body;
     if (active) {
-      body = active._kind === 'solar' ? eclipseSolarActive(active, lat, lng) : eclipseLunarActive(active, lat, lng);
+      body = eclipseActive(active, lat, lng);
     } else {
       const slots = Eclipse.nextVisible ? Eclipse.nextVisible(lat, lng, date) : null;
       if (!slots) {
@@ -1257,12 +1150,9 @@ const Sidebar = (() => {
     return a.width > 0 && b.width > 0 && a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
   }
 
-  // Move each lunar stat column off the Moon discs: default to its top corner; if a
-  // disc overlaps it there, drop to the bottom corner on the same side (the diagonal
-  // Moon path guarantees that one is clear). The bottom offset is computed from the
-  // actual contact-label positions (P4/U4 etc.) so the moved column always sits
-  // above them. If both corners are blocked, keep the top (least-bad).
-  // Runs after each render — render-on-open guarantees the panel is visible.
+  // Moves each lunar stat column off the Moon discs: top corner by default, else the bottom
+  // corner on the same side, else back to the top. Measures laid-out rects, so call it after
+  // the panel HTML is set and visible.
   function _placeLunarSchemStats(root) {
     if (!root) return;
     root.querySelectorAll('.ecl-diagram:not(.ecl-diagram--solar)').forEach((diagram) => {
@@ -1271,9 +1161,7 @@ const Sidebar = (() => {
       const dr = Array.from(discs, (d) => d.getBoundingClientRect());
       const diagR = diagram.getBoundingClientRect();
 
-      // Find the highest contact label that sits in the bottom 40 % of the
-      // schematic (P4/U4/P1/U1 rendered near whichever corner P4 falls into).
-      // The column's bottom edge must clear that label by 4 px.
+      // A bottom-corner column must clear the highest P1/P4/U1/U4 label in the bottom 40 % by 4 px.
       let bottomClear = 4;
       diagram.querySelectorAll('.ecl-schematic text').forEach((t) => {
         if (!/^(P1|P4|U1|U4)$/.test(t.textContent.trim())) return;
@@ -1297,10 +1185,11 @@ const Sidebar = (() => {
     });
   }
 
+  // ---- Full Sidebar Render ----
+
   function render(lat, lng, date) {
     const info = getSunMoonInfo(lat, lng, date);
     const curve = typeof getGalacticCoreCurve === 'function' ? getGalacticCoreCurve(lat, lng, date) : [];
-    // getMoonLibration removed from sidebar — now shown in body click popup only
     const galaxy =
       typeof getGalacticCoreSummary === 'function'
         ? getGalacticCoreSummary(lat, lng, date)
@@ -1316,8 +1205,7 @@ const Sidebar = (() => {
             _t('panel.galactic.transit_altitude.tooltip')
           )
         : '') +
-      // Window < 1 min (single 15-min grid sample → start==end) is dropped so it
-      // never renders as a confusing "04:15–04:15".
+      // A window under 1 min (start == end from one 15-min sample) is dropped.
       (galaxy.bestWindow && galaxy.bestWindow.end.getTime() - galaxy.bestWindow.start.getTime() >= 60000
         ? row(
             _t('panel.galactic.best_window'),
@@ -1326,7 +1214,6 @@ const Sidebar = (() => {
           )
         : '');
 
-    // Sun upper-transit (solar noon) — mirrors the galactic transit info block.
     const sunTransit = typeof getBodyTransit === 'function' ? getBodyTransit(Astronomy.Body.Sun, lat, lng, date) : null;
     const sunMeta = sunTransit
       ? timeRow(_t('panel.sun.transit_time'), sunTransit.time, _t('panel.sun.transit_time.tooltip')) +
@@ -1350,21 +1237,15 @@ const Sidebar = (() => {
            </svg>
          </button>
        </div>` +
-      // Everything below the coords header scrolls independently; the header
-      // (above its border-bottom = first divider) stays fixed. Emitted here in
-      // the HTML string so it survives the full innerHTML rebuild on time/locale
-      // changes — same rationale as the popup's .star-scroll wrapper.
+      // Everything below the coords header scrolls; the header stays fixed.
       '<div class="sidebar-scroll">' +
       section(
         'sun',
         `<h3>${_t('panel.sun.title')}</h3>`,
         (sunMeta ? '<div class="galactic-meta">' + sunMeta + '</div>' : '') +
           twilightTable(info) +
-          // Golden/blue hour below the twilight table, in the single-row Transit-time
-          // meta style: label + a clickable HH:MM–HH:MM range (next not-yet-ended
-          // occurrence). '—' when the sun never enters the band (polar day/night).
-          // --below flips the dashed divider to the top so this block reads as its
-          // own group under the table rather than tucked against its last row.
+          // Golden and blue hour show the next not-yet-ended range, or '—' when the Sun never
+          // enters the band. --below puts the divider on top so the block reads as its own group.
           '<div class="galactic-meta galactic-meta--below">' +
           row(
             _t('panel.sun.golden_hour'),
@@ -1387,7 +1268,6 @@ const Sidebar = (() => {
         `<h3>${_t('panel.moon.title')}</h3>`,
         bodyAlmanacTable(typeof getBodyAlmanac === 'function' ? getBodyAlmanac(lat, lng, date) : [])
       ) +
-      // Eclipses: next-visible forecast, or in-progress contacts + schematic.
       (typeof Eclipse !== 'undefined'
         ? (() => {
             const e = buildEclipseSection(lat, lng, date);
@@ -1399,9 +1279,6 @@ const Sidebar = (() => {
         `<h3>${_t('panel.galactic.title')}</h3>`,
         (galacticMeta ? '<div class="galactic-meta">' + galacticMeta + '</div>' : '') + buildChart(curvePts)
       ) +
-      // '<div id="weather-section"></div>' +  // WEATHER panel hidden; re-enable to restore
-      lpSection() +
-      auroraSection() +
       satSection() +
       '<div id="eclipse-section"></div>' +
       '</div>';
@@ -1409,18 +1286,14 @@ const Sidebar = (() => {
     contentRight().innerHTML = html;
     wirePanelToggles(contentRight());
 
-    // Relocate lunar schematic stat columns so the opaque Moon discs never cover
-    // them (and the readout's hover keeps working). Must run after innerHTML so the
-    // disc rects exist; render-on-open guarantees the panel is visible.
+    // Needs the disc rects, so it runs after innerHTML is set.
     try {
       _placeLunarSchemStats(contentRight());
     } catch (_) {
-      /* AE/no diagram → skip */
+      /* no diagram to lay out */
     }
 
-    // Click any rendered time → jump the app clock to that instant. Same pattern
-    // as the eclipse-card .et-clickable rows (TimeState.resetTo). Base (unclicked)
-    // styling is unchanged; only a pointer cursor + hover hint are added in CSS.
+    // Any [data-time] element jumps the app clock to that instant.
     contentRight()
       .querySelectorAll('[data-time]')
       .forEach((el) => {
@@ -1430,9 +1303,8 @@ const Sidebar = (() => {
         });
       });
 
-    // Forecast row → open the Eclipses panel and locate that event (turns the
-    // overlay on, recenters the browse list, locks the time range, draws the
-    // contact curves, flies to the peak). Distinct from the [data-time] jump.
+    // A [data-ecl-open] row opens that event through Eclipse.openEvent; the [data-time] jump
+    // above is separate.
     contentRight()
       .querySelectorAll('[data-ecl-open]')
       .forEach((el) => {
@@ -1443,10 +1315,8 @@ const Sidebar = (() => {
         });
       });
 
-    // Click a body/satellite name → fly the map to its current sub-point and open
-    // its info card. Reuses CelestialSearch.select (the same path the search box
-    // uses), so longitude-wrap, reduced-motion, popup handling AND the auto-enable
-    // of the body's layer are all shared from one place.
+    // A body or satellite name flies to its current sub-point and opens its info card via
+    // CelestialSearch.select.
     const _jumpVia = (r) => {
       const map = window.appMap;
       if (!map || typeof CelestialSearch === 'undefined' || !CelestialSearch.select) return;
@@ -1463,38 +1333,52 @@ const Sidebar = (() => {
         el.addEventListener('click', () => _jumpVia({ kind: 'satellite', refKey: parseInt(el.dataset.satId, 10) }));
       });
 
-    // Header "locate me" button → browser geolocation, then jump there. Rebound
-    // every render (the element is re-created in the innerHTML rebuild above).
+    // The locate button is re-created by every innerHTML rebuild, so rebind it each render.
     const geoBtn = contentRight().querySelector('#geo-locate-btn');
     if (geoBtn) geoBtn.addEventListener('click', () => _geoLocate(geoBtn));
 
-    // Header place name and coords are independently clickable — each flies back
-    // to this point and opens the compass. Render-time lat/lng captured in closure.
+    // Place name and coordinates each fly back to this render's point and open the compass.
     const placeNameLine = contentRight().querySelector('.coords-section #place-name-line');
     if (placeNameLine) placeNameLine.addEventListener('click', () => _jumpAndShowCompass(lat, lng));
     const coordsDms = contentRight().querySelector('.coords-section .coords-dms');
     if (coordsDms) coordsDms.addEventListener('click', () => _jumpAndShowCompass(lat, lng));
 
-    // No weather fetch here while the WEATHER panel is hidden. Reviving the panel
-    // means reviving the Weather.fetchAstro call alongside it; its 6h cache makes
-    // the call cheap on re-renders.
+    // TODO: the WEATHER panel is hidden; restoring it needs its '<div id="weather-section">' slot
+    // in the html above and a Weather.fetchAstro call here.
   }
 
-  // ---- Re-render When Time or Timezone Changes ----
-  TimeState.subscribe((date) => {
-    // Read the AUTHORITATIVE observer location (same source the compass/masks
-    // use) rather than the stale _lat/_lng closure, so a time tick can never
-    // re-render rise/set for a location the observer has since left. Fall back
-    // to _lat/_lng when no observer is placed (e.g. a search-only selection).
+  // Playback and slider drags change the time far faster than a panel rebuild. The panel follows
+  // at most every RIGHT_REFRESH_MS; a trailing pass paints the instant the time stops at.
+  const RIGHT_REFRESH_MS = 250;
+  let _rightPaintedAt = 0;
+  let _rightTimer = null;
+
+  function _refreshRightForTime() {
+    // window.currentObserverLatLng is authoritative; _lat/_lng may be stale after the observer
+    // moves. Fall back to them when no observer is placed (e.g. a search-only selection).
     const o = typeof window !== 'undefined' ? window.currentObserverLatLng : null;
     const rLat = o ? o.lat : _lat;
     const rLng = o ? o.lng : _lng;
-    if (rLat !== null && sidebarState.right.open) {
-      _lat = rLat;
-      _lng = rLng;
-      _renderRightInPlace(rLat, rLng, date);
+    if (rLat === null || !sidebarState.right.open) return;
+    _lat = rLat;
+    _lng = rLng;
+    _rightPaintedAt = performance.now();
+    _renderRightInPlace(rLat, rLng, TimeState.current);
+  }
+
+  TimeState.subscribe((date) => {
+    if (!_rightTimer) {
+      const wait = RIGHT_REFRESH_MS - (performance.now() - _rightPaintedAt);
+      if (wait <= 0) {
+        _refreshRightForTime();
+      } else {
+        _rightTimer = setTimeout(() => {
+          _rightTimer = null;
+          _refreshRightForTime();
+        }, wait);
+      }
     }
-    // Update weather chart highlight without re-fetching
+
     if (_weatherData && _weatherData.points.length) {
       var idx = _closestWeatherIdx(_weatherData.points, date);
       var barW = 280 / _weatherData.points.length;
@@ -1503,12 +1387,10 @@ const Sidebar = (() => {
     }
   });
 
-  // (A closed-panel timezone refresh once lived here; it's now subsumed by the
-  // render-on-open path in setSidebar, which covers every change made while the
-  // panel was closed — time or timezone alike. When open, the subscribe() above
-  // handles tz changes live via setTimezone→_notify.)
+  // While the panel is closed, setSidebar re-renders on open; this covers the open panel.
 
   // ---- Weather Section ----
+
   function _weatherProgressBar(label, pct, gradient, slug) {
     var p = Math.round(Math.max(0, Math.min(100, pct)));
     return (
@@ -1579,7 +1461,6 @@ const Sidebar = (() => {
     var idx = _closestWeatherIdx(points, TimeState.current);
     var pt = points[idx];
 
-    // Progress bars
     var cloudPct = pt.cloudPct;
     var seeingPct = Math.round(((8 - pt.seeingRaw) / 7) * 100); // 1=best→100%
     var transPct = Math.round(((pt.transparency - 1) / 7) * 100); // 8=best→100%
@@ -1599,7 +1480,6 @@ const Sidebar = (() => {
         'transparency'
       );
 
-    // 7-day bar chart SVG
     var svgW = 280,
       svgH = 60;
     var barW = svgW / points.length;
@@ -1655,72 +1535,11 @@ const Sidebar = (() => {
     wirePanelToggles(container);
   }
 
-  // ---- Light Pollution Section (Only When the lp Layer Is On) ----
-  // Cache the freshly-fetched data and re-render; lpSection() below decides
-  // whether to emit it based on the layer state. Panel toggles are wired by
-  // render()'s single wirePanelToggles(contentRight()) pass, not here.
-  function showLightPollution(data) {
-    _lpData = data;
-    refreshRight();
-  }
+  // ---- Panel Refresh ----
 
-  function lpSection() {
-    if (!_lpLayerOn || !_lpData) return '';
-    const data = _lpData;
-
-    if (data.outOfBounds) {
-      return section(
-        'lp',
-        `<h3>${_t('panel.lp.title')}</h3>`,
-        '<p class="chart-note">⚠︎ ' + _t('panel.lp.error.out_of_bounds') + '</p>'
-      );
-    }
-
-    if (data.error) {
-      return section(
-        'lp',
-        `<h3>${_t('panel.lp.title')}</h3>`,
-        `<p class="chart-note">⚠︎ ${_t('panel.lp.error.fetch_failed')}：${data.error}</p>`
-      );
-    }
-
-    const mpsas = data.mpsas.toFixed(2);
-    const ratio = LightPollution.roundBrightness(data.ratio);
-    // Per-zone hover on the level: collapse the a/b sub-zone to its whole level
-    // (0–7, e.g. "3b" → 3) and show that level's sky description. Label keeps the
-    // general index.tooltip.
-    const lvl = parseInt(data.zone, 10) || 0;
-    const zoneVal = `<span${_glossTip(_t('panel.lp.zone.' + lvl))}>${data.zone}</span>`;
-
-    return section(
-      'lp',
-      `<h3>${_t('panel.lp.title')}</h3>`,
-      row(
-        _t('panel.lp.index_level'),
-        `${ratio} / ${zoneVal} <span style="color:${data.zoneColor}">■</span>`,
-        _t('panel.lp.index.tooltip')
-      ) +
-        row(_t('panel.lp.unit_brightness'), mpsas + ' mag/arcsec²', _t('panel.lp.unit_brightness.tooltip')) +
-        `<div class="aurora-credits">© <a href="https://djlorenz.github.io/astronomy/lp/" target="_blank" rel="noopener">D.J. Lorenz</a> · <a href="https://eogdata.mines.edu/products/vnl/" target="_blank" rel="noopener">VIIRS</a> ${data.year}</div>`
-    );
-  }
-
-  // Layer state pushed from map.js's lp layeradd/layerremove handler. Re-renders
-  // so the lp section appears/disappears in lockstep with the tile layer.
-  function setLpLayerActive(isOn) {
-    _lpLayerOn = isOn;
-    refreshRight();
-  }
-
-  // Rebuild the right panel while keeping the reader in place. The rebuild
-  // replaces .sidebar-scroll wholesale, so its scrollTop has to be carried
-  // across by hand. Unlike the left panel's card lists, this content is one
-  // continuous document whose height does not move under a re-render, so a raw
-  // scrollTop is the right anchor. Every rebuild OF AN OPEN PANEL goes through
-  // here — async data landing, a locale switch, a time tick, a timezone change —
-  // so none of them can yank the reader back to the top. The one direct render()
-  // left is setSidebar's render-on-open, where the panel was closed and there is
-  // no reading position to keep.
+  // Rebuild the right panel and carry .sidebar-scroll's scrollTop across, since the rebuild
+  // replaces that element. Callers rebuilding an already-open panel use this so none of them
+  // jumps the reader back to the top.
   function _renderRightInPlace(lat, lng, date) {
     const prev = contentRight().querySelector('.sidebar-scroll');
     const top = prev ? prev.scrollTop : 0;
@@ -1729,21 +1548,21 @@ const Sidebar = (() => {
     if (next && top > 0) next.scrollTop = top;
   }
 
-  // Right-sidebar re-render entry for "async data / layer state changed"
-  // callers. No-op if no location / panel closed.
+  // Re-render entry for async data and layer-state changes; no-op without a location or with
+  // the panel closed.
   function refreshRight() {
     if (_lat === null || !sidebarState.right.open) return;
     _renderRightInPlace(_lat, _lng, TimeState.current);
   }
 
+  // ---- Eclipse List and Detail ----
+
   let _expandedCard = null;
   let _expandedOnBack = null;
 
-  // runOnBack: invoke the expanded card's onBack (e.g. clearSelection, which
-  // clears the contact curves + unlocks the time range). True for a genuine
-  // dismiss; FALSE when we're only collapsing the old card to render a NEW
-  // event's detail — otherwise the previous selection's clearSelection wipes
-  // the freshly-drawn curves and unlocks the just-set range (curve-refresh bug).
+  // runOnBack invokes the expanded card's onBack (e.g. clearSelection). Pass false when only
+  // collapsing the old card to render a new event's detail: otherwise the previous
+  // selection's clearSelection wipes the fresh curves and unlocks the time range.
   function collapseExpandedCard(runOnBack = true) {
     if (!_expandedCard) return;
     const detail = _expandedCard.querySelector('.ec-detail');
@@ -1773,6 +1592,7 @@ const Sidebar = (() => {
     const s = Math.round(sec);
     const m = Math.floor(s / 60);
     const r = s % 60;
+
     // Under a minute: drop the "0m" and the seconds zero-pad ("54s", not "0m 54s").
     if (m === 0) return r + 's';
     return m + 'm ' + (r < 10 ? '0' : '') + r + 's';
@@ -1827,9 +1647,9 @@ const Sidebar = (() => {
     metaParts.push(
       `<span${_glossAttr('obscuration')}>${_t('eclipse.obscuration')}</span> ${(event.obscuration * 100).toFixed(1)} %`
     );
-    // solar.json's top-level `gamma` lost its sign for partial eclipses (baked
-    // as always-positive |γ|); the correctly-signed value (north +, south −)
-    // lives in peak.gamma. Prefer it, falling back to the top-level field.
+
+    // solar.json's top-level `gamma` is always the positive |γ| for partial eclipses; the signed
+    // value (north +, south −) is in peak.gamma. Prefer it.
     const solarGamma =
       event.peak && event.peak.gamma != null && isFinite(event.peak.gamma) ? event.peak.gamma : event.gamma;
     if (solarGamma != null && isFinite(solarGamma))
@@ -1872,8 +1692,8 @@ const Sidebar = (() => {
     metaParts.push(
       `<span${_glossAttr('obscuration')}>${_t('eclipse.obscuration')}</span> ${((event.obscuration || 0) * 100).toFixed(1)} %`
     );
-    // lunar.json carries no gamma field — fall back to the runtime-computed γ
-    // so the lunar detail mirrors the solar card's saros·obscuration·γ line.
+
+    // lunar.json carries no gamma field; fall back to the runtime-computed γ.
     let gammaVal = event.gamma;
     if ((gammaVal == null || !isFinite(gammaVal)) && typeof EclipseGlyph !== 'undefined' && EclipseGlyph.lunarStats) {
       const ls = EclipseGlyph.lunarStats(event);
@@ -1925,13 +1745,9 @@ const Sidebar = (() => {
     }
   }
 
-  // Icon-only paging control shared by the eclipse and planet lists: a slim
-  // chevron bar (up = earlier, down = later). Auto-load on wheel-to-edge is the
-  // primary affordance, so these stay deliberately quiet. The i18n label rides
-  // on aria-label alone (data-i18n-aria lets applyDOM relabel it on a locale
-  // switch); deliberately NOT data-tip — that carries the [data-tip] glossary
-  // decoration (dashed underline + help cursor), which is wrong for a button,
-  // and the chevron's direction needs no visible tooltip.
+  // Icon-only paging chevron for the eclipse and planet lists (up = earlier, down = later).
+  // The label rides on aria-label alone (data-i18n-aria relabels it on locale switch); never
+  // data-tip, whose glossary underline and help cursor are wrong for a button.
   function loadMoreBtnHtml(dir) {
     const isEarlier = dir === 'earlier';
     const key = isEarlier ? 'eclipse.list.load_earlier' : 'eclipse.list.load_later';
@@ -1940,9 +1756,7 @@ const Sidebar = (() => {
     return `<button class="eclipse-load-more eclipse-load-${dir}" type="button" aria-label="${label}" data-i18n-aria="${key}"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="${points}"/></svg></button>`;
   }
 
-  // Lazily construct the two stacked sub-panels of the left sidebar so that
-  // showEclipseList and showEclipse/showLunarEclipse can render independently
-  // without clobbering each other.
+  // Lazily build the eclipse list skeleton in the left sidebar.
   function ensureLeftStructure() {
     const content = contentLeft();
     if (!content) return null;
@@ -1967,16 +1781,14 @@ const Sidebar = (() => {
   }
 
   function showEclipseList(controller, onSelect) {
-    // Browse view goes to the LEFT sidebar.  The argument is a controller
-    // returned by eclipse.js makeListController() — a windowed chronological
-    // view with cursorInWin pointing at the event nearest to current time.
+    // The controller is a windowed chronological view of events; cursorInWin() indexes the event
+    // nearest the current time.
     const content = ensureLeftStructure();
     if (!content) return;
-    // Pure DOM builder — never touches open/closed state. Opening is the caller's
-    // onLayerToggle('eclipse-list', true), which alone honours manualOverride. Opening here
-    // too would force the drawer open on every re-render (locale switch, card flip,
-    // sibling-layer release) and, on mobile, evict the right panel via the exclusivity rule.
 
+    // Pure DOM builder; opening the drawer is onLayerToggle('eclipse-list', true)'s job alone
+    // (it honours manualOverride). Opening here would force it open on every re-render and,
+    // on mobile, evict the right panel.
     function cardHtmlFor(e, i) {
       const now = TimeState.current.getTime();
       const isSolar = e._kind === 'solar';
@@ -1995,6 +1807,7 @@ const Sidebar = (() => {
       const kindLabel = isSolar
         ? _t('eclipse.type.solar.' + kindKey) || e.kind
         : _t('eclipse.type.lunar.' + kindKey) || e.kind;
+
       // For lunar events, prefer the pre-baked subLunar point; fall back to
       // an on-the-fly Astronomy Engine call if the data lacks it.
       let lunarLoc = null;
@@ -2008,10 +1821,12 @@ const Sidebar = (() => {
             const dist = Math.sqrt(v.x * v.x + v.y * v.y + v.z * v.z);
             const dec = (Math.asin(v.z / dist) * 180) / Math.PI;
             const ra = (Math.atan2(v.y, v.x) * 180) / Math.PI;
-            // GMST in degrees (matches map.js _GMST formula)
+
+            // GMST in degrees
             const jd = t.getTime() / 86400000 + 2440587.5;
             const gst = 280.46061837 + 360.98564736629 * (jd - 2451545.0);
             let lng = ra - gst;
+
             // gst grows unbounded with JD — wrap into [0,360) then to [-180,180]
             lng = ((lng % 360) + 360) % 360;
             if (lng > 180) lng -= 360;
@@ -2022,17 +1837,17 @@ const Sidebar = (() => {
         }
       }
       const magLabel = _t('eclipse.card.magnitude');
-      // Solar magnitude is topocentric (catalog value is correct). Lunar
-      // magnitude is geocentric — derive it from the glyph geometry so the
-      // number agrees with the drawn glyph and penumbral events (whose catalog
-      // magnitude is 0) show their real penumbral magnitude.
+
+      // Solar magnitude is topocentric (the catalog value). Lunar magnitude is geocentric,
+      // derived from the glyph geometry so penumbral events (catalog magnitude 0) show their
+      // real penumbral magnitude.
       let magVal = e.magnitude || 0;
       if (!isSolar && typeof EclipseGlyph !== 'undefined' && EclipseGlyph.lunarMagnitude) {
         const m = EclipseGlyph.lunarMagnitude(e);
         if (m != null && isFinite(m)) magVal = Math.max(0, m);
       }
       const magStr = `<span${_glossAttr('ecl_magnitude')}>${magLabel}</span> ${magVal.toFixed(3)}`;
-      // row1 = date HH:MM:SS; row2 = lat° N/S lng° E/W; row3 = kind · magStr
+
       const pd = new Date(peakTime);
       const hhmmss = TimeState.formatTime(pd, true);
       const loc = isSolar ? { lat: e.peak.lat, lng: e.peak.lng } : lunarLoc;
@@ -2063,20 +1878,19 @@ const Sidebar = (() => {
         </div>`;
     }
 
-    // Wire load buttons (idempotent — replaces any prior listeners)
+    // Assigning onclick replaces prior listeners, so re-wiring is idempotent.
     const earlierBtn = content.querySelector('.eclipse-load-earlier');
     const laterBtn = content.querySelector('.eclipse-load-later');
 
     const listEl = content.querySelector('#eclipse-list-cards');
     let _winEvents = [];
 
-    // A filtered list may hold a grown window (up to FILTER_MAX_WINDOW); paging must
-    // trim back to that larger bound, not the 60-event unfiltered cap, or each page
-    // would collapse the window and empty the panel again.
+    // Paging must trim to FILTER_MAX_WINDOW while a filter is armed, not the 60-event
+    // unfiltered cap, or each page collapses the window and empties the panel.
     const effMax = () => (_eclipseFilter !== 'all' || _eclipseCentralOnly ? FILTER_MAX_WINDOW : controller.maxWindow());
 
-    // Trim helpers: call after expanding the window to keep DOM within the effective cap.
-    // Return the number of items actually trimmed (needed to correct scroll indices).
+    // Trim after expanding the window; return the number trimmed so scroll indices can be
+    // corrected.
     function _maybeTrimLater() {
       // Freeze the tail once the window reaches the true last event: trimming it
       // there would delete the cards the user just paged down to. Slide only
@@ -2161,11 +1975,9 @@ const Sidebar = (() => {
       { passive: false }
     );
 
-    // Both the primary (solar/lunar) and central-only sub-filter are applied
-    // purely via CSS (data-filter / data-central on the list container) so
-    // toggling never rebuilds the DOM or re-runs glyph SVG generation — it only
-    // re-centers the cursor onto the nearest still-visible card. This mirror of
-    // the CSS rules keeps that cursor math in step with what's actually shown.
+    // Filters apply through CSS (data-filter / data-central on the list container), so toggling
+    // never rebuilds the DOM; it only re-centres the cursor. This mirrors the CSS rules so the
+    // cursor math matches what is shown.
     const isVisibleCard = (node) => {
       if (_eclipseFilter !== 'all' && node.dataset.kind !== _eclipseFilter) return false;
       if (!_eclipseCentralOnly) return true;
@@ -2281,7 +2093,6 @@ const Sidebar = (() => {
       else if (target.type === 'index') scrollToIdx(target.index, 'start', false);
       else if (target.type === 'preserveAfterPrepend') scrollToIdx(target.added, 'start', false);
       else if (target.type === 'restore') listEl.scrollTop = target.scrollTop;
-      // Type === 'none': intentionally no scroll
 
       // Mark newly loaded cards for fade-in animation.
       if (opts.newRange) {
@@ -2308,23 +2119,22 @@ const Sidebar = (() => {
       }
     }
 
-    // Fill the window for whatever filter the list opens with, exactly as a click
-    // on that filter would. The default ±10-event window is drawn from ALL events,
-    // so under an armed kind (or a restored permalink's central-only) it can hold
-    // almost no matching cards and the panel opens near-empty.
+    // Fill the window for the filter the list opens with, as a click on it would. The default
+    // ±10-event window is drawn from all events, so under an armed filter it can hold almost
+    // no matching cards.
     if (_eclipseFilter !== 'all' || _eclipseCentralOnly)
       autoFillWindow(controller, eclipseEventMatches, fillTarget(listEl), FILTER_MAX_WINDOW);
 
     renderCards();
   }
 
-  // ---- Planetary Events List (left sidebar) ----
-  // Mirrors showEclipseList's card/scroll machinery for the global planetary
-  // events catalog (js/planet-events.js). Two orthogonal, non-exclusive filters:
-  // event type and body (astronomical-symbol chips). See CLAUDE.md left-panel notes.
+  // ---- Planetary Events List ----
 
-  // Body glyphs — Uranus uses the astronomical symbol ⛢ (not astrological ♅),
-  // per [memory: project_body_symbols]. Kept in sync with planets.js CONFIGS.
+  // Card and scroll machinery mirrors showEclipseList. The only filter is the multi-select
+  // body chip row.
+
+  // Body glyphs; Uranus uses the astronomical symbol ⛢ (not astrological ♅). MUST equal the
+  // symbols in planets.js CONFIGS.
   const PEV_BODY_SYM = {
     sun: '☉',
     moon: '☾',
@@ -2336,6 +2146,7 @@ const Sidebar = (() => {
     uranus: '⛢',
     neptune: '♆',
   };
+
   // Glossary slug per event type, for the type-label hover card.
   const PEV_TYPE_SLUG = {
     opposition: 'pev_opposition',
@@ -2357,13 +2168,9 @@ const Sidebar = (() => {
     comet_reach: 'pev_comet_milestone',
     comet_fade: 'pev_comet_milestone',
   };
-  // Phenomenon symbol for single-body (Sun-relative) events — pairs with the
-  // planet disk on the glyph's left slot. Plain astronomical/mathematical
-  // Unicode, no bespoke SVG: opposition/conjunction reuse the same glyphs
-  // this codebase already treats as astronomical (not astrological) per
-  // [memory: project_body_symbols]; quadrature/elongation borrow the
-  // right-angle/angle math symbols (not astrology's aspect glyphs);
-  // station's arrows mirror the retrograde/direct reversal itself.
+
+  // Phenomenon symbol for single-body (Sun-relative) events, shown in the glyph's right slot
+  // next to the planet disk.
   const PEV_PHENOM_SYM = {
     opposition: '☍',
     conjunction: '☌',
@@ -2373,15 +2180,14 @@ const Sidebar = (() => {
     greatest_elongation: '∠',
     station_retrograde: '↺',
     station_direct: '↻',
-    // Comet perihelion/perigee borrow the Sun / Earth marks; a filled star marks
-    // brightening past a magnitude milestone, a hollow star fading past it. Lunar
-    // phases carry no right-slot symbol — the phased disk in the left slot already
-    // states the phase, so a redundant ●◐○◑ beside it only adds noise.
+    // ✦ marks brightening past a magnitude milestone, ✧ fading past it. Lunar phases have no
+    // symbol: the phased disk in the left slot already shows the phase.
     comet_perihelion: '☉',
     comet_perigee: '⊕',
     comet_reach: '✦',
     comet_fade: '✧',
   };
+
   // Body-chip ids for the filter row.
   const PEV_BODY_CHIPS = [
     'mercury',
@@ -2396,6 +2202,7 @@ const Sidebar = (() => {
     'star',
     'moon',
   ];
+
   // The three main-belt bodies collapse into a single 'asteroids' filter chip
   // (⚳). Events still carry their real per-body id in `bodies`, so the chip
   // matches any of these — mirroring how the 'star' chip matches 'star:*' ids.
@@ -2410,6 +2217,7 @@ const Sidebar = (() => {
       const s = id.slice(5);
       return _t('pev.star.' + s) || s.charAt(0).toUpperCase() + s.slice(1);
     }
+
     // Comet labels are proper names baked into the catalog (PlanetEvents.cometName),
     // not translated strings; before load / for an unknown id, show the bare id.
     if (id.indexOf('comet:') === 0) {
@@ -2418,12 +2226,9 @@ const Sidebar = (() => {
     return _t('pev.body.' + id) || id;
   }
 
-  // Body name for the merged event+object phrase — tries a locale's short
-  // form first (e.g. zh "月" for the Moon, per the user's explicit ask). Gated
-  // on I18n.isZh() rather than just probing the key: pev.body_short.moon only
-  // exists in zh-Hans/zh-Hant, but _t()'s fallback-to-FALLBACK-dict behavior
-  // (FALLBACK is zh-Hans) would otherwise leak "月" into every other locale
-  // whenever the current dict has no entry of its own.
+  // Body name for the merged event+object phrase; zh uses a short form (月 = Moon). Gated on
+  // I18n.isZh(), because _t() falls back to the zh-Hans dictionary and would leak the short
+  // form into every other locale.
   function pevBodyPhraseName(id) {
     if (I18n.isZh()) {
       const shortKey = 'pev.body_short.' + id;
@@ -2438,8 +2243,9 @@ const Sidebar = (() => {
     // keys so each locale phrases E/W naturally ("Eastern quadrature", "东方照").
     let key = 'pev.type.' + e.type;
     if ((e.type === 'quadrature' || e.type === 'greatest_elongation') && e.elongDir) key += '_' + e.elongDir;
-    // Comet brightness milestones name their threshold inline ("增亮至 3 等"); only
-    // these events carry `level`, so the param is harmless on every other type.
+
+    // Comet brightness milestones name their threshold inline (增亮至 3 等 = Brightens to
+    // magnitude 3); only these events carry `level`, so the param is harmless elsewhere.
     const params = e.level != null ? { level: e.level } : undefined;
     const s = _t(key, params);
     if (s && s !== key) return s;
@@ -2462,9 +2268,9 @@ const Sidebar = (() => {
     return e.bodies[0] === e.primary ? e.bodies[1] : e.bodies[0];
   }
 
-  // Merged "object + phenomenon" phrase (req: "木星 西方照", "月 合 金星") — a
-  // locale-authored template, not JS string concatenation, so word order can
-  // differ per language. Primary body leads a two-body phrase.
+  // Merged object + phenomenon phrase, e.g. 木星 = Jupiter, 西方照 = western quadrature. A
+  // locale-authored template, so word order can differ per language. The primary body leads a
+  // two-body phrase.
   function pevPhraseHtml(e) {
     const slug = PEV_TYPE_SLUG[e.type];
     const typeHtml = `<span class="ec-kind"${slug ? _glossAttr(slug) : ''}>${pevTypeLabel(e)}</span>`;
@@ -2507,6 +2313,7 @@ const Sidebar = (() => {
     if (e.bodies.length === 1) {
       const rightSym = PEV_PHENOM_SYM[e.type] || '';
       const disk = `<span class="pev-glyph-slot">${pevDiskOrStarHtml(e.bodies[0], date)}</span>`;
+
       // Drop the empty phenom slot entirely when there is no right-hand symbol
       // (e.g. moon phases, whose left disk already shows the phase) so the lone
       // disk centres in the glyph column instead of hugging the left slot.
@@ -2518,12 +2325,9 @@ const Sidebar = (() => {
       .join('');
   }
 
-  // Insert a space at Latin↔CJK boundaries so a Latin proper name (a comet's
-  // "ATLAS") or an Arabic numeral doesn't butt against the surrounding Chinese /
-  // Japanese run ("ATLAS视亮度…" → "ATLAS 视亮度…"). Only ideographs and kana count
-  // as CJK, so fullwidth punctuation stays untouched — "（0.937 AU）" keeps its own
-  // spacing. A CJK body name (月 / 木星) sits CJK↔CJK and never triggers. Idempotent:
-  // an already-spaced boundary has no adjacent pair to match.
+  // Space Latin↔CJK boundaries, e.g. 视亮度 = apparent brightness: "ATLAS视亮度" → "ATLAS 视亮度".
+  // Only ideographs and kana count as CJK, so fullwidth punctuation keeps its own spacing.
+  // Idempotent: an already-spaced boundary has no adjacent pair to match.
   const _CJK_RUN = '\\u4e00-\\u9fff\\u3040-\\u30ff';
   const _CJK_AFTER_LATIN = new RegExp('([A-Za-z0-9])([' + _CJK_RUN + '])', 'g');
   const _CJK_BEFORE_LATIN = new RegExp('([' + _CJK_RUN + '])([A-Za-z0-9])', 'g');
@@ -2586,15 +2390,14 @@ const Sidebar = (() => {
     if (e.type === 'greatest_elongation')
       meta.push(`<span${_glossAttr('pev_elongation')}>${_t('pev.card.elongation')}</span> ${e.elong.toFixed(1)}°`);
 
-    // Descriptive sentences use each body's full name (never the short
-    // "月"/"Moon" form the merged header phrase uses) — a narrative sentence
-    // reads oddly with a one-character subject. Constellation and closest-
-    // approach separation are already implied by the sentence itself, so the
-    // card's own extras (row3) aren't repeated here.
+    // Description sentences use each body's full name, never the merged header's short form
+    // (月 = Moon). Constellation and separation are implied by the sentence, so the card's
+    // row3 extras are not repeated.
     let descLine;
     if (e.bodies.length === 1) {
       const params = { body: pevBodyName(e.bodies[0]) };
       if (e.type === 'comet_perigee' && e.dist != null) params.dist = e.dist.toFixed(3);
+
       // Perihelion carries a heliocentric distance (q) rather than a geocentric one.
       if (e.type === 'comet_perihelion' && e.helioDist != null) params.dist = e.helioDist.toFixed(3);
       if (e.level != null) params.level = e.level;
@@ -2611,21 +2414,18 @@ const Sidebar = (() => {
     _renderInlineDetail(card, { descLine, metaLine: meta.join(' · '), times: [], durLine: '' }, null);
   }
 
-  // Grow the controller window outward until `target` events pass the predicate,
-  // the dataset is exhausted, or the window hits `maxSize`, then let the caller
-  // re-render; the return says whether it grew. Two callers: the eclipse list,
-  // whose data-filter CSS-hides non-matches in a full-array window, needs the
-  // larger FILTER_MAX_WINDOW so a sparse sub-filter still fills the panel; the
-  // planet list windows over its filtered subset (setFilter) and just tops up to
-  // the viewport height with an always-true predicate against the 60-event cap.
-  const FILTER_MAX_WINDOW = 200; // a filtered list may grow past the 60-event unfiltered cap
-  const PEV_MIN_CARD_PX = 64; // conservative collapsed card height, so fillTarget overshoots the
-  // real count slightly and the panel always fills rather than leaving a bottom gap
+  // A filtered list may grow past the 60-event unfiltered cap.
+  const FILTER_MAX_WINDOW = 200;
 
+  // Under-estimates the collapsed card height so fillTarget overshoots the real count and the
+  // panel fills instead of leaving a bottom gap.
+  const PEV_MIN_CARD_PX = 64;
   function fillTarget(listEl) {
     return Math.ceil((listEl.clientHeight || 320) / PEV_MIN_CARD_PX) + 1;
   }
 
+  // Grow the window outward until `target` events pass the predicate, the data is exhausted,
+  // or the window reaches maxSize. Returns whether it grew; the caller re-renders.
   function autoFillWindow(controller, predicate, target, maxSize) {
     const startSize = controller.windowSize();
     let guard = 0;
@@ -2657,10 +2457,8 @@ const Sidebar = (() => {
     controller.trimLater(excess - half);
   }
 
-  // Does body id `b` satisfy the active chip set? Direct membership, plus three
-  // aggregate chips: 'star' covers every 'star:*' id, 'comet' every 'comet:*' id,
-  // 'asteroids' the three main-belt ids. Feeds pevEventMatches, the predicate the
-  // controller windows over when a filter is active.
+  // Does body id `b` satisfy the active chip set? Direct membership, plus aggregate chips:
+  // 'star' covers 'star:*' ids, 'comet' 'comet:*' ids, 'asteroids' the three main-belt ids.
   function pevBodyChipMatches(b) {
     return (
       _pevFilterBodies.has(b) ||
@@ -2715,28 +2513,22 @@ const Sidebar = (() => {
     return content;
   }
 
-  // Horizontal drag-to-scroll for the body-chip filter. On the narrow drawer the
-  // row overflows with its scrollbar hidden (see .pev-filter-bodies, style.css):
-  // touch pans it natively, but a mouse has nothing to grab. Translate a
-  // left-button press-drag into scrollLeft, and swallow the click that closes the
-  // gesture so a drag never toggles the chip it happens to end on. Skipped for
-  // touch (native panning is smoother) and when the row does not overflow (wide
-  // screens), so ordinary chip clicks there are untouched. Guarded to wire each
-  // row element once, since the same element survives non-flip re-renders.
+  // Drag-to-scroll for the body-chip row, which overflows the narrow drawer with its scrollbar
+  // hidden. A left-button drag becomes scrollLeft and the click that ends it is swallowed.
+  // Skipped for touch (native panning) and when the row does not overflow.
   function _wirePevDragScroll(row) {
     if (!row || row.dataset.pevDragWired) return;
     row.dataset.pevDragWired = '1';
 
-    // Keep the edge-fade honest: fade a side only while there is still hidden
-    // content that way. At scrollLeft 0 the left edge sits flush (no fade); at the
-    // far end the right edge does. A non-overflowing row fades neither. Driven by
-    // the row's own scroll event, so every frame of a smooth scroll converges here.
+    // Fade a side only while content is hidden that way: none at scrollLeft 0, none on the
+    // right at the far end, neither when the row does not overflow.
     const updateFade = () => {
       const max = row.scrollWidth - row.clientWidth;
       row.classList.toggle('pev-fade-l', row.scrollLeft > 1);
       row.classList.toggle('pev-fade-r', max > 1 && row.scrollLeft < max - 1);
     };
     row.addEventListener('scroll', updateFade, { passive: true });
+
     // A viewport resize changes overflow (wide row fits → narrow row scrolls) but
     // fires no scroll event, so recompute on resize too. Skip once the row leaves
     // the DOM so a stale rebuilt row is never touched.
@@ -2770,10 +2562,9 @@ const Sidebar = (() => {
     row.addEventListener('pointermove', (e) => {
       if (!down) return;
       const dx = e.clientX - startX;
-      // Capture only once a real drag begins. Capturing on pointerdown would
-      // redirect the closing click's target from the chip to this row, so a plain
-      // click would never reach the chip's toggle. Below the threshold this stays
-      // a normal click.
+
+      // Capture only once a real drag begins: capturing on pointerdown would retarget the
+      // closing click from the chip to this row, so a plain click would never toggle the chip.
       if (!dragged && Math.abs(dx) > 3) {
         dragged = true;
         row.setPointerCapture(e.pointerId);
@@ -2795,12 +2586,9 @@ const Sidebar = (() => {
     row.addEventListener('pointerup', end);
     row.addEventListener('pointercancel', end);
 
-    // Edge nudge: clicking the chip sitting at the visible left/right edge scrolls
-    // the row to expose its hidden neighbour, so users who never try dragging
-    // still see there is more. Runs in the bubble phase, after the chip's own
-    // toggle; a drag-click is stopped in the capture phase above and never reaches
-    // here. The smooth scroll doubles as the discovery cue — the row visibly
-    // moves. No-op on wide screens, where the row does not overflow.
+    // Edge nudge: clicking the chip at the visible left/right edge scrolls the row to expose its
+    // hidden neighbour. Runs in the bubble phase, after the chip's own toggle; a drag-click is
+    // stopped in the capture phase above and never reaches here.
     row.addEventListener('click', (e) => {
       const chip = e.target.closest('.pev-body-chip');
       if (!chip || row.scrollWidth - row.clientWidth < 1) return;
@@ -2810,13 +2598,10 @@ const Sidebar = (() => {
         return r.right > rowRect.left + 1 && r.left < rowRect.right - 1;
       });
       const inset = 24;
-      // Reveal the hidden neighbour past the clicked edge chip. When the edge chip
-      // is itself the first/last one (no neighbour) yet sits clipped under the fade,
-      // fall back to revealing the chip itself — a clipped seal must come fully into
-      // view on click, not stay half-eaten. Aiming past the true end overshoots, and
-      // the browser clamps scrollLeft to [0, max], so the chip lands flush. The
-      // direction guard scrolls only the way that exposes more, never jittering when
-      // the edge is already flush.
+
+      // Reveal the hidden neighbour past the clicked edge chip; with no neighbour, reveal the
+      // chip itself if the fade clips it. Aiming past the true end is safe: the browser clamps
+      // scrollLeft to [0, max]. The direction guard scrolls only the way that exposes more.
       const prev = chip.previousElementSibling;
       const next = chip.nextElementSibling;
       if (chip === visible[0]) {
@@ -2831,13 +2616,9 @@ const Sidebar = (() => {
     });
   }
 
-  // Fly the map to the event's sub-point(s) at event time, jump the clock, and
-  // open trajectories for all participating planets. Stars return null from
-  // getSearchLatLng and are skipped; BodyTrajectory.toggle guards star ids via
-  // SPECS[id] and silently returns false, so no explicit star filter is needed.
-  // jumpTo (not setTime) marks this a discrete navigation, so BodyTrajectory's
-  // jump listener clears any previously-open trajectories before this event's
-  // bodies are opened fresh below.
+  // Fly the map to the event's sub-point(s) at event time, jump the clock, and open trajectories
+  // for every participating body. jumpTo (not setTime) marks a discrete navigation, so
+  // BodyTrajectory clears previously open trajectories before these are opened.
   function _jumpToPevEvent(e) {
     const map = window.appMap;
     if (!map) return;
@@ -2852,12 +2633,10 @@ const Sidebar = (() => {
         while (lng - centerLng < -180) lng += 360;
         return lng;
       });
-      // Centred on the sub-point (single body) or the wrap-normalized midpoint
-      // (two bodies). The two bodies of an appulse sit ≤ APPULSE_MAX_DEG (5°) apart,
-      // which fits a zoom-6 viewport, so both stay framed without the trajectories
-      // widening the view. Asteroids jump two steps closer (zoom 8): the dot vanishes below zoom 8
-      // (mag cutoff 9 at zoom 8 clears all three main-belt bodies), so the dot
-      // and its engraving icon are guaranteed visible at the landing zoom.
+
+      // Centre on the sub-point (one body) or the wrap-normalised midpoint (two). An appulse's
+      // two bodies fit a zoom-6 viewport. Asteroids use zoom 8 so their dot and engraving icon
+      // are drawn on landing.
       const lat = pts.reduce((s, p) => s + p.lat, 0) / pts.length;
       const lng = lngs.reduce((s, l) => s + l, 0) / lngs.length;
       const jumpZoom = e.bodies.some((b) => PEV_ASTEROID_IDS.includes(b)) ? 8 : 6;
@@ -2874,10 +2653,10 @@ const Sidebar = (() => {
   function showPlanetEventList(controller, onSelect) {
     const content = ensurePlanetLeftStructure();
     if (!content) return;
-    // Pure DOM builder — see showEclipseList: opening is the caller's
-    // onLayerToggle('planet-events', true), so a re-render (locale switch, card
-    // flip) never forces the drawer open nor evicts the right panel on mobile.
 
+    // Pure DOM builder: opening is onLayerToggle('planet-events', true)'s job, so a re-render
+    // (locale switch, card flip) never forces the drawer open or evicts the right panel on
+    // mobile.
     const earlierBtn = content.querySelector('.eclipse-load-earlier');
     const laterBtn = content.querySelector('.eclipse-load-later');
     const listEl = content.querySelector('#planet-list-cards');
@@ -3029,10 +2808,9 @@ const Sidebar = (() => {
       _jumpToPevEvent(e);
     };
 
-    // Land a persisted filter into the controller so it windows over the matching
-    // subset, then fill the viewport on first open (the default ±10 window can be
-    // shorter than the panel is tall). Reading listEl.clientHeight here forces a
-    // layout, so fillTarget sees the real panel height, not the 320px fallback.
+    // Push the persisted filter into the controller so it windows over the matching subset, then
+    // fill the viewport. Reading listEl.clientHeight forces a layout, so fillTarget sees the real
+    // panel height instead of its 320px fallback.
     if (_pevFilterBodies.size) controller.setFilter(pevEventMatches);
     autoFillWindow(controller, () => true, fillTarget(listEl), controller.maxWindow());
 
@@ -3040,12 +2818,11 @@ const Sidebar = (() => {
   }
 
   // ---- Left-Panel Owner Arbiter ----
-  // The eclipse list and the planetary-events list share the single left panel
-  // as a flip card. The front card renders in full; when both layers claim, the
-  // front header grows a flip button that turns the card over to the other list.
-  // Swapping is a view concern only — it never touches the map-layer toggles. A
-  // newly claimed list comes to the front; a released front yields to the
-  // survivor. Each claim also drives the i18n re-render.
+
+  // The eclipse and planetary-event lists share the left panel as a flip card. A newly claimed
+  // list comes to the front, a released front yields to the survivor, and swapping never
+  // touches the map-layer toggles.
+
   let _eclipseListCtrl = null;
   let _eclipseListOnSelect = null;
   let _planetListCtrl = null;
@@ -3101,12 +2878,9 @@ const Sidebar = (() => {
     return content ? content.querySelector('#eclipse-list-cards, #planet-list-cards') : null;
   }
 
-  // Re-render the front card without moving the reader. Both lists' renderCards
-  // default to scrolling their cursor card back into view, so a locale or
-  // timezone switch used to yank someone who had paged off to another decade
-  // back to the selected event. The anchor is the first card still in view, not
-  // a raw scrollTop, because a new locale re-wraps the rows and shifts every
-  // height below the fold.
+  // Re-render the front card without moving the reader. The anchor is the first card still in
+  // view, not a raw scrollTop, because a new locale re-wraps rows and shifts every height
+  // below the fold.
   function _renderLeftOwnerInPlace() {
     const prev = _leftScrollEl();
     let idx = -1;
@@ -3114,6 +2888,7 @@ const Sidebar = (() => {
     if (prev) {
       const top = prev.getBoundingClientRect().top;
       idx = Array.from(prev.children).findIndex((c) => c.getBoundingClientRect().bottom > top + 1);
+
       // How far that card's top already sits above the fold, so the rebuild lands
       // mid-card exactly where it was instead of snapping to the card boundary.
       if (idx >= 0) offset = prev.children[idx].getBoundingClientRect().top - top;
@@ -3136,20 +2911,19 @@ const Sidebar = (() => {
     btn.type = 'button';
     btn.className = 'left-flip-btn';
     btn.setAttribute('aria-label', _t(LEFT_TITLE_KEYS[back]));
-    // Two counter arrows read as "flip to the other card"; currentColor lets the
-    // hover state recolour the stroke, matching the load-more chevrons. No
-    // data-tip — that carries the [data-tip] dashed-underline glossary decoration,
-    // wrong for a button, and the aria-label already names the switch target.
+
+    // Two counter arrows read as "flip to the other card"; currentColor lets hover recolour the
+    // stroke. No data-tip: its glossary underline is wrong for a button, and the aria-label
+    // already names the target.
     btn.innerHTML =
       '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="7 4 7 20"/><polyline points="4 7 7 4 10 7"/><polyline points="17 20 17 4"/><polyline points="14 17 17 20 20 17"/></svg>';
     btn.addEventListener('click', () => _swapLeftFront(back));
     header.appendChild(btn);
   }
 
-  // Record a list's first claim on the front, unless a permalink asked for the
-  // other card. Overruling a claim retires the preference: both catalogues have
-  // now reported in, whichever order they finished loading, so the question the
-  // link answered is settled and later claims go back to taking the front.
+  // Record a list's first claim on the front, unless a permalink asked for the other card.
+  // Overruling a claim retires that preference: both catalogues have reported in, so later
+  // claims go back to taking the front.
   function _claimLeftFront(which) {
     if (_leftFrontWanted && _leftFrontWanted !== which) {
       _leftFrontWanted = null;
@@ -3167,12 +2941,10 @@ const Sidebar = (() => {
       _leftSwapPending = false;
       return;
     }
-    // Two-step card flip: the current front's header turns away (rotateX) while
-    // its body fades, then the stack rebuilds with the new front, whose header
-    // flips in from the opposite tilt. Flipping the outgoing node and animating
-    // the incoming node reads as one continuous turn across the innerHTML swap.
-    // The pending flag absorbs rapid re-clicks mid-flip (same hazard as the
-    // LayerFade pane transitions).
+
+    // Two-step flip: the outgoing header turns away (rotateX) while its body fades, then the
+    // stack rebuilds and the new header flips in from the opposite tilt. The pending flag
+    // absorbs rapid re-clicks mid-flip.
     const outList = content.querySelector('#sidebar-left-list, #sidebar-left-plist');
     if (outList) outList.classList.add('left-flip-out');
     setTimeout(() => {
@@ -3205,6 +2977,8 @@ const Sidebar = (() => {
     _renderLeftOwner();
   };
 
+  // ---- Detail Tracking and Wiring ----
+
   // Track last eclipse detail event for i18n re-render
   let _eclipseDetailEvent = null;
   let _eclipseDetailOnBack = null;
@@ -3225,17 +2999,15 @@ const Sidebar = (() => {
     _origShowLunarEclipse(event, onBack);
   };
 
-  // Reveal a given eclipse kind in the browse list before navigating to it, so
-  // the target event's card isn't hidden by the filters (a hidden cursor card
-  // makes the active-marker fall back to the nearest visible — wrong-kind — card,
-  // which then receives the detail render). No-op only when the kind is already
-  // shown and no central-only sub-filter could still hide the target.
+  // Reveal the given eclipse kind in the browse list before navigating to it. A hidden cursor
+  // card makes the active marker fall back to the nearest visible, wrong-kind card, which then
+  // receives the detail render. No-op when the kind is shown and no sub-filter can hide it.
   function setEclipseListFilter(kind) {
     if (kind !== 'solar' && kind !== 'lunar') return;
-    // A specific event was targeted, so neither the primary nor the central-only
-    // sub-filter may hide it. Switch the primary unless the combined view already
-    // shows this kind, and disarm central-only unconditionally — a partial target
-    // of the already-active kind would otherwise stay hidden behind it.
+
+    // A targeted event must not be hidden by either filter. Switch the primary unless the
+    // combined view already shows this kind, and always disarm central-only: a partial target
+    // of the active kind would stay hidden behind it.
     const needKind = _eclipseFilter !== 'all' && _eclipseFilter !== kind;
     if (!needKind && !_eclipseCentralOnly) return;
     if (needKind) _eclipseFilter = kind;
@@ -3269,12 +3041,10 @@ const Sidebar = (() => {
       if (_lat !== null && sidebarState.right.open) {
         _renderRightInPlace(_lat, _lng, TimeState.current);
       }
-      // Re-render whichever list owns the left sidebar with the new locale.
-      // No open-state guard: rebuild even while closed so the user sees the
-      // correct locale immediately on next open (without the guard, a language
-      // switch with the panel closed left stale DOM — title and chips stayed in
-      // the old locale because ensurePlanetLeftStructure's querySelector guard
-      // skipped the rebuild, and only renderCards ran on next open).
+
+      // Rebuild the left list even while the drawer is closed: ensurePlanetLeftStructure's
+      // querySelector guard would otherwise skip the rebuild and leave the title and chips in
+      // the old locale until the next open.
       if (_leftOwner()) {
         _renderLeftOwnerInPlace();
       }
@@ -3287,12 +3057,12 @@ const Sidebar = (() => {
     }
   });
 
-  // Called from wireToggles, NOT at script load: sidebar.js is parsed before
-  // state.js, so AppState does not exist yet at the bottom of this IIFE and a
-  // `typeof AppState !== 'undefined'` guard there silently registers nothing.
-  // DOMContentLoaded is late enough, and still ahead of app.js's applyFromURL.
+  // Called from wireToggles, not at script load: sidebar.js is parsed before state.js, so
+  // AppState does not exist yet at the bottom of this IIFE. DOMContentLoaded is late enough,
+  // and still ahead of app.js's applyFromURL.
   function registerUrlParams() {
     if (typeof AppState === 'undefined') return;
+
     // Which of the two left-panel cards faces front. Only a question when both
     // lists claim the panel, so a single-claim state emits nothing.
     AppState.registerParam('list', {
@@ -3302,16 +3072,16 @@ const Sidebar = (() => {
       },
     });
 
-    // Eclipse-list filter: the primary kind, plus the central-only sub-filter as
-    // an optional second field (ecl=lunar,c) — the two are one control in the UI,
-    // where changing the kind disarms the sub-filter. The page opens on solar with
-    // the sub-filter off, so that state is the omitted default.
+    // Eclipse-list filter: the primary kind plus an optional central-only field (ecl=lunar,c).
+    // They are one control, where changing the kind disarms the sub-filter. The page opens on
+    // solar with the sub-filter off, so that state is the omitted default.
     AppState.registerParam('ecl', {
       get: () =>
         _eclipseFilter === 'solar' && !_eclipseCentralOnly ? null : _eclipseFilter + (_eclipseCentralOnly ? ',c' : ''),
       set: (v) => {
         const parts = String(v).split(',');
         if (parts[0] === 'solar' || parts[0] === 'lunar' || parts[0] === 'all') _eclipseFilter = parts[0];
+
         // 'all' hides the sub-seal entirely, so central-only cannot ride on it.
         _eclipseCentralOnly = parts[1] === 'c' && _eclipseFilter !== 'all';
       },
@@ -3347,36 +3117,38 @@ const Sidebar = (() => {
     show(lat, lng) {
       _lat = lat;
       _lng = lng;
-      render(lat, lng, TimeState.current);
       _updateHandleVisibility();
+
+      // A pin that opens a card leaves a closed panel closed; the panel picks the location up
+      // when it next opens.
+      if (!sidebarState.right.open && typeof PinPopup !== 'undefined' && PinPopup.hasCard()) return;
+      render(lat, lng, TimeState.current);
       setSidebar('right', true, 'auto');
     },
 
-    // Re-render the current location's panels in place (e.g. after a layer's
-    // async data arrives). Preserves scroll; no-op if no location / panel closed.
+    // Re-render the current location's panels in place; scroll is preserved.
     refresh: refreshRight,
 
-    // Update the panel's observer location and re-render times in place. Called
-    // by EVERY observer move (Observer.place → onPlace), including marker
-    // re-click / drag paths that don't go through show(). Keeps _lat/_lng and
-    // the displayed rise/set in lockstep with the marker. No-op if panel closed
-    // (show() will pick up the location when it next opens).
+    // Update the observer location and re-render in place. Called on every observer move,
+    // including marker re-click and drag paths that bypass show(). No-op while the panel is
+    // closed (show() picks up the location when it next opens).
     setLocation(lat, lng) {
       _lat = lat;
       _lng = lng;
       if (sidebarState.right.open) render(lat, lng, TimeState.current);
     },
 
-    showLightPollution,
-    setLpLayerActive,
     showWeather,
     showEclipse,
     showLunarEclipse,
     showEclipseList,
     showPlanetEventList,
     setEclipseListFilter,
+    eclipseLocal,
+    eclipseForecast,
+    placeLunarSchemStats: _placeLunarSchemStats,
 
-    // State machine API (called by map layer toggles, time slider, etc.)
+    // Open/close state API.
     setSidebar,
     onLayerToggle,
     updateHandleVisibility: _updateHandleVisibility,

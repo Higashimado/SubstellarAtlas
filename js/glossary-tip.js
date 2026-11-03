@@ -1,21 +1,16 @@
 /**
- * glossary-tip.js — Custom glossary tooltip: a themed "definition card" that
- * replaces the white native `title` tooltip for term labels. Term labels carry
- * their definition on a `data-gloss="…"` attribute (emitted by I18n.glossAttr /
- * set directly elsewhere).
+ * glossary-tip.js — Themed definition card for `data-gloss` term labels and `data-tip` name chips.
  *
- * A single delegated listener on the document drives one shared card element, so
- * it survives the constant re-rendering of info cards (sky/comet/planets/…) without
- * re-binding per element. The card is read-only (pointer-events:none) and styled in
- * css/style.css (.glossary-tip) deliberately distinct from the .map-context-menu so
- * the menu and the explanation never share a look.
+ * Never use a native `title` tooltip; every tooltip goes through data-gloss or data-tip.
+ * Delegated document listeners drive one shared card, so re-rendered info cards need no re-binding.
  */
+
 (function () {
   'use strict';
 
-  const MARGIN = 8; // gap between the term and the card
-  const EDGE = 8; // viewport edge padding for horizontal clamping
-  const GRACE = 150; // ms the card lingers after the cursor leaves, so a mouse can cross the gap onto it
+  const MARGIN = 8; // px between the term and the card
+  const EDGE = 8; // px of viewport edge padding
+  const GRACE = 150; // ms the card lingers so the cursor can cross onto it
 
   let tip = null;
   let activeEl = null;
@@ -26,9 +21,8 @@
     tip = document.createElement('div');
     tip.className = 'glossary-tip';
     tip.setAttribute('role', 'tooltip');
-    // Hovering the card itself (to select/copy its text) must keep it alive:
-    // cancel a pending hide on enter, re-arm it on leave. Bound once — the card
-    // element persists for the page's lifetime.
+
+    // Hovering the card keeps it alive so its text can be selected.
     tip.addEventListener('mouseenter', cancelHide);
     tip.addEventListener('mouseleave', scheduleHide);
     document.body.appendChild(tip);
@@ -38,25 +32,25 @@
   function position(target) {
     const el = ensureTip();
     const r = target.getBoundingClientRect();
-    // Measure after content/visibility so width/height are real.
+
+    // Measure only after content and visibility are set.
     const tw = el.offsetWidth;
     const th = el.offsetHeight;
 
     const vw = document.documentElement.clientWidth;
     const vh = document.documentElement.clientHeight;
 
-    // Centre horizontally over the term, clamped to the viewport.
     const centre = r.left + r.width / 2;
     let left = centre - tw / 2;
     left = Math.max(EDGE, Math.min(left, vw - tw - EDGE));
 
-    // Prefer above the term; flip below when there isn't room.
+    // Prefer above the term; flip below when there is no room.
     let top = r.top - th - MARGIN;
     const below = top < EDGE && r.bottom + MARGIN + th <= vh - EDGE;
     if (below) top = r.bottom + MARGIN;
     el.classList.toggle('is-below', below);
 
-    // Arrow points back at the term's centre even after horizontal clamping.
+    // Keeps the arrow on the term's centre after horizontal clamping.
     const arrow = Math.max(10, Math.min(centre - left, tw - 10));
     el.style.setProperty('--tip-arrow', arrow + 'px');
     el.style.left = Math.round(left) + 'px';
@@ -74,15 +68,29 @@
   }
 
   function show(target) {
-    // Data-gloss → encyclopedic definition card; data-tip → compact name-label
-    // chip (control/layer names). The card style differs via .is-label.
+    // A data-gloss attribute gives a definition card; data-tip gives a compact chip (.is-label).
     const text = target.getAttribute('data-gloss') || target.getAttribute('data-tip');
     if (!text) return;
     cancelHide();
     activeEl = target;
     const el = ensureTip();
     el.classList.toggle('is-label', !target.hasAttribute('data-gloss'));
-    el.textContent = text;
+
+    // A reading off a card's chart takes the map's hover-readout style.
+    el.classList.toggle('is-reading', !!target.closest('.cp-chart'));
+    el.textContent = '';
+
+    // A chip marks its readings as {{…}}, set apart in the value colour as on the cards. Built as
+    // text nodes so the attribute can never inject markup.
+    const parts = target.hasAttribute('data-gloss') ? [text] : text.split(/\{\{(.*?)\}\}/);
+    parts.forEach((part, i) => {
+      if (!part) return;
+      if (i % 2 === 0) return el.append(part);
+      const span = document.createElement('span');
+      span.className = 'glossary-tip-value';
+      span.textContent = part;
+      el.append(span);
+    });
     el.style.left = '-9999px'; // render off-screen to measure before placing
     el.classList.add('is-visible');
     position(target);
@@ -96,11 +104,8 @@
 
   const SELECTOR = '[data-gloss],[data-tip]';
 
-  // ---- Touch Path ----
-  // Hover never happens on a touchscreen, so taps drive the card instead:
-  // tap a term → show, tap the same term again → hide, tap anywhere else →
-  // hide (or move to the new term). Mouse/keyboard behavior is untouched —
-  // the click handler only acts when the preceding pointerdown was a touch.
+  // Touchscreens never hover: a tap shows the card, a second tap or a tap elsewhere hides it.
+  // The click handler acts only when the preceding pointerdown was a touch.
   let lastPointerType = '';
   let lastTapTarget = null;
 
@@ -111,9 +116,9 @@
   function onClick(e) {
     if (lastPointerType !== 'touch') return;
     const target = (e.target.closest && e.target.closest(SELECTOR)) || null;
-    // Compare against the PREVIOUS tap's element, not activeEl: a tap fires a
-    // synthetic mouseover before its click, so activeEl is already this target
-    // on the first tap and a naive toggle would hide the card immediately.
+
+    // Compare with the previous tap's element, never activeEl: the synthetic mouseover
+    // before the click has already made activeEl this target.
     const prev = lastTapTarget;
     lastTapTarget = target;
     if (!target) {
@@ -136,14 +141,12 @@
 
   function onOut(e) {
     if (!activeEl) return;
-    // Hide only when leaving the active term (not when moving within it).
+
     const to = e.relatedTarget;
     if (to && activeEl.contains(to)) return;
     if (to && to.closest && to.closest(SELECTOR) === activeEl) return;
-    // Delayed, not immediate: the cursor may be heading across the gap onto the
-    // card to select its text. The card's own mouseenter cancels this; landing
-    // on another term re-shows (which also cancels). A slow drift to empty space
-    // still hides after GRACE.
+
+    // Delayed: the cursor may be crossing the gap onto the card; its mouseenter cancels this.
     scheduleHide();
   }
 
@@ -154,7 +157,8 @@
     document.addEventListener('focusout', onOut, true);
     document.addEventListener('pointerdown', onPointerDown, true);
     document.addEventListener('click', onClick, true);
-    // A fixed-position card goes stale on scroll/resize — drop it.
+
+    // The fixed-position card goes stale on scroll or resize.
     window.addEventListener('scroll', hide, true);
     window.addEventListener('resize', hide, true);
   }

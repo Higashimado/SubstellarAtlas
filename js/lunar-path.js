@@ -1,14 +1,10 @@
 /** lunar-path.js — instantaneous lunar orbital plane projected on Earth.
  *
- * The lunar path is the great circle where the Moon's orbital plane intersects
- * the celestial sphere, projected onto Earth coordinates. Computed by
- * finding the orbital pole (r × v) and drawing the 90° great circle around it.
- *
- * Thin config wrapper around createGreatCircleLayer (great-circle-layer.js).
- * API: init(map), update(date), addTo(map), removeFrom(map), isOn().
- * Depends on: L, Astronomy (astronomy-engine), GeoUtils, I18n,
- *             createGreatCircleLayer, MAP_LNG_WEST/EAST.
+ * Great circle 90° from the orbital pole (r × v of the geocentric Moon), traced through its
+ * sub-stellar points. Configuration for createGreatCircleLayer (great-circle-layer.js).
+ * Viewports narrower than 90° MUST clip the curve by longitude window; that layer does it.
  */
+
 const LunarPath = (() => {
   const RAD = Math.PI / 180;
   const DEG = 180 / Math.PI;
@@ -69,7 +65,7 @@ const LunarPath = (() => {
     paneZ: 617,
     labelPaneZ: 622,
     labelKey: 'overlay.lunar_path',
-    labelFallback: '白道',
+    labelFallback: '白道', // lunar path
     labelClass: 'lunar-path-label',
   });
 })();

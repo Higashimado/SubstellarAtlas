@@ -1,6 +1,8 @@
 /** weather.js — Weather data clients: 7Timer ASTRO (single-point) + Open-Meteo grid. */
+
 const Weather = (() => {
   const CACHE_TTL = 6 * 3600 * 1000;
+  const MAX_GRID_POINTS = 400;
 
   function cacheGet(key) {
     try {
@@ -32,7 +34,7 @@ const Weather = (() => {
     return SEEING_ARCSEC[Math.max(0, Math.min(7, s - 1))];
   }
 
-  // ---- Open-Meteo single-point fallback (when 7Timer CORS fails) ----
+  // Single-point fallback used when the 7Timer request fails.
   function _fetchOMSingle(lat, lng, cb) {
     const url =
       'https://api.open-meteo.com/v1/forecast' +
@@ -58,7 +60,8 @@ const Weather = (() => {
           var high = h.cloud_cover_high[i] || 0;
 
           var cloudPct = Math.min(100, Math.round((low + mid + high) / 3));
-          // Estimate seeing/transparency from cloud cover (rough heuristic)
+
+          // Seeing and transparency are derived from cloud cover; Open-Meteo has neither.
           var clearness = 1 - cloudPct / 100;
           var seeingRaw = Math.round(1 + (1 - clearness) * 7); // 1=clear→good, 8=cloudy→bad
           var transp = Math.round(1 + clearness * 7); // 1=cloudy→bad, 8=clear→good
@@ -80,7 +83,6 @@ const Weather = (() => {
       });
   }
 
-  // ---- 7Timer ASTRO single-point ----
   function fetchAstro(lat, lng, cb) {
     var key = '7t:' + lat.toFixed(2) + ':' + lng.toFixed(2);
     var cached = cacheGet(key);
@@ -130,12 +132,10 @@ const Weather = (() => {
       })
       .catch(function () {
         _fetchOMSingle(lat, lng, cb);
-      }); // CORS fallback
+      });
   }
 
-  // ---- bbox-dispatched model selection ----
-  // Picks the best regional Open-Meteo model for a given lat/lng.
-  // Higher resolution where available, falls back to GFS via best_match.
+  // Picks the highest-resolution regional Open-Meteo model covering lat/lng; boxes are rough.
   function pickModel(lat, lng) {
     if (lat >= 33 && lat <= 43 && lng >= 124 && lng <= 132) return 'kma_ldps'; // 1.5 km Korea
     if (lat >= 22 && lat <= 47 && lng >= 120 && lng <= 150) return 'jma_msm'; // 5 km Japan + box
@@ -146,12 +146,20 @@ const Weather = (() => {
     return 'best_match'; // global fallback
   }
 
-  // ---- Open-Meteo grid for cloud layer (bbox-dispatched per model) ----
+  // Wraps a longitude to [-180, 180), the range Open-Meteo and pickModel take.
+  function wrapLng(lng) {
+    return ((((lng + 180) % 360) + 360) % 360) - 180;
+  }
+
+  // Grid longitudes stay continuous across the antimeridian (the returned grid may run past
+  // ±180°); only the query and the model pick see wrapped values. The map spans −200…+520, so
+  // the viewport is first shifted into the copy whose centre lies in [-180, 180].
   function fetchCloudGrid(bounds, stepDeg, cb) {
     var latMin = Math.max(-85, bounds.getSouth());
     var latMax = Math.min(85, bounds.getNorth());
-    var lngMin = Math.max(-180, bounds.getWest());
-    var lngMax = Math.min(180, bounds.getEast());
+    var shift = 360 * Math.round((bounds.getWest() + bounds.getEast()) / 2 / 360);
+    var lngMin = bounds.getWest() - shift;
+    var lngMax = Math.min(bounds.getEast() - shift, lngMin + 360);
 
     if (latMin >= latMax || lngMin >= lngMax) {
       cb(new Error('Empty bounds'));
@@ -161,13 +169,14 @@ const Weather = (() => {
     var step = stepDeg;
     var lats, lngs;
 
-    // Clamp to 5000 points by widening step (Open-Meteo accepts up to ~10k)
-    for (var attempt = 0; attempt < 10; attempt++) {
+    // Widen the step until the grid fits MAX_GRID_POINTS: coordinates ride in the query string
+    // (a URL past ~6 KB draws a 414) and Open-Meteo bills one API call per location.
+    for (var attempt = 0; attempt < 12; attempt++) {
       lats = [];
       lngs = [];
       for (var v = latMin; v <= latMax + 0.001; v += step) lats.push(+v.toFixed(2));
       for (var u = lngMin; u <= lngMax + 0.001; u += step) lngs.push(+u.toFixed(2));
-      if (lats.length * lngs.length <= 5000) break;
+      if (lats.length * lngs.length <= MAX_GRID_POINTS) break;
       step *= 1.5;
     }
 
@@ -186,34 +195,32 @@ const Weather = (() => {
       return;
     }
 
-    // Build flat grid (row-major), bucket each point by its preferred model
+    // Flat row-major grid; each point is bucketed by its regional model.
     var gridLats = [],
       gridLngs = [];
     var buckets = {}; // model -> { idxs: [...], lats: [...], lngs: [...] }
     for (var li = 0; li < lats.length; li++) {
       for (var ni = 0; ni < lngs.length; ni++) {
         var lat = lats[li],
-          lng = lngs[ni];
+          lng = lngs[ni],
+          qLng = +wrapLng(lng).toFixed(2);
         var idx = gridLats.length;
         gridLats.push(lat);
         gridLngs.push(lng);
-        var model = pickModel(lat, lng);
+        var model = pickModel(lat, qLng);
         if (!buckets[model]) buckets[model] = { idxs: [], lats: [], lngs: [] };
         buckets[model].idxs.push(idx);
         buckets[model].lats.push(lat);
-        buckets[model].lngs.push(lng);
+        buckets[model].lngs.push(qLng);
       }
     }
 
-    // Pre-allocate result grid with empty arrays
     var grid = gridLats.map(function (lat, i) {
       return { lat: lat, lng: gridLngs[i], low: [], mid: [], high: [] };
     });
     var times = null;
 
-    // Fetch each model bucket in parallel, with auto-fallback to best_match
-    // when a bucket returns all-null data (some regional models are broken
-    // upstream — e.g. kma_ldps was returning nulls 2026-05-07).
+    // Buckets are fetched in parallel; an all-null bucket is retried through best_match.
     var bucketKeys = Object.keys(buckets);
     var pending = bucketKeys.length;
     if (pending === 0) {
@@ -243,7 +250,6 @@ const Weather = (() => {
           var arr = Array.isArray(json) ? json : [json];
           if (!times && arr[0] && arr[0].hourly) times = arr[0].hourly.time;
 
-          // Detect all-null returns from broken upstream
           var allNull = arr.every(function (e) {
             var h = (e && e.hourly) || {};
             var lows = h.cloud_cover_low || [];
@@ -277,6 +283,12 @@ const Weather = (() => {
 
     bucketKeys.forEach(function (model) {
       fetchBucket(model, buckets[model], false)
+        .catch(function (err) {
+          // Retry through best_match: unfilled points stay at zero, which paints as clear sky.
+          if (model === 'best_match') throw err;
+          console.warn('[Weather] bucket', model, 'failed:', err.message, '- retrying via best_match');
+          return fetchBucket('best_match', buckets[model], true);
+        })
         .catch(function (err) {
           console.warn('[Weather] bucket', model, 'failed:', err.message);
           if (!anyError) anyError = err;

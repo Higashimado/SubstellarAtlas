@@ -1,15 +1,11 @@
 /**
- * galactic-equator.js — galactic equator (great circle of the Milky Way's
- * galactic plane) projected on Earth, rotating with Earth's rotation.
+ * galactic-equator.js — galactic equator projected on Earth through its sub-stellar points.
  *
- * The galactic equator is the great circle perpendicular to the galactic
- * pole at RA = 192.85948°, Dec = +27.12825° (J2000). Fixed in celestial
- * coordinates — the substellar projection makes it rotate with Earth's spin.
- *
- * Thin config wrapper around createGreatCircleLayer (great-circle-layer.js).
- * API: init(map), update(date), addTo(map), removeFrom(map), isOn().
- * Depends on: L, GeoUtils, I18n, createGreatCircleLayer, MAP_LNG_WEST/EAST.
+ * Great circle 90° from the galactic pole (RA 192.85948°, Dec +27.12825°, J2000), fixed in
+ * celestial coordinates. Configuration for createGreatCircleLayer (great-circle-layer.js).
+ * Viewports narrower than 90° MUST clip the curve by longitude window; that layer does it.
  */
+
 const GalacticEquator = (() => {
   const RAD = Math.PI / 180;
   const DEG = 180 / Math.PI;
@@ -57,7 +53,7 @@ const GalacticEquator = (() => {
     paneZ: 616,
     labelPaneZ: 621,
     labelKey: 'overlay.galactic_equator',
-    labelFallback: '银道',
+    labelFallback: '银道', // galactic equator
     labelClass: 'galactic-equator-label',
   });
 })();

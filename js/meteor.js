@@ -1,4 +1,5 @@
 /** meteor.js — Meteor shower radiant markers. */
+
 const Meteor = (() => {
   const _t =
     typeof I18n !== 'undefined'
@@ -6,7 +7,8 @@ const Meteor = (() => {
       : function (k) {
           return k;
         };
-  // ` data-gloss="…"` attribute for a term label (shared themed glossary tooltip).
+
+  // Returns a ` data-gloss="…"` attribute string for a term label.
   const _glossAttr =
     typeof I18n !== 'undefined'
       ? I18n.glossAttr.bind(I18n)
@@ -23,14 +25,15 @@ const Meteor = (() => {
   let _popup = null;
   let _popupBuilder = null;
   let _popupShower = null; // shower whose popup is open (for time-driven refresh)
-  let _popupOffset = 0; // world-wrap copy the popup was opened in (× 360°)
+  let _popupOffset = 0; // world-copy longitude offset of the popup, degrees
 
   function solarLongitude(date) {
     if (typeof Astronomy !== 'undefined') {
       const time = Astronomy.MakeTime(date);
       return Astronomy.SunPosition(time).elon;
     }
-    // Rough approximation
+
+    // Fallback when astronomy-engine is absent: mean longitude only.
     const jd = date.getTime() / 86400000 + 2440587.5;
     const T = (jd - 2451545.0) / 36525;
     const L = (280.46646 + 36000.76983 * T + 0.0003032 * T * T) % 360;
@@ -47,17 +50,13 @@ const Meteor = (() => {
     let start = shower.start_sol;
     let end = shower.end_sol;
     if (start > end) {
-      // Wraps around 0°
+      // Window wraps through 0°.
       return solLon >= start || solLon <= end;
     }
     return solLon >= start && solLon <= end;
   }
 
-  // Ember-crimson intensity ramp: monotonic dim -> bright, so ZHR reads as
-  // colour intensity. Crimson is the one hue lane no other sky object uses
-  // (comets=green, DSOs=amber/blue, satellites=verdigris/gold), and echoes the
-  // red nitrogen-oxygen airglow of bright meteors. Bright tier doubles as the
-  // peak-label/peak-tag apex colour (see .meteor-peak in style.css).
+  // Crimson ramp, dim to bright by ZHR (zenithal hourly rate); no other sky layer uses this hue.
   function zhrColor(zhr) {
     if (zhr >= 100) return '#FFB0C0'; // bright  — blush flare
     if (zhr >= 20) return '#DA7889'; // medium  — rose-red
@@ -149,17 +148,17 @@ const Meteor = (() => {
     );
   }
 
-  // Public: radiant sub-stellar point {lat,lng} at `date`.
+  // Radiant sub-stellar point {lat, lng} at `date`.
   function locate(s, date) {
     return GeoUtils.subStellarPoint(s.ra, s.dec, date);
   }
 
-  // Public: open the radiant info popup at `latlng` (used by search).
+  // Opens the radiant popup at `latlng`.
   function showSearchPopup(s, date, latlng, map) {
     const m = map || _map;
     if (!m) return;
-    // Build from TimeState.current (not the frozen `date`) so a later time
-    // change refreshes the current-solar-longitude / peak / alt-az fields.
+
+    // Build from TimeState.current, not `date`: _onTimeChange re-runs the builder.
     _popupShower = s;
     const ll = L.latLng(latlng);
     const base = locate(s, TimeState.current);
@@ -183,16 +182,14 @@ const Meteor = (() => {
     _popup.setLatLng(latlng).setContent(_popupBuilder()).openOn(m);
   }
 
-  // SVG icon matching Unicode ✧/✦ shapes, no glow.
-  // Both use outer R=6.5 with inner notches at 45°, inner r≈2.6 (ratio ~0.4, per Unicode glyph).
-  // nearPeak (✦): solid filled.  normal (✧): hollow stroke-only outline.
+  // Four-point star icon: filled (✦) near the peak, outline (✧) otherwise.
   function _meteorSvg(nearPeak, color) {
     var ns = 'http://www.w3.org/2000/svg';
     var c = color;
-    // Inner (8.8,5.2) etc: center(7,7) ± 2.6*cos45 ≈ ±1.84 → (8.84,5.16) rounded to (8.8,5.2)
+
+    // Outer radius 6.5, inner notches at 45° and radius ~2.6, about the center (7,7).
     var path = 'M7,0.5 L8.8,5.2 L13.5,7 L8.8,8.8 L7,13.5 L5.2,8.8 L0.5,7 L5.2,5.2 Z';
     if (nearPeak) {
-      // ✦ solid filled star
       return (
         '<svg class="meteor-sym" xmlns="' +
         ns +
@@ -206,7 +203,6 @@ const Meteor = (() => {
         '</svg>'
       );
     } else {
-      // ✧ hollow outline star
       return (
         '<svg class="meteor-sym" xmlns="' +
         ns +
@@ -236,7 +232,7 @@ const Meteor = (() => {
       const lat = s.dec;
       const color = zhrColor(s.zhr);
 
-      // Distance from peak (in degrees of solar longitude)
+      // Degrees of solar longitude from the peak.
       let distFromPeak = Math.abs(solLon - s.sol_lon);
       if (distFromPeak > 180) distFromPeak = 360 - distFromPeak;
       const nearPeak = distFromPeak < 3;
@@ -249,7 +245,6 @@ const Meteor = (() => {
       const lblText = nearPeak && s.zhr >= 20 ? '<span style="color:' + color + '">' + lblRaw + '</span>' : lblRaw;
 
       for (const offset of COPY_OFFSETS) {
-        // Symbol marker — interactive, click shows popup
         const symIcon = L.divIcon({
           className: 'meteor-marker' + (nearPeak ? ' meteor-peak' : ''),
           html: symHtml,
@@ -300,7 +295,6 @@ const Meteor = (() => {
         });
         _layer.addLayer(symM);
 
-        // Label marker — non-interactive, participates in collision detection
         const lblIcon = L.divIcon({
           className: 'meteor-label' + (nearPeak ? ' meteor-peak' : ''),
           html: lblText,
@@ -321,8 +315,8 @@ const Meteor = (() => {
   function _onTimeChange() {
     if (!_map || !_layer || !_map.hasLayer(_layer)) return;
     _render(TimeState.current);
-    // Keep an open radiant popup in sync: refresh its time-dependent content and
-    // slide it to the radiant's new sub-stellar point, preserving the world copy.
+
+    // Move an open popup to the radiant's new point, keeping its world copy.
     if (_popup && _popupBuilder && _popupShower && _map.hasLayer(_popup)) {
       const p = locate(_popupShower, TimeState.current);
       if (p) _popup.setLatLng([p.lat, p.lng + _popupOffset]);

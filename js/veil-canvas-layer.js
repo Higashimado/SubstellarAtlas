@@ -1,66 +1,28 @@
 /**
- * veil-canvas-layer.js — canvas renderer for the sub-point veil masks
- * (day twilight, moonlight, day-brighten).
+ * veil-canvas-layer.js — canvas layer for the sub-point veil masks (day, moonlight, brighten).
  *
- * Replaces the per-band L.polygon SVG approach (one viewport-filling complex
- * path with night-cap holes, × up to 7 world-wrap copies). Those big vector
- * layers were re-rasterized by the GPU every animated-zoom frame at device
- * resolution and saturated the GPU at high zoom. A canvas is a single bitmap:
- * the zoom tween only setTransform()s it (cheap), and it repaints once on
- * settle — the same trick that keeps the star canvas smooth.
- *
- * The layer is a dumb projector/filler: all geometry (anti-body point, band
- * culling, viewport densification, small-circle contours) stays in map.js,
- * which hands over ready-to-draw bands in lat/lng via the getBands() option.
- * Each redraw fills the canvas rectangle minus the projected night-cap holes
- * with the band's colour/alpha (evenodd), so the veil covers everywhere except
- * inside the caps — identical coverage to the SVG "outer rect minus holes".
- *
- * Public API:
- *   const layer = new VeilCanvasLayer({
- *     paneName: 'twilight-mask',
- *     getBands: () => [                       // pulled each redraw; null entry = skip
- *       { solid: true, color, alpha } |       // viewport wholly day-side
- *       { holes: [[[lat,lng],…], …], color, alpha } |  // rect minus cap holes
- *       null,                                  // band contributes nothing
- *     ],
- *   });
- *   layer.addTo(map);
- *   layer.redraw();                            // throttled to rAF
- *
- * Band paint order matches the array order; same-colour bands stack to the
- * day-strength gradient regardless of order (alpha-over of one colour is
- * order-independent in result).
+ * map.js supplies ready-to-draw bands in lat/lng through getBands(span): { solid, color, alpha },
+ * { holes: [[[lat,lng],…], …], color, alpha }, or null (skipped). Bands paint in array order.
+ * span = { west, east } is the longitude range the canvas covers, so geometry outside it can be
+ * skipped.
+ * Holes MUST be night-cap rings around the anti-body point (7 world-wrap copies); each band fills
+ * the canvas rectangle minus its rings with fill-rule evenodd.
  */
+
 const VeilCanvasLayer =
   typeof L !== 'undefined'
     ? L.Layer.extend({
         options: {
           getBands: null,
           paneName: 'twilight-mask',
-          // The veil is the one layer repainted mid-pan: it washes the entire day
-          // side, so losing it at a screen edge is the most visible gap of any
-          // layer, and at a capped resolution it is also among the cheapest to
-          // repaint. Lower number repaints first when several are queued.
+          // The veil washes the whole day side, so a blank screen edge is the most visible gap.
+          // A lower number repaints first when several layers are queued.
           refreshPriority: 10,
-          // Oversize the canvas so a mid-drag pan (CSS-translated until moveend)
-          // does not expose a blank edge before the redraw. Matches SkyCanvasLayer.
+          // Oversize fraction per side, so a mid-drag pan exposes no blank edge before the redraw.
           padding: 0.5,
-          // Cap the backing-store resolution. The veil is a low-frequency alpha
-          // gradient (feathered bands + flat interior) with no text/thin lines, so
-          // rendering it at full retina DPR just quadruples the GPU texture for no
-          // visible gain. The oversized (2× viewport) canvas at DPR 2–3 reaches
-          // 65–145 MB; allocating that on top of the high-zoom tile pyramid pushes
-          // the renderer past its GPU working-set budget and the GPU thrashes
-          // (evict + re-upload) — multi-hundred-ms to multi-second GPUTask stalls,
-          // none of it on the main thread. Clamping DPR to 1 cuts the texture ~75%
-          // at DPR 2 and keeps total GPU memory inside budget. null = no cap
-          // (SkyCanvasLayer needs full DPR for crisp stars, so it leaves this unset).
+          // Cap on the backing-store DPR; null = no cap. A soft alpha veil loses no detail at 1.
           maxDpr: null,
-          // Apply a CSS Gaussian blur to the canvas for a soft veil edge. Only
-          // active at zoom < blurMaxZoom; at high zoom the dense-arc geometry is
-          // already sub-pixel-precise so blur adds nothing, and CSS filter on a
-          // large canvas forces GPU re-rasterization on every composite. 0 = off.
+          // CSS blur radius in px for a soft edge, applied only below blurMaxZoom; 0 = off.
           blur: 0,
           blurMaxZoom: null,
         },
@@ -103,9 +65,10 @@ const VeilCanvasLayer =
             },
             this
           );
-          // A pan can outrun the painted area entirely, and waiting for moveend
-          // then leaves the layer blank on screen for the rest of the gesture.
+
+          // A pan can outrun the painted area; repaint mid-gesture, not only on moveend.
           this._panTracker = CanvasRefresh.trackPan(this, this.options.refreshPriority);
+          this._viewKey = null;
           this._reset();
         },
 
@@ -136,9 +99,7 @@ const VeilCanvasLayer =
           }
         },
 
-        // Translate+scale the frozen bitmap during the zoom tween so it tracks the
-        // basemap; the crisp repaint happens on zoomend. Anchored on the canvas's
-        // actual top-left (container (-padX,-padY)), matching SkyCanvasLayer.
+        // Scale the frozen bitmap during the zoom tween, anchored on the canvas's top-left.
         _animateZoom: function (ev) {
           const m = this._map;
           if (!m || !this._canvas) return;
@@ -146,11 +107,10 @@ const VeilCanvasLayer =
           const canvasTLLatLng = m.containerPointToLatLng([-this._padX, -this._padY]);
           const offset = m._latLngToNewLayerPoint(canvasTLLatLng, ev.zoom, ev.center);
           L.DomUtil.setTransform(this._canvas, offset, scale);
+          this._viewKey = null;
         },
 
-        // flyTo drives the zoom by firing `zoom` (never `zoomanim`); track it the
-        // same way, re-rasterizing once the flight drifts ≥0.5 level from the raster
-        // so the veil edge stays crisp instead of CSS-ballooning. Mirrors SkyCanvasLayer.
+        // flyTo fires `zoom` without `zoomanim`; re-rasterize when zoom drifts ≥0.5.
         _onZoom: function () {
           const m = this._map;
           if (!m || !this._canvas || this._drawTLLatLng == null) return;
@@ -162,16 +122,14 @@ const VeilCanvasLayer =
           const scale = m.getZoomScale(z, this._drawZoom);
           const offset = m._latLngToNewLayerPoint(this._drawTLLatLng, z, m.getCenter());
           L.DomUtil.setTransform(this._canvas, offset, scale);
+          this._viewKey = null;
         },
 
         _onZoomEnd: function () {
           this._reset();
         },
 
-        // Toggle `filter: blur(Npx)` on the canvas element based on the current
-        // zoom level. Called from _reset() so it re-evaluates after every zoom
-        // settle — at high zoom the dense-arc geometry is already precise and
-        // re-rasterizing a large canvas for blur is wasteful.
+        // Blur applies only below blurMaxZoom; re-evaluated on every _reset.
         _applyBlur: function () {
           if (!this._canvas || !this._map) return;
           const b = this.options.blur || 0;
@@ -181,15 +139,19 @@ const VeilCanvasLayer =
           this._canvas.style.filter = on ? 'blur(' + b + 'px)' : '';
         },
 
-        // Resize / reposition the canvas to the current viewport (+padding), then
-        // repaint synchronously. Called on add, moveend, zoomend, viewreset, resize.
+        // Fit the canvas to the viewport plus padding, then repaint synchronously.
         _reset: function () {
           if (!this._map || !this._canvas) return;
           this._applyBlur();
           const size = this._map.getSize();
-          // Resolution and oversize come from one shared policy, so the combined
-          // GPU working set of all canvas layers is owned in a single place.
+
+          // CanvasBudget owns resolution and oversize for all canvas layers.
           const budget = CanvasBudget.resolve(this.options);
+
+          // A zoom ends with several events at one view; the first paints it, the rest skip.
+          const viewKey = CanvasRefresh.viewKey(this._map, budget);
+          if (viewKey === this._viewKey) return;
+          this._viewKey = viewKey;
           const padding = budget.padding;
           const padX = Math.round(size.x * padding);
           const padY = Math.round(size.y * padding);
@@ -222,8 +184,7 @@ const VeilCanvasLayer =
           this._doRedraw();
         },
 
-        // Schedule a redraw on the next frame; coalesces N calls into one. Used by
-        // map.js on time ticks (the geometry-changing path).
+        // Coalesces any number of calls into one repaint on the next frame.
         redraw: function () {
           if (this._rafHandle != null) return;
           this._rafHandle = requestAnimationFrame(() => {
@@ -246,7 +207,12 @@ const VeilCanvasLayer =
 
           const getBands = this.options.getBands;
           if (!getBands) return;
-          const bands = getBands();
+
+          // Paths below are placed from the current view, so the canvas spans these container x.
+          const bands = getBands({
+            west: map.containerPointToLatLng([-this._padX, 0]).lng,
+            east: map.containerPointToLatLng([w - this._padX, 0]).lng,
+          });
           if (!bands || !bands.length) {
             ctx.globalAlpha = 1;
             return;
@@ -254,10 +220,8 @@ const VeilCanvasLayer =
 
           const padX = this._padX;
           const padY = this._padY;
-          // pixelOrigin only changes on zoom/move, both of which trigger _reset →
-          // a fresh redraw, so it stays valid for this frame. project() is
-          // unrounded (matches SkyCanvasLayer) so a sweeping terminator does not
-          // shimmer along integer pixel boundaries during playback.
+
+          // project() stays unrounded so a sweeping terminator does not shimmer on pixels.
           const origin = map.getPixelOrigin();
 
           for (let b = 0; b < bands.length; b++) {
@@ -285,8 +249,8 @@ const VeilCanvasLayer =
               }
               ctx.closePath();
             }
-            // evenodd: the canvas rect minus each cap ring → veil everywhere
-            // except inside the night caps, matching the SVG fill-rule semantics.
+
+            // Fill rule MUST stay evenodd: the veil covers all but the night-cap rings.
             ctx.fill('evenodd');
           }
           ctx.globalAlpha = 1;

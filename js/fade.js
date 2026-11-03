@@ -1,21 +1,20 @@
 /**
  * fade.js — LayerFade: pane-level opacity fade for map layer toggles.
  *
- * Sky's private fadeLayers() animates per-marker opacity (one style write per
- * element). This module fades a whole Leaflet pane in one write — the right
- * tool when a layer owns its pane exclusively (star canvas, body markers,
- * aurora/clouds/lp/sat tiles). Shared globally so both sky.js (star canvas)
- * and map.js (layer buttons) can use it.
- *
- * - WeakMap per-pane state cancels an in-flight fade on rapid re-toggle.
- * - Respects prefers-reduced-motion (collapses to an instant set).
- * - 380ms ease-out mirrors sky.js LINE_ANIM_DURATION for a consistent feel.
+ * Fades a whole Leaflet pane with one style write; only for layers that own their pane
+ * exclusively. Per-pane state cancels the in-flight fade, so a rapid re-toggle MUST go through
+ * fadePane (the pending timer and frame are cleared there). Reduced motion sets opacity instantly.
  */
+
 const LayerFade = (() => {
-  const DEFAULT_MS = 380; // mirror sky.js LINE_ANIM_DURATION
+  const DEFAULT_MS = 380; // MUST equal LINE_ANIM_DURATION in sky.js
+
+  // One query object serves every caller, including per-tile checks on each time step; its
+  // .matches follows the system setting live.
+  const _reducedQuery = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
 
   function reduced() {
-    return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    return !!(_reducedQuery && _reducedQuery.matches);
   }
 
   const _state = new WeakMap(); // pane -> { timer, raf }
@@ -31,9 +30,7 @@ const LayerFade = (() => {
     return n;
   }
 
-  // Fade a single pane's opacity. on=true → 0→1 (then clear inline opacity so
-  // CSS rules resume), on=false → current→0. Returns a Promise resolving when
-  // the transition completes (or immediately under reduced-motion).
+  // on=true fades 0→1 then clears inline opacity so CSS rules resume; on=false fades to 0.
   function fadePane(pane, on, ms) {
     if (!pane) return Promise.resolve();
     ms = ms || DEFAULT_MS;
@@ -64,18 +61,13 @@ const LayerFade = (() => {
     });
   }
 
-  // Fade several named panes together; resolves when all complete.
   function fadePanes(map, names, on, ms) {
     if (!map) return Promise.resolve();
     const panes = names.map((n) => map.getPane(n)).filter(Boolean);
     return Promise.all(panes.map((p) => fadePane(p, on, ms)));
   }
 
-  // Convenience wrapper encapsulating the add-then-fade-in / fade-out-then-remove
-  // pattern. addFn/removeFn are called by the caller to attach/detach the actual
-  // Leaflet layer(s); the pane fade brackets them. Returns a Promise.
-  //   on=true  : addFn() (content must exist to fade in) → fade panes in
-  //   on=false : fade panes out → removeFn()
+  // on=true runs addFn before fading in; on=false fades out, then runs removeFn.
   function toggle(map, names, on, addFn, removeFn, ms) {
     if (on) {
       if (addFn) addFn();

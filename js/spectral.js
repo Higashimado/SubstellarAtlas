@@ -1,19 +1,15 @@
 /**
- * spectral.js — Decode a stellar MK spectral string into a localized reading.
- * HYG stores the raw code (e.g. "G9III+...", "A7IV-V") and the info card shows
- * it verbatim; this turns that code into a hover gloss that spells out what it
- * means — colour (main class), luminosity form, and any special modifiers —
- * as one comma-joined phrase in the active locale.
+ * spectral.js — Decode an MK spectral string (e.g. "A7IV-V") into a localized reading.
  *
- * The colour word and luminosity word are fused through an i18n template with a
- * {color} slot (e.g. "{color}巨星", "géante {color}") so word order lives in the
- * translation, letting Romance languages post-pose the adjective. The subclass
- * digit is deliberately dropped: it nudges the tint but not the colour word.
+ * The result joins colour, luminosity form and modifiers. Colour enters the form template through
+ * its {color} slot (e.g. "géante {color}"), so word order lives in the translation. The subclass
+ * digit is dropped.
  *
  * Public API (Spectral):
  *   tip(sp)     -> localized description ('' when unparseable)
  *   tipAttr(sp) -> ` data-gloss="…"` attribute (escaped), or '' to attach none
  */
+
 const Spectral = (() => {
   const _t =
     typeof I18n !== 'undefined'
@@ -22,10 +18,7 @@ const Spectral = (() => {
           return k;
         };
 
-  // ---- MK grammar tables ----
-
-  // Roman-numeral luminosity token -> form-template key. Ia/Ib/Iab all read as
-  // supergiant; the finer bright/faint split is not worth a separate word here.
+  // Roman-numeral luminosity token -> form-template key; Ia, Ib and Iab all map to supergiant.
   const LUM_MAP = {
     Iab: 'supergiant',
     Ia: 'supergiant',
@@ -39,25 +32,21 @@ const Spectral = (() => {
     VII: 'white_dwarf',
   };
 
-  // Alternation ordered longest-first so "III" wins before "II"/"I" and "VII"
-  // before "VI"/"V"; an optional range tail ("IV-V") is consumed whole so it
-  // cannot leak into the modifier scan, but only the earlier end is named.
+  // Alternatives run longest-first so "III" beats "II" and "VII" beats "VI". A range tail ("IV-V")
+  // is consumed whole and only its first end is used.
   const LUM_RE = /(Iab|Ia|Ib|VII|VI|IV|III|II|V|I)(?:\s*[-/]\s*(?:Iab|Ia|Ib|VII|VI|IV|III|II|V|I))?/;
-
-  // ---- Parse ----
 
   function tip(sp) {
     const raw = (sp || '').trim();
     if (!raw) return '';
 
-    // White dwarfs (DA, DB, DZ…) carry no MK colour word — name them directly.
+    // White dwarfs (DA, DB, DZ…) have no MK colour word.
     if (/^D/i.test(raw)) return _t('spectral.form.white_dwarf');
 
     const mClass = /^([OBAFGKM])(?:\d(?:\.\d)?)?/i.exec(raw);
     if (!mClass) return '';
     const color = _t('spectral.color.' + mClass[1].toUpperCase());
 
-    // Everything past the class+digit is where luminosity and modifiers live.
     let tail = raw.slice(mClass[0].length);
 
     let formKey = 'plain';
@@ -68,9 +57,8 @@ const Spectral = (() => {
     }
     const main = _t('spectral.form.' + formKey, { color });
 
-    // Special modifiers, emitted in a fixed order for a stable reading. Strip
-    // the multi-character tokens first so their inner letters (comp → c,o,m,p)
-    // don't trip the single-letter flags below.
+    // Strip multi-character tokens first so the letters of "comp" do not trip the single-letter
+    // flags. Modifiers are emitted in a fixed order.
     const hasComposite = /comp/i.test(tail);
     let flags = tail.replace(/comp/gi, '');
     const hasUndetermined = flags.includes('...') || flags.includes('…');

@@ -1,7 +1,8 @@
 /** milkyway.js — Galactic core visibility heatmap overlay. */
+
 const MilkyWay = (() => {
   const STEP = 5; // degrees per cell
-  const MAX_HOURS = 7;
+  const MAX_HOURS = 7; // hours mapped to the top of the color ramp
 
   let _map = null;
   let _overlay = null;
@@ -13,7 +14,7 @@ const MilkyWay = (() => {
   function _colorStop(hours) {
     if (hours <= 0) return [0, 0, 0, 0];
     const t = Math.min(hours / MAX_HOURS, 1);
-    // Deep blue → green → yellow → red
+
     let r, g, b;
     if (t < 0.33) {
       const u = t / 0.33;
@@ -62,6 +63,7 @@ const MilkyWay = (() => {
   }
 
   function _applyOverlay(dataURL) {
+    // The shifted copy covers the next world copy east (180…540).
     const bounds = [
       [-90, -180],
       [90, 180],
@@ -147,7 +149,8 @@ const MilkyWay = (() => {
     } else {
       if (!_overlay) {
         _compute(TimeState.current);
-        // Overlay will be added once worker finishes
+
+        // The worker callback adds the overlay when it finishes.
       } else {
         addTo(map);
       }

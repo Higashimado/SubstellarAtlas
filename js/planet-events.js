@@ -1,25 +1,24 @@
 /**
  * planet-events.js — global planetary-events catalog for the left sidebar list.
  *
- * Loads the precomputed catalog (data/planet-events/planet-events.json, built by
- * tools/build-planet-events.js) and exposes a windowed chronological controller
- * with the same contract the eclipse list uses, so js/sidebar.js can render it
- * with the same card/scroll machinery. Pure global ephemeris — no per-observer
- * visibility. See [memory: project_sidebar_eclipse_section] for the sibling
- * eclipse feature this mirrors.
+ * Loads data/planet-events/planet-events.json and exposes a windowed chronological controller
+ * with the same contract as Eclipse.makeListController.
+ * Global ephemeris only; no per-observer visibility.
  *
- * Public API (PlanetEvents): init(map), ready(cb), makeListController(), isReady().
+ * Public API (PlanetEvents): init(map), ready(cb), makeListController(), isReady(), cometName(id)
  */
+
 const PlanetEvents = (() => {
   let _events = [];
   let _loaded = false;
   let _callbacks = [];
-  // Comet id ('comet:12p') → display label ('Pons-Brooks (12P)'), harvested from
-  // the catalog's own comet events so the sidebar renders a comet's name without an
-  // async roster round-trip. The label is baked into each comet event at build time.
+
+  // Comet id ('comet:12p') → display label ('Pons-Brooks (12P)'), read from the `cname` field of
+  // the catalog's comet events.
   const _cometNames = {};
 
   // ---- Data Loading ----
+
   function loadData(cb) {
     if (_loaded) {
       cb && cb();
@@ -31,9 +30,8 @@ const PlanetEvents = (() => {
       .then((r) => r.json())
       .then((arr) => {
         _events = Array.isArray(arr) ? arr : [];
-        // Pre-parse the primary time once; the list cursor compares it on every
-        // open, so avoid re-parsing the ISO string per event per open. Comet events
-        // also seed the id→label map for the sidebar's name lookup.
+
+        // Parse each event's time once, since the list cursor compares it on every open.
         for (const e of _events) {
           e._timeMs = Date.parse(e.time);
           if (e.cname && e.bodies && e.bodies[0]) _cometNames[e.bodies[0]] = e.cname;
@@ -50,9 +48,9 @@ const PlanetEvents = (() => {
   }
 
   function init(_map) {
-    // map arg accepted for symmetry with Eclipse.init; this feature has no map
-    // overlay of its own (the planet markers are drawn by js/planets.js).
-    loadData();
+    // The map argument exists for symmetry with Eclipse.init; this module draws no overlay. The
+    // catalog loads on the first ready(), when the events list first opens, so a visit that never
+    // opens it neither downloads nor parses it.
   }
 
   function ready(cb) {
@@ -60,23 +58,20 @@ const PlanetEvents = (() => {
   }
 
   // ---- List Controller ----
-  // Chronological window over all events with the cursor at the event nearest to
-  // the current TimeState. Identical contract to Eclipse.makeListController so the
-  // sidebar's window/scroll/trim logic works unchanged.
+
+  // Chronological window over all events, with the cursor at the first event not before the
+  // current TimeState. Same contract as Eclipse.makeListController.
   const INITIAL_BEFORE = 10;
   const INITIAL_AFTER = 10;
   const PAGE_SIZE = 20;
   const MAX_WINDOW = 60;
 
   function makeListController() {
-    // `all` is the array the window indexes into: the full catalog, or the
-    // matching subset once setFilter narrows it. Windowing over the subset (not
-    // CSS-hiding non-matches in a full-array window) is what lets a sparse body
-    // fill the panel — comet events run ~1/year against a ~237/year backdrop, so
-    // a fixed-span window over the full array routinely holds zero of them.
+    // The array the window indexes into: the full catalog, or the subset once setFilter narrows
+    // it. Window over the subset so a sparse body (comets) still fills the panel.
     let all = _events;
-    // Seek target. Starts at "now"; setFilter re-anchors it to the event mid-window
-    // so switching filters holds the viewing position instead of snapping to now.
+
+    // Seek target: starts at now; setFilter re-anchors it to the mid-window event.
     let anchorMs = TimeState.current.getTime();
     let cursor = 0;
     let start = 0;
@@ -115,9 +110,8 @@ const PlanetEvents = (() => {
         end -= t;
         return t;
       },
-      // Re-window over the events passing `pred` (null = full catalog). Anchor on
-      // the current window's midpoint first so a filter toggle stays roughly where
-      // the user was looking rather than jumping back to now.
+      // Re-window over the events passing `pred` (null = full catalog), anchored at the current
+      // window's midpoint.
       setFilter(pred) {
         const anchor = all[Math.min(all.length - 1, (start + end) >> 1)];
         if (anchor) anchorMs = anchor._timeMs;
@@ -127,8 +121,7 @@ const PlanetEvents = (() => {
     };
   }
 
-  // Comet display label for a 'comet:<designation>' id, or null before the catalog
-  // has loaded / for an unknown id (the sidebar then falls back to the raw id).
+  // Comet display label for a 'comet:<designation>' id; null before load or for an unknown id.
   function cometName(id) {
     return _cometNames[id] || null;
   }

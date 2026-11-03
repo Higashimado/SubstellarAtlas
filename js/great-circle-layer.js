@@ -1,29 +1,12 @@
 /** great-circle-layer.js — factory for single-curve great-circle overlays.
  *
- * Produces a module with the same public API as GalacticEquator / LunarPath:
- *   init(map), update(date), addTo(map), removeFrom(map), isOn()
+ * Returns { init(map), update(date), addTo(map), removeFrom(map), isOn() }.
  *
- * Performance gate: _rebuild returns immediately when the visible-wrap set and
- * date are unchanged (pan / zoom within the same wrap band & same time → no
- * clearLayers, Leaflet auto-reprojects existing polylines).
- *
- * Rail-type layers (Ecliptic, CelestialEquator) have zoom-tiered tick geometry
- * and are not covered here; they carry their own gate inline.
- *
- * Depends on: L (Leaflet), GeoUtils, I18n, MAP_LNG_WEST / MAP_LNG_EAST (map.js globals,
- * available at runtime even though map.js loads after this file).
- *
- * config fields:
- *   sampleFn(date) → [[ra,dec],…]   called each rebuild; galactic caches internally
- *   colors: { line, lineDay, casing, casingDay }
- *   pane, labelPane          Leaflet pane names
- *   paneZ, labelPaneZ        z-index strings
- *   labelKey                 I18n key (e.g. 'overlay.galactic_equator')
- *   labelFallback            fallback string when I18n is absent
- *   labelClass               CSS class for L.divIcon (for per-layer CSS targeting)
- *   labelCount               label copies per world (default 4)
- *   dashArray, weight, opacity  polyline style (optional, have sensible defaults)
+ * cfg: sampleFn(date) → [[ra,dec],…]; colors { line, lineDay, casing, casingDay }; pane,
+ * labelPane and their paneZ, labelPaneZ; labelKey (I18n key), labelFallback, labelClass;
+ * optional labelCount (default 4), dashArray, weight, opacity.
  */
+
 function createGreatCircleLayer(cfg) {
   const DEG = 180 / Math.PI;
   const LABEL_COUNT = cfg.labelCount || 4;
@@ -31,6 +14,12 @@ function createGreatCircleLayer(cfg) {
   let _map = null;
   let _group = null;
   let _lastKey = '';
+  const _reveal = GeoUtils.createRevealTracker();
+
+  // Sample table and its projection at _projT; a pan reuses them and only re-picks the offsets.
+  let _projT = NaN;
+  let _raDecTable = null;
+  let _pts0 = null;
 
   const CASING_STYLE = {
     pane: cfg.pane,
@@ -53,8 +42,6 @@ function createGreatCircleLayer(cfg) {
     dashArray: cfg.dashArray || '6 4',
   };
 
-  // Curve-rendering helpers live in GeoUtils (shared with ecliptic.js); these thin
-  // wrappers bind the module's _map closure so call sites stay unchanged.
   function _projectTable(table, date) {
     return GeoUtils.projectSubStellarTable(table, date);
   }
@@ -92,8 +79,8 @@ function createGreatCircleLayer(cfg) {
   function _placeLabel(lat, lng, angleDeg, text, date) {
     const a = _adaptAt(lat, lng, date);
     const font = 'font-family:var(--font-serif);font-size:15px;letter-spacing:0.05em;';
-    // Soft coaxial halo in the adaptive casing colour — engraved look instead
-    // of the old 5px hard stroke, still separating on the bright day veil.
+
+    // Soft halo in the adaptive casing colour keeps the text legible on the bright day veil.
     const halo = 'text-shadow:0 0 6px ' + a.halo + ',0 0 3px ' + a.halo + ',0 0 1.5px ' + a.halo + ';';
     const html =
       '<span style="color:' +
@@ -114,11 +101,8 @@ function createGreatCircleLayer(cfg) {
     });
   }
 
-  // Slice one day-strength run to the visible longitude window, returning the
-  // contiguous in-span sub-polylines (each carrying one extra point past the
-  // boundary so the stroke still reaches the viewport edge). Splitting per
-  // sub-run rather than a single slice keeps it correct even if the curve exits
-  // and re-enters the window (e.g. a steeply inclined circle near a pole).
+  // Returns the in-span sub-polylines of one run, each with one extra point past the boundary
+  // so the stroke reaches the viewport edge. Split per sub-run: the curve may exit and re-enter.
   function _clipSegToSpan(seg, spanW, spanE) {
     const out = [];
     let cur = null;
@@ -141,48 +125,57 @@ function createGreatCircleLayer(cfg) {
   }
 
   function _rebuild(date) {
-    // Within-world longitude culling, mirroring ecliptic.js. With noClip:true a
-    // great circle otherwise emits all ~721 vertices as one zoom-animated SVG
-    // path no matter the zoom; at z>=13 that full-circle path is a heavy
-    // compositor surface that pushes the GPU working set over budget and stalls
-    // on every mousemove recomposite (the auto-on LunarPath was the measured
-    // straw). When the viewport is narrow, clip the rendered curve to the visible
-    // longitude window ± one viewport width and gate the rebuild on an
-    // integer-degree span bucket, so high-zoom views draw only a handful of
-    // vertices and intra-bucket pans still short-circuit. Wide views keep the
-    // full-globe render + wrap key unchanged.
+    // Viewports narrower than 90° MUST clip the curve to the visible longitude window ± one
+    // viewport width (_clipSegToSpan), else noClip draws the full circle as one heavy SVG path.
+    // Wrap copies span the map's −200°…+520° range. Gate rebuilds on the integer-degree span.
     const _b = _map ? _map.getBounds() : null;
     const _vw = _b ? _b.getEast() - _b.getWest() : 360;
     const _cull = !!_b && _vw < 90;
     let _spanW = -Infinity,
       _spanE = Infinity,
-      _cullKey;
+      _cullKey = '';
     if (_cull) {
       _spanW = Math.floor(_b.getWest() - _vw);
       _spanE = Math.ceil(_b.getEast() + _vw);
       _cullKey = _spanW + ',' + _spanE;
-    } else {
-      _cullKey = GeoUtils.visibleWrapsFromBounds(_map).join(',');
     }
-    // Label casing is day-adaptive only while the day veil is actually drawn
-    // (_adaptAt reads window._dayMaskVisible). That flag is a third input to the
-    // render, so it must be in the memo key — otherwise toggling the veil off
-    // with time/pan unchanged hits the early-return and leaves labels stuck in
-    // their bright daylight casing against the now-dark map.
-    // Locale is in the key so a language switch (date/view unchanged) still
-    // rebuilds the I18n.t label rather than early-returning on the stale text.
+
+    if (date.getTime() !== _projT) {
+      _projT = date.getTime();
+      _raDecTable = cfg.sampleFn(date);
+      _pts0 = _raDecTable && _raDecTable.length >= 2 ? _unwrap(_projectTable(_raDecTable, date)) : null;
+    }
+    const raDecTable = _raDecTable;
+    const pts0 = _pts0;
+
+    // The copy offsets enter the key themselves: they follow the curve's own seam longitude, so a
+    // pan inside one ±180° wrap can still need a different copy.
+    const offsets = pts0 ? _visibleOffsets(pts0) : [];
+
+    // The memo key MUST include window._dayMaskVisible (read by _adaptAt) and the locale,
+    // since either changes the render while date and view stay the same.
     const _loc = typeof I18n !== 'undefined' ? I18n.getLocale() : '';
-    const key = _cull + '|' + _cullKey + '|' + date.getTime() + '|' + (window._dayMaskVisible ? 1 : 0) + '|' + _loc;
+    const key =
+      _cull +
+      '|' +
+      _cullKey +
+      '|' +
+      offsets.join(',') +
+      '|' +
+      date.getTime() +
+      '|' +
+      (window._dayMaskVisible ? 1 : 0) +
+      '|' +
+      _loc;
     if (key === _lastKey) return;
     _lastKey = key;
 
     _group.clearLayers();
-
-    const raDecTable = cfg.sampleFn(date);
-    if (!raDecTable || raDecTable.length < 2) return;
-    const pts0 = _unwrap(_projectTable(raDecTable, date));
-    const offsets = _visibleOffsets(pts0);
-    if (offsets.length === 0) return;
+    _reveal.begin();
+    if (offsets.length === 0) {
+      _reveal.end(Infinity, -Infinity);
+      return;
+    }
     const _inView = (lng) => !_cull || (lng >= _spanW && lng <= _spanE);
 
     const runs = GeoUtils.dayStrengthRuns(pts0, date);
@@ -194,8 +187,14 @@ function createGreatCircleLayer(cfg) {
         const subs = _cull ? _clipSegToSpan(seg, _spanW, _spanE) : [seg];
         for (const sub of subs) {
           if (sub.length < 2) continue;
-          L.polyline(sub, Object.assign({}, CASING_STYLE, { color: casingColor })).addTo(_group);
-          L.polyline(sub, Object.assign({}, LINE_STYLE, { color: lineColor })).addTo(_group);
+          for (const pc of _reveal.split(sub)) {
+            if (pc.pts.length < 2) continue;
+            _reveal.piece(
+              L.polyline(pc.pts, Object.assign({}, CASING_STYLE, { color: casingColor })).addTo(_group),
+              pc
+            );
+            _reveal.piece(L.polyline(pc.pts, Object.assign({}, LINE_STYLE, { color: lineColor })).addTo(_group), pc);
+          }
         }
       }
     }
@@ -209,9 +208,18 @@ function createGreatCircleLayer(cfg) {
       const angle = _tangentAt(pts0, Math.min(idx, pts0.length - 1));
       for (const off of offsets) {
         if (!_inView(pt[1] + off)) continue;
-        _placeLabel(pt[0], pt[1] + off, angle, labelText, date).addTo(_group);
+        _reveal.mark(k + ':' + off, _placeLabel(pt[0], pt[1] + off, angle, labelText, date).addTo(_group));
       }
     }
+
+    // The curve spans its copies' extent, cut to the cull window.
+    let lo = Infinity,
+      hi = -Infinity;
+    for (const p of pts0) {
+      if (p[1] < lo) lo = p[1];
+      if (p[1] > hi) hi = p[1];
+    }
+    _reveal.end(Math.max(_spanW, lo + Math.min(...offsets)), Math.min(_spanE, hi + Math.max(...offsets)));
   }
 
   function init(map) {

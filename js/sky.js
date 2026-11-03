@@ -1,28 +1,14 @@
 /**
- * Sky layer — IAU constellations + Chinese xingguan, toggled by a single
- * three-state button (off → IAU → Chinese → off). Stars are drawn at their
- * substellar points (where each star is at zenith), so the entire sky
- * sheet rotates westward at 15°/h as the Earth rotates.
+ * sky.js — stars, IAU constellations and xingguan drawn at their sub-stellar points.
  *
- * Data sources (built under data/sky/ by tools/build-*.mjs):
- *   stars.json              HYG v4.1 filtered to mag ≤ 6
- *   lines.west.geojson      IAU 88 stick figures
- *   lines.cn.geojson        Chinese xingguan stick figures
- *   bounds.west.geojson     IAU 88 boundary polygons
- *   names.west.json         IAU id → { display, name_la, gen, rank }
- *   names.cn.json           Xingguan id → { name, pinyin, en, display, rank }
- *   i18n/{locale}/...       Per-locale name dictionaries (zh-Hans first)
+ * A star sits where it is at zenith, so the whole sky sheet moves west at 15°/h. Modes: off,
+ * stars, iau, cn. Data lives under data/sky/ (stars, stick figures, boundaries, name dictionaries).
  *
- * Public API (window.Sky):
- *   await Sky.init(map)                  load data, create layer groups
- *   Sky.setMode('off'|'stars'|'iau'|'cn') idempotent switch
- *   Sky.cycleMode()                      off → stars → iau → cn → stars → off (returns new mode)
- *   Sky.getMode()
- *   Sky.update(date)                     recompute geometry for new time
- *   Sky.onStarClick(cb)                  register click handler (called with star)
- *   Sky.setLocale(locale)                async; falls back to zh-Hans if missing
- *   Sky.renderStarPanel(star)            HTML string for sidebar
+ * Public API (Sky): init, setMode, cycleMode, getMode, update, step, onStarClick, setLocale,
+ * renderStarPanel.
+ * Globals: L, Astronomy, Lum; optional: I18n, TimeState.
  */
+
 const Sky = (() => {
   const _t =
     typeof I18n !== 'undefined'
@@ -30,6 +16,7 @@ const Sky = (() => {
       : function (k) {
           return k;
         };
+
   // ` data-gloss="…"` attribute for a term label (shared themed glossary tooltip).
   const _glossAttr =
     typeof I18n !== 'undefined'
@@ -38,7 +25,8 @@ const Sky = (() => {
           return '';
         };
 
-  // ---- Pane & state ----
+  // ---- State ----
+
   let _map = null;
   let _mode = 'off';
   let _prevMode = 'off';
@@ -46,51 +34,43 @@ const Sky = (() => {
   let _starClickCb = null;
   let _animating = false;
   let _overlaysSuppressed = false;
-  // Separate CSS rules owned by the conflict system — independent of setMode animation rules
+
+  // Hide rules set by the layer-conflict system, independent of the setMode animation rules.
   let _conflictIauHideStyle = null;
   let _conflictCnHideStyle = null;
 
-  // ---- Shared-segment detection (IAU ↔ CN) ----
+  // Line segments shared by the IAU and CN figures.
   let _iauSegKeys = null; // Set<string>
   let _cnSegKeys = null;
   let _sharedSegKeys = null; // intersection
 
-  // ---- Line animation constants ----
   const LINE_ANIM_DURATION = 380; // ms
 
-  // Persistent CSS hide rules for line layers (kept on map, toggled via CSS)
+  // Hide rules for the line layers, which stay on the map and are toggled via CSS.
   let _iauLineHideStyle = null;
   let _cnLineHideStyle = null;
   let _cnLabelHideStyle = null; // hides pre-created CN labels until iau→cn Phase 3
   let _cnPreloaded = false; // true when CN preload (lines + labels) is done
 
-  // Raw data caches
   let _stars = []; // tier-0 only: mag ≤ 6 (always loaded, sorted asc by mag)
   let _starById = new Map(); // id -> star (tier-0 + currently-loaded tile stars)
   let _dsos = []; // [{id,type,ra,dec,mag,size,messier,common}, ...]
 
-  // Tile-based tier-1/2 cache. Each entry:
-  //   { tier, key, stars, entries (parallel to stars), attached (bool), lastUsed }
-  // `entries` is null until built; once built, each element is the same shape
-  // as a _starMarkers entry (see buildStarEntry).
+  // Tile cache for tiers 1 and 2; entry: { tier, key, stars, entries, attached, lastUsed }.
+  // `entries` is null until built, then parallel to `stars` with _starMarkers-shaped elements.
   const _tileCache = new Map(); // key = `${tier}:${ra}-${dec}`
-  let _tileManifest = null; // { raBins, decBins, raStep, decStep, tiers:{1:{...},2:{...}} }
+
+  // Shape: { raBins, decBins, raStep, decStep, tiers: { 1: {...}, 2: {...} } }.
+  let _tileManifest = null;
   const _tileInFlight = new Map(); // key -> Promise (dedup concurrent fetches)
-  // Raised from 96→256→384: the Gaia tier-2 uses a much finer 5° grid (72×36),
-  // and now that dust loads from mid zoom (Z_GAIA_MIN) a panning viewport touches
-  // many more (individually light) tiles, so a larger cache avoids thrash.
+
+  // Gaia tier-2 uses a 5° grid (72×36); panning at mid zoom touches many light tiles, so the
+  // cache stays large to avoid thrash.
   const TILE_LRU_LIMIT = 384; // max cached tiles across all tiers
 
-  // ---- Tier-2 (Gaia dust) flood control ----
-  // The dust field is ~5.5M stars across 2592 5° tiles. When the whole sky is in
-  // view (lngSpan≥360, roughly z≤4-5) tilesIntersecting enumerates EVERY tier-2
-  // cell, so an unguarded fetch would pull tens of MB / thousands of requests and
-  // OOM. Three valves keep it bounded (see refreshViewTiles):
-  //   1. Z_GAIA_MIN — never touch tier-2 below this zoom (synthetic starlight
-  //      layer stands in as dust there instead). Guards the whole-sky case.
-  //   2. MAX_TIER2_TILES_PER_REFRESH — center-first budget per refresh, so the
-  //      boundary zoom where the gate first opens can't burst all its tiles.
-  //   3. MAX_CONCURRENT_FETCH — cap simultaneous network fetches.
+  // Flood valves for tier-2 (Gaia dust, ~5.5M stars in 2592 tiles), all applied in
+  // refreshViewTiles: Z_GAIA_MIN (no tier-2 below this zoom), MAX_TIER2_TILES_PER_REFRESH
+  // (centre-first budget) and MAX_CONCURRENT_FETCH (simultaneous fetches).
   const Z_GAIA_MIN = 5;
   const MAX_TIER2_TILES_PER_REFRESH = 64;
   const MAX_CONCURRENT_FETCH = 6;
@@ -101,13 +81,12 @@ const Sky = (() => {
   let _namesW = null;
   let _namesC = null;
 
-  // Leaflet primitives
   let _starsLayer = null; // L.LayerGroup of CircleMarker
   let _dsoLabelLayer = null; // L.LayerGroup of DSO name-label divIcons only
   let _dsoCanvas = null; // DsoCanvasLayer — draws DSO symbols
 
-  // Synthetic integrated-starlight underlight (StarlightCanvasLayer). The baked
-  // texture is tinted warm-white once on load; the layer warps it onto the sphere.
+  // Synthetic integrated-starlight underlight (StarlightCanvasLayer); the baked texture is
+  // tinted once on load.
   let _starlightLayer = null;
   let _starlightTex = null; // tinted offscreen canvas, or null until loaded
   let _starlightMeta = null; // manifest.starlight block
@@ -121,13 +100,14 @@ const Sky = (() => {
 
   let _cnLines = null;
   let _cnNames = null; // xingguan labels
-  let _cnStarLabels = null; // per-star Chinese labels (天狼星, 织女一, …)
+  let _cnStarLabels = null; // per-star Chinese labels (天狼星 = Sirius)
 
-  let _starsStarLabels = null; // proper-name labels for stars-only mode (Pollux / 北河三)
+  let _starsStarLabels = null; // proper-name labels for stars-only mode (北河三 = Pollux)
   let _currentZoom = null; // updated from map.zoomend; drives label density
 
-  // Star marker metadata: parallel array index aligned with _stars order
+  // Star marker metadata, parallel to _stars order.
   const _starMarkers = [];
+
   // Per-feature Leaflet primitive caches (kept across update() calls)
   const _iauLineCache = new Map(); // featureId -> [Polyline, ...]
   const _cnLineCache = new Map();
@@ -138,18 +118,22 @@ const Sky = (() => {
   const _cnStarLabelCache = new Map();
   const _starsStarLabelCache = new Map();
 
-  // ---- i18n ----
+  // ---- Localized Names ----
+
   const I18N = { locale: 'zh-Hans', dicts: { iau: {}, cn: {}, stars: {} }, locales: ['zh-Hans'] };
+
   // Sorted xingguan name prefixes (longest first) for stripping in map labels.
   let _xgPrefixes = [];
   let _xgSuppressed = new Set();
+
   // Maps localized xingguan meaning → pinyin, built from the cn constellation dict.
   // Used to convert alias display from "2 Northern Pole" → "2 Beiji" in parentheticals.
   let _cnMeaningToPinyin = {};
 
   async function loadLocale(locale) {
     const target = locale || 'zh-Hans';
-    // Helper: try locale-specific file, fall back to zh-Hans.
+
+    // Falls back to zh-Hans when the locale file is missing.
     async function fetchOrFallback(path, fallbackPath) {
       try {
         const r = await fetch(path);
@@ -157,6 +141,7 @@ const Sky = (() => {
       } catch (_) {}
       return fetch(fallbackPath).then((r) => r.json());
     }
+
     // IAU constellation names only exist for zh-Hans; other locales fall back.
     // CN constellation labels and star names have per-locale files.
     const [iau, cn, stars] = await Promise.all([
@@ -172,19 +157,20 @@ const Sky = (() => {
     ]);
     I18N.locale = target;
     I18N.dicts = { iau, cn, stars };
-    // Build sorted xingguan prefix list (longest first) for label stripping.
-    // Include both constellation labels (from cn dict) and pinyin prefixes
-    // extracted from star names (handles non-CJK locales where cn dict has
-    // English names like "Wall" but star names use pinyin like "Bi").
+
+    // Xingguan prefixes, longest first, for label stripping: cn dict names plus the pinyin
+    // prefixes of star names (non-CJK cn dicts hold meanings like "Wall", star names use "Bi").
     const names = new Set(Object.values(cn).map((v) => _pinyinOf(v)));
     for (const sv of Object.values(stars)) {
       const pv = _pinyinOf(sv);
+
       // "N Prefix" → extract Prefix
       const m1 = pv.match(/^\d+[A-Za-z]?\s+(.+)$/);
       if (m1) {
         names.add(m1[1]);
         continue;
       }
+
       // "Added N Prefix" → extract Prefix
       const m2 = pv.match(/^(?:Added|Ajouté|Añadido)\s+\d+\s+(.+)$/);
       if (m2) {
@@ -193,6 +179,7 @@ const Sky = (() => {
       }
     }
     _xgPrefixes = [...names].sort((a, b) => b.length - a.length);
+
     // Build meaning→pinyin reverse map for alias display ("Northern Pole"→"Beiji").
     // Only populated for locales where cn dict uses "Pinyin|Meaning" format.
     _cnMeaningToPinyin = {};
@@ -200,6 +187,7 @@ const Sky = (() => {
       const bar = v.indexOf('|');
       if (bar >= 0) _cnMeaningToPinyin[v.substring(bar + 1)] = v.substring(0, bar);
     }
+
     // Xingguan names that also appear verbatim as a star name — the star label
     // already covers these, so the xingguan constellation label is redundant.
     const starNameSet = new Set();
@@ -242,9 +230,7 @@ const Sky = (() => {
     return _meaningOf(id && I18N.dicts.cn[id]);
   }
 
-  // Latin / scientific designation: proper name (Sirius) → Bayer-Flamsteed
-  // with localized constellation (大犬座 α) → catalog ID. Always returns a
-  // non-empty string.
+  // Bayer abbreviations as HYG writes them → full Greek names.
   const BAYER_FULL = {
     Alp: 'Alpha',
     Bet: 'Beta',
@@ -272,6 +258,7 @@ const Sky = (() => {
     Ome: 'Omega',
   };
 
+  // IAU constellation code → Latin genitive.
   const CONST_GEN = {
     And: 'Andromedae',
     Ant: 'Antliae',
@@ -363,6 +350,8 @@ const Sky = (() => {
     Vul: 'Vulpeculae',
   };
 
+  // Latin designation: proper name (Sirius), else Bayer-Flamsteed with the Latin genitive, else
+  // catalog ID. Never empty.
   function tStarLatin(star) {
     if (!star) return '';
     if (star.proper) return star.proper;
@@ -379,6 +368,7 @@ const Sky = (() => {
           if (flam) return `${flam} ${gen}`;
         }
       }
+
       // Lowercase single-letter Bayer (Lacaille): "p Car", "9i  Per"
       const lc = star.bf.match(/^\s*(\d*)\s*([a-z])\d?\s+(\w{2,3})\s*$/);
       if (lc) {
@@ -394,7 +384,7 @@ const Sky = (() => {
     return `★${star.id}`;
   }
 
-  // CJK-formatted designation: "巨蟹座 σ³" / "御夫座 16"
+  // CJK-formatted designation: "巨蟹座 σ³" (巨蟹座 = Cancer).
   function tStarCJKDesig(star) {
     if (!star || !star.bf) return null;
     const m = star.bf.match(/^\s*(\d*)\s*([A-Z][a-z]{1,3})?\s*(\d*)\s*(\w{2,3})\s*$/);
@@ -409,6 +399,7 @@ const Sky = (() => {
       if (flam) return `${constName} ${flam}`;
       return null;
     }
+
     // Lowercase single-letter Bayer (Lacaille): "p Car", "9i  Per"
     const lc = star.bf.match(/^\s*(\d*)\s*([a-z])\d?\s+(\w{2,3})\s*$/);
     if (lc) {
@@ -418,11 +409,7 @@ const Sky = (() => {
     return null;
   }
 
-  // Bayer-letter only (single Greek char) extracted from HYG's `bf` field.
-  // HYG encodes Bayer-Flamsteed designations as ASCII abbreviations like
-  // "9Alp CMa" (= Flamsteed 9, α CMa) or "10Bet CMi" (= 10, β CMi). We want
-  // just the Greek letter for on-map labels. Returns null when the star has
-  // no Bayer designation (Flamsteed-only entries like "60 Tau" yield null).
+  // Bayer abbreviations as HYG's `bf` writes them ("9Alp CMa" = Flamsteed 9, α CMa) → Greek.
   const BAYER_ABBR = {
     Alp: 'α',
     Bet: 'β',
@@ -451,8 +438,11 @@ const Sky = (() => {
   };
 
   const SUPERSCRIPT_DIGITS = { 1: '¹', 2: '²', 3: '³', 4: '⁴', 5: '⁵', 6: '⁶', 7: '⁷', 8: '⁸', 9: '⁹' };
+
+  // Greek Bayer letter for on-map labels; Flamsteed-only entries ("60 Tau") return the number.
   function tStarBayer(star) {
     if (!star || !star.bf) return null;
+
     // Pattern A: optional Flamsteed digits + Bayer abbr + optional component digit + IAU code
     // e.g. "Alp Cen", "Alp1Cen", "Alp2Cen"
     const m = star.bf.match(/^\s*\d*\s*([A-Z][a-z]{1,3})(\d?)\s*\w{3}\s*$/);
@@ -460,23 +450,26 @@ const Sky = (() => {
       const sup = m[2] ? SUPERSCRIPT_DIGITS[m[2]] || '' : '';
       return BAYER_ABBR[m[1]] + sup;
     }
+
     // Pattern B: already a single Greek letter (some HYG entries)
     const g = star.bf.match(/^\s*([α-ω])(\d?)\s*\w{3}\s*$/);
     if (g) {
       const sup = g[2] ? SUPERSCRIPT_DIGITS[g[2]] || '' : '';
       return g[1] + sup;
     }
+
     // Pattern C: lowercase single-letter Bayer (Lacaille), e.g. "p Car", "9i Per"
     const lc = star.bf.match(/^\s*\d*\s*([a-z])\d?\s+\w{3}\s*$/);
     if (lc) return lc[1];
+
     // Pattern D: Flamsteed number only, e.g. "27    Tau"
     const fl = star.bf.match(/^\s*(\d+)\s+\w{3}\s*$/);
     if (fl) return fl[1];
     return null;
   }
 
-  // Star name from locale dict (pinyin half of "pinyin|meaning", or plain zh-Hans).
-  // Comma-joined entries ("西上相，太微右垣五") → return only the first part.
+  // Star name from the locale dict (pinyin half of "pinyin|meaning", or plain zh-Hans).
+  // Comma-joined entries keep only the first part.
   function tStarChinese(star) {
     if (!star || !star.hip) return null;
     const raw = I18N.dicts.stars[star.hip] || null;
@@ -497,18 +490,14 @@ const Sky = (() => {
     return comma >= 0 ? m.substring(0, comma) : m;
   }
 
-  // Return the xingguan-numbered suffix after "，" (e.g. "太微右垣五"),
-  // or null if the entry has no comma-joined alternate name.
-  // NOTE: must search for ，in the raw string *before* applying _pinyinOf,
-  // because non-CJK entries have the format "pinyin|meaning，alias" where
-  // _pinyinOf would truncate at "|" and miss everything after "，".
+  // Alias after "，", or null. Search the raw string before applying _pinyinOf: non-CJK entries
+  // read "pinyin|meaning，alias" and _pinyinOf would truncate at "|".
   function tStarXingguanSuffix(star) {
     if (!star || !star.hip) return null;
     const raw = I18N.dicts.stars[star.hip] || null;
     if (!raw) return null;
     const comma = raw.indexOf('，');
     if (comma < 0) return null;
-    // Return the pinyin/display form of each alias segment joined by ，
     return (
       raw
         .substring(comma + 1)
@@ -518,10 +507,8 @@ const Sky = (() => {
     );
   }
 
-  // Convert a single alias segment from its meaning form to pinyin for display
-  // in the star-name parenthetical. Works for Latin locales only; CJK aliases
-  // (no \d+ prefix) pass through unchanged.
-  // Examples: "2 Northern Pole" → "2 Beiji", "Added 14 Net" → "Added 14 Bi"
+  // Alias segment from meaning form to pinyin, Latin locales only; CJK aliases (no \d+ prefix)
+  // pass through. "2 Northern Pole" → "2 Beiji".
   function _aliasDisplayPinyin(alias) {
     const m =
       alias.match(/^(\d+[A-Za-z]?)\s+(.+)$/) || alias.match(/^((?:Added|Ajouté|Añadido)\s+\d+[A-Za-z]?)\s+(.+)$/);
@@ -530,11 +517,8 @@ const Sky = (() => {
     return py ? `${m[1]} ${py}` : alias;
   }
 
-  // Short label for CN-mode map display: strip the xingguan name prefix,
-  // returning only the number suffix (e.g. "参宿三"→"三", "Bond 1"→"1").
-  // Stars without a recognisable xingguan+number pattern (e.g. "西上相",
-  // For map labels: strip xingguan prefix, return only the number/suffix.
-  // Handles both Chinese ("参宿三"→"三") and pinyin ("2 Bi"→"2") formats.
+  // Short CN-mode map label: strips the xingguan prefix and keeps the number, "参宿三" → "三"
+  // (参宿 = Shen) or "2 Bi" → "2". Names without a number pattern stay whole.
   function tStarCnLabel(star) {
     let full = tStarChinese(star);
     if (!full) return null;
@@ -548,6 +532,7 @@ const Sky = (() => {
         if (numFirst[2] === prefix) return numFirst[1];
       }
     }
+
     // "Added N Prefix" format — strip trailing xingguan name
     const zengMatch = full.match(/^((?:Added|Ajouté|Añadido)\s+\d+)\s+(.+)$/);
     if (zengMatch) {
@@ -556,7 +541,7 @@ const Sky = (() => {
       }
     }
 
-    // Chinese format: prefix + numeral suffix (optional Latin letter, e.g. 二A)
+    // Chinese format: prefix + numeral suffix (optional Latin letter suffix)
     for (const prefix of _xgPrefixes) {
       if (!full.startsWith(prefix)) continue;
       const rest = full.substring(prefix.length);
@@ -573,16 +558,17 @@ const Sky = (() => {
   function tStar(star) {
     const preferCJK = typeof I18n !== 'undefined' && I18n.isZhOrJa();
     if (preferCJK) return tStarChinese(star) || tStarLatin(star);
+
     // For non-CJK: prefer proper name, then xingguan English name (from
     // locale-specific stars dict), then Bayer/Flamsteed, then catalog ID.
     if (star && star.proper) return star.proper;
     return tStarChinese(star) || tStarLatin(star) || '';
   }
 
-  // ---- Core math ----
+  // ---- Core Math ----
+
   function gmstDeg(date) {
-    // Astronomy Engine returns Greenwich Apparent Sidereal Time (hours) — close
-    // enough to true GMST for sub-arcminute work.
+    // Astronomy Engine returns Greenwich apparent sidereal time in hours.
     return Astronomy.SiderealTime(date) * 15;
   }
 
@@ -594,13 +580,9 @@ const Sky = (() => {
     return [decDeg, wrap180(raDeg - gmst)];
   }
 
-  // Feature-level viewport culling for updateLineFC / updateBoundsFC: pre-bake an
-  // (RA, Dec) bbox onto each GeoJSON feature so the per-frame skip is a cheap
-  // 4-number comparison instead of projecting every segment.
-  //
-  // RA-wrap handling: a feature like Pisces spans RA=350°..15° (crosses 0°), where
-  // bare min/max would say [0, 360] (whole sky). Detect it via the largest gap in
-  // sorted RA; the wrap case is stored with raLo > raHi as the convention.
+  // Bakes an (RA, Dec) bbox onto each feature so viewport culling is a 4-number comparison.
+  // A feature crossing RA 0° (Pisces, 350°..15°) is found by the largest gap in sorted RA and
+  // stored with raLo > raHi.
   function _bakeBboxOnFeature(f) {
     if (!f || !f.geometry) return;
     const raVals = [];
@@ -608,11 +590,7 @@ const Sky = (() => {
       decHi = -Infinity;
     function walkRing(ring) {
       for (const pt of ring) {
-        // v5: source GeoJSON stores RA in [-180, 180] (Stellarium / d3-celestial
-        // convention). Normalize to [0, 360) so the gap-finding wrap detector
-        // below and the viewport RA range (also normalized) use the same domain.
-        // Without this, the bbox of Sco (RA -120..-93) never overlaps viewport
-        // RA [214, 311] → entire Pacific viewport loses constellations.
+        // Source GeoJSON stores RA in [-180, 180]; the viewport RA range is in [0, 360).
         let ra = pt[0];
         if (ra < 0) ra += 360;
         const dec = pt[1];
@@ -659,18 +637,27 @@ const Sky = (() => {
     for (const f of fc.features) _bakeBboxOnFeature(f);
   }
 
-  // Compute viewport's RA/Dec bbox via inverse subStellar: ra = lng + gmst.
-  // Returns {raLo, raHi, decLo, decHi, all?}. raLo>raHi means viewport wraps
-  // RA=0. `all` set when lng span ≥ 360° (low zoom, whole sky).
+  // Slack in degrees around the viewport for every viewport cull in this module; MUST span the
+  // 256px rebuild bucket, since update() reruns on moveend only once the view leaves it.
+  function _viewSlackDeg() {
+    return GeoUtils.rebuildSlackDeg(_map);
+  }
+
+  // Viewport RA/Dec bbox via inverse subStellar (ra = lng + gmst). raLo>raHi means the box
+  // wraps RA 0; `all` is set when the longitude span is ≥ 360°.
   function viewportRaDecBox(gmst) {
     if (!_map) return null;
     const b = _map.getBounds();
-    const decLo = b.getSouth() - 2;
-    const decHi = b.getNorth() + 2;
-    const lngSpan = b.getEast() - b.getWest();
+    const slack = _viewSlackDeg();
+
+    // A bucket spans no more degrees of latitude than of longitude on Mercator, so the longitude
+    // slack also covers the vertical drift.
+    const decLo = b.getSouth() - Math.max(2, slack);
+    const decHi = b.getNorth() + Math.max(2, slack);
+    const lngSpan = b.getEast() - b.getWest() + 2 * slack;
     if (lngSpan >= 360) return { raLo: 0, raHi: 360, decLo, decHi, all: true };
-    const raLo = (((b.getWest() + gmst) % 360) + 360) % 360;
-    const raHi = (((b.getEast() + gmst) % 360) + 360) % 360;
+    const raLo = (((b.getWest() - slack + gmst) % 360) + 360) % 360;
+    const raHi = (((b.getEast() + slack + gmst) % 360) + 360) % 360;
     return { raLo, raHi, decLo, decHi };
   }
 
@@ -696,7 +683,7 @@ const Sky = (() => {
     return false;
   }
 
-  // Haversine in degrees.
+  // Great-circle distance in degrees (haversine).
   function gcDeg(lat1, lon1, lat2, lon2) {
     const r = Math.PI / 180;
     const dLat = (lat2 - lat1) * r;
@@ -705,15 +692,13 @@ const Sky = (() => {
     return (2 * Math.asin(Math.min(1, Math.sqrt(a)))) / r;
   }
 
-  // World-wrap constants — mirror of js/map.js:15-16. Sky features are
-  // rendered as N copies offset by k*360° to cover the wrapped longitude
-  // range used by the main map (Carto basemap also tiles across this range).
+  // MUST equal MAP_LNG_WEST / MAP_LNG_EAST in js/map.js. Sky features are drawn as copies
+  // offset by k*360° across this range.
   const MAP_LNG_WEST = -200;
   const MAP_LNG_EAST = +520;
 
-  // Unwrap a polyline's longitudes so that no two adjacent points differ by
-  // more than 180°. Output lons may go outside [-180, +180). This is the
-  // core fix for "ghost lines" across the map after substellar transform.
+  // Unwraps a polyline's longitudes so adjacent points differ by at most 180°; the output may
+  // leave [-180, +180).
   function unwrapLons(points) {
     if (points.length < 2) return points.map((p) => p.slice());
     const out = [points[0].slice()];
@@ -728,21 +713,17 @@ const Sky = (() => {
     return out;
   }
 
-  // Return the set of k*360 longitude offsets needed to cover the *visible*
-  // wrapped range given a geometry whose longitudes span [minLon, maxLon]
-  // after unwrap. Clamp west/east to the map viewport ∩ MAP_LNG_WEST/EAST so at
-  // high zoom only the wraps actually visible emit polylines (z=10: 1 wrap;
-  // z=2: 3). An unclamped ~3 wraps at every zoom piled up to ~14.7k
-  // constellation-line paths at z≥10, the dominant pan-time cost.
+  // The k*360 longitude offsets covering the visible wrapped range of a geometry spanning
+  // [minLon, maxLon] after unwrap. West/east are clamped to the viewport (plus _viewSlackDeg)
+  // ∩ MAP_LNG_WEST/EAST so only visible wraps emit polylines.
   function wrapOffsets(minLon, maxLon) {
     let west = MAP_LNG_WEST,
       east = MAP_LNG_EAST;
     if (_map) {
       const b = _map.getBounds();
-      const vw = b.getWest(),
-        ve = b.getEast();
-      if (vw > west) west = vw;
-      if (ve < east) east = ve;
+      const slack = _viewSlackDeg();
+      west = Math.max(west, b.getWest() - slack);
+      east = Math.min(east, b.getEast() + slack);
     }
     const kMin = Math.floor((west - maxLon) / 360);
     const kMax = Math.ceil((east - minLon) / 360);
@@ -758,7 +739,8 @@ const Sky = (() => {
     return out;
   }
 
-  // ---- Style (unified luminosity model v2 — see luminosity.js) ----
+  // ---- Star Size and Opacity ----
+
   function starRadius(mag) {
     return Lum.coreRadius(Lum.lnB(mag));
   }
@@ -767,7 +749,8 @@ const Sky = (() => {
     return Lum.coreOpacity(Lum.lnB(mag), adaptFactor);
   }
 
-  // ---- OKLab Utilities (Shared by bvTint + spectralTint) ----
+  // ---- OKLab Utilities ----
+
   const _cl01 = (x) => Math.max(0, Math.min(1, x));
   const _lin2srgb = (c) => ((c = _cl01(c)), c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055);
   function _oklabToHex(L, a, b) {
@@ -810,8 +793,9 @@ const Sky = (() => {
     return _oklabToHex(L, a, b);
   }
 
-  // ---- Primary: B-V Color Index → Tint via OKLab Interpolation ----
-  // Anchors pinned at real B-V breakpoints so K→M spans correctly.
+  // ---- B-V Tint ----
+
+  // Anchors sit at real B-V breakpoints so K→M spans correctly.
   const _BV_ANCHORS = [
     [-0.35, ..._oklchToLab(0.84, 0.13, 256)],
     [-0.15, ..._oklchToLab(0.88, 0.09, 252)],
@@ -833,7 +817,9 @@ const Sky = (() => {
     return 4600 * (1 / (0.92 * bv + 1.7) + 1 / (0.92 * bv + 0.62));
   }
 
-  // ---- Fallback: Spectral Type String → Tint (for Stars Without B-V) ----
+  // ---- Spectral Tint ----
+
+  // Fallback for stars without B-V.
   const _SP_BASE = { W: 0, O: 1, B: 2, A: 3, F: 4, G: 5, K: 6, M: 7 };
   const _SP_ANCH = [
     [0, ..._oklchToLab(0.85, 0.085, 278)],
@@ -857,7 +843,8 @@ const Sky = (() => {
     return _interpAnchors(_SP_ANCH, p, chromaScale);
   }
 
-  // ---- Unified Entry: B-V Preferred, Spectral Type Fallback ----
+  // ---- Star Tint ----
+
   function starTint(star, chromaScale) {
     if (chromaScale === undefined) chromaScale = (Lum.params && Lum.params.chromaScale) || 0.7;
     if (Number.isFinite(star.ci)) return bvTint(star.ci, chromaScale);
@@ -870,7 +857,8 @@ const Sky = (() => {
     return Lum.coreColor(tintHex, mag, zS);
   }
 
-  // ---- Data load ----
+  // ---- Data Loading ----
+
   async function fetchJson(url) {
     const r = await fetch(url);
     if (!r.ok) throw new Error(`HTTP ${r.status} for ${url}`);
@@ -923,35 +911,20 @@ const Sky = (() => {
     _loaded.cn = true;
   }
 
-  // World-wrap copies for star markers: we materialise N CircleMarkers per
-  // star (one per k*360 offset) so the same star appears at lon, lon±360, …
-  // matching the main map's [-200°, +520°] wrap.
-  // 5 wraps cover the full map maxBounds (-200° to +520°, i.e. 720°).
-  // 3 wraps left a gap near the east/west edges of the map's pannable range.
+  // Longitude offsets of each star's world-wrap copies; five cover the map's -200°…+520° bounds.
   const STAR_COPY_OFFSETS = [-720, -360, 0, +360, +720];
 
-  // Zoom-adaptive magnitude cutoff for STAR DOTS. Mirrors the label cutoff
-  // but is one magnitude more permissive — dots fill in before names appear.
-  // Above zoom 6 we cross into tier-1 (mag 6–8) and tier-2 (mag 8–10), which
-  // are viewport-loaded — see refreshViewTiles().
-  // Day-mode reads body.day-mask-active set by map.js when the white
-  // day-veil overlay is on the map. Used to drop both star and label
-  // mag cutoffs by 1 — the dim end disappears in daylight, matching the
-  // physical "sky brightness washes out the faintest stars first".
+  // True while body.day-mask-active is set (day veil on); the star magnitude cutoff then drops
+  // by 1, since a bright sky washes out the faintest stars first.
   function _isDayMode() {
     return typeof document !== 'undefined' && document.body && document.body.classList.contains('day-mask-active');
   }
 
+  // Zoom-adaptive magnitude cutoff for star dots. Tiers 1 and 2 are viewport-loaded (see
+  // refreshViewTiles).
   function magCutoffForStarMarkers(zoom) {
-    // Low-zoom cutoff 6.0 (naked-eye dark-sky limit). tier-0 covers mag≤6, so no
-    // extra network fetch; ~3300 dim-end stars become attached at z=2-4.
-    // Above mag 8 the fill is the Gaia binary tier-2 (V ≈ 13.0); the map's
-    // maxZoom is 19, so the faint end is revealed gradually rather than dumping
-    // ~5M stars at once — each step ~triples the visible count.
-    // Relaxed to reveal the Gaia dust ~1 zoom earlier and deeper (tier-2 now
-    // enters at z7 instead of z8), so mid zoom shows a denser dust field. The
-    // soft magnitude edge in sky-canvas-layer smooths each ~1.5-mag step, and the
-    // flood valves (Z_GAIA_MIN / tile budget) keep the low-zoom fetch bounded.
+    // Zoom ≤ 5 uses 6.0, the naked-eye limit that tier-0 already covers. Above mag 8 the fill
+    // is the Gaia tier-2, revealed in zoom steps up to 13.0.
     let base;
     if (zoom == null || zoom <= 5) base = 6.0;
     else if (zoom <= 6) base = 7.5;
@@ -961,8 +934,8 @@ const Sky = (() => {
     else if (zoom <= 10) base = 12.0;
     else if (zoom <= 11) base = 12.5;
     else base = 13.0;
-    // Day veil cuts the dimmest tier — dim stars wash out first in a bright sky
-    // (the mask gradient handles the soft twilight falloff; this is the hard tail).
+
+    // Day veil cuts the dimmest tier: dim stars wash out first in a bright sky.
     if (_isDayMode()) base -= 1.0;
     return base;
   }
@@ -973,6 +946,7 @@ const Sky = (() => {
     if (zoom == null || zoom <= 5) return 4.0;
     if (zoom <= 6) return 5.0;
     if (zoom <= 7) return 7.5;
+
     // Cap clickable stars at the HYG limit (mag 8). The Gaia tier-2 fill is
     // nameless "dust" with no popup/metadata, so it must never enter the hit
     // table even when drawn at high zoom.
@@ -986,6 +960,7 @@ const Sky = (() => {
 
   function applyStarVisibility(cutoff) {
     if (!_starsLayer || _starMarkers.length === 0) return;
+
     // Binary search for the first star with mag > cutoff.
     let lo = 0,
       hi = _starMarkers.length;
@@ -996,12 +971,13 @@ const Sky = (() => {
     }
     const newCount = lo;
     if (newCount === _attachedCount) return;
+
     // No DOM mutation — canvas reads _attachedCount on next redraw.
     _attachedCount = newCount;
     _redrawCanvas();
   }
 
-  // ---- Tile-Based Loading for Tier-1 (mag 6-8) and Tier-2 (mag 8-10) ----
+  // ---- Tile Loading ----
 
   // RA window covered by viewport (in 0..360 degrees), computed from lng+gmst.
   // Returns one or two [raLo, raHi] segments; two when the window wraps the
@@ -1020,15 +996,15 @@ const Sky = (() => {
 
   function tilesIntersecting(bounds, gmst, tier) {
     if (!_tileManifest) return [];
-    // Each tier carries its own grid (HYG tiers are coarse 15°×30°; the Gaia
-    // tier-2 is a fine 5°×5°), so read resolution from the tier, falling back
-    // to the manifest's legacy top-level grid for older data.
+
+    // Each tier carries its own grid resolution; missing fields fall back to the manifest's
+    // top-level grid.
     const g = (_tileManifest.tiers && _tileManifest.tiers[tier]) || _tileManifest;
     const raBins = g.raBins != null ? g.raBins : _tileManifest.raBins;
     const decBins = g.decBins != null ? g.decBins : _tileManifest.decBins;
     const raStep = g.raStep != null ? g.raStep : _tileManifest.raStep;
     const decStep = g.decStep != null ? g.decStep : _tileManifest.decStep;
-    const pad = 5;
+    const pad = Math.max(5, _viewSlackDeg());
     const latMin = Math.max(-90, bounds.getSouth() - pad);
     const latMax = Math.min(90, bounds.getNorth() + pad);
     const lngMin = bounds.getWest() - pad;
@@ -1060,10 +1036,9 @@ const Sky = (() => {
     return `${tier}:${ra}-${dec}`;
   }
 
-  // Decode a Gaia binary star tile (see tools/build-stars-gaia.mjs): 8-byte
-  // header then 11-byte little-endian records (Float32 ra, Float32 dec, Int16
-  // mag*scale, Int8 ci*scale; ci −128 = unknown). Returns lightweight
-  // {ra,dec,mag,ci} records — no id/name, since these are non-interactive dust.
+  // Decodes a Gaia binary tile: 8-byte header, then 11-byte little-endian records (Float32 ra,
+  // Float32 dec, Int16 mag*scale, Int8 ci*scale; ci −128 = unknown). Records carry no id or
+  // name because this dust is non-interactive.
   function decodeStarBin(buf, tierInfo) {
     const recSize = tierInfo.recSize || 11;
     const headerSize = tierInfo.headerSize || 8;
@@ -1111,6 +1086,7 @@ const Sky = (() => {
           lastUsed: performance.now(),
         };
         _tileCache.set(key, entry);
+
         // Binary dust stars have no id and are non-clickable, so keep them out
         // of the _starById index (which would otherwise bloat by millions).
         if (!isBin) for (const s of stars) _starById.set(s.id, s);
@@ -1127,17 +1103,17 @@ const Sky = (() => {
     return p;
   }
 
-  // Partial build. tile.entries is a sparse array parallel to tile.stars,
-  // null where the star is above the current cutoff. Lazily filled as cutoff
-  // expands. Cuts first-attach cost roughly in half on tier-2 tiles.
-  function _attachTileEntry(tileEntry, cutoff) {
+  // Partial build: tile.entries is sparse and parallel to tile.stars, null where the star is
+  // above the cutoff; filled lazily as the cutoff grows.
+  // reveal fades the newly attached stars in; only a settle's tiles do, so time steps stay instant.
+  function _attachTileEntry(tileEntry, cutoff, reveal = false) {
     if (!tileEntry.entries) {
       tileEntry.entries = new Array(tileEntry.stars.length).fill(null);
     }
     const justAttached = [];
-    // Tile stars are mag-sorted (ascending) so we can short-circuit once we
-    // pass the cutoff — but still need to walk further to detach previously-
-    // attached entries that are now above cutoff. Two-pass keeps it simple.
+    const revealT0 = reveal ? performance.now() : 0;
+
+    // The walk continues past the cutoff to detach entries attached under a more permissive one.
     for (let i = 0; i < tileEntry.stars.length; i++) {
       const s = tileEntry.stars[i];
       let e = tileEntry.entries[i];
@@ -1160,6 +1136,10 @@ const Sky = (() => {
       if (e.glowMarkers) for (const m of e.glowMarkers) _starsLayer.addLayer(m);
       for (const m of e.copies) _starsLayer.addLayer(m);
       e._attached = true;
+
+      // Tiles land asynchronously after the zoom settles; the canvas fades each new star in from
+      // this stamp.
+      e._revealT0 = revealT0;
       justAttached.push(e);
     }
     tileEntry.attached = true;
@@ -1187,6 +1167,7 @@ const Sky = (() => {
     let toDrop = _tileCache.size - TILE_LRU_LIMIT;
     for (const e of arr) {
       if (toDrop <= 0) break;
+
       // Free entries so GC can reclaim
       if (e.entries) {
         for (const ent of e.entries) {
@@ -1196,6 +1177,7 @@ const Sky = (() => {
           if (ent.glareMarkers) ent.glareMarkers.length = 0;
         }
       }
+
       // Drop _starById entries that came from this tile
       for (const s of e.stars) {
         if (_starById.get(s.id) === s) _starById.delete(s.id);
@@ -1212,12 +1194,16 @@ const Sky = (() => {
     return 2;
   }
 
-  let _refreshSeq = 0;
+  // Tile keys and cutoff of the latest refresh. A download attaches against these when it lands,
+  // never against the refresh that started it: a later refresh skips keys already in flight.
+  let _tileWant = null;
+  let _tileWantCutoff = 0;
 
-  // Keep the `cap` tiles nearest the viewport center, dropping the rest. Grid
-  // distance (RA wrap-aware) is enough for a center-first ordering — no need for
-  // true angular separation. Used to budget tier-2 dust so a boundary-zoom
-  // refresh can't burst all its tiles at once.
+  // Keys a settle's refresh asked for; each fades in when it lands, even after a time step.
+  const _tileRevealKeys = new Set();
+
+  // Keeps the `cap` tiles nearest the viewport centre by grid distance (RA wrap-aware); used to
+  // budget tier-2 dust per refresh.
   function _nearestTiles(tiles, tier, bounds, gmst, cap) {
     const g = (_tileManifest.tiers && _tileManifest.tiers[tier]) || _tileManifest;
     const raStep = g.raStep != null ? g.raStep : _tileManifest.raStep;
@@ -1238,32 +1224,30 @@ const Sky = (() => {
       .slice(0, cap);
   }
 
-  // Fetch `jobs` ([tier,ra,dec] triples) with at most MAX_CONCURRENT_FETCH in
-  // flight, preserving result order. Caps the network burst when many tier-2
-  // dust tiles enter view together.
-  function _fetchTilesPooled(jobs) {
-    const results = new Array(jobs.length);
+  // Fetch `jobs` ([tier,ra,dec] triples) with at most MAX_CONCURRENT_FETCH in flight, handing
+  // each tile to onTile as it lands so the first tiles show without waiting for the slowest.
+  function _fetchTilesPooled(jobs, onTile) {
     let next = 0;
     const worker = () => {
       if (next >= jobs.length) return Promise.resolve();
-      const i = next++;
-      const [t, r, d] = jobs[i];
+      const [t, r, d] = jobs[next++];
       return _fetchTile(t, r, d).then((e) => {
-        results[i] = e;
+        onTile(e);
         return worker();
       });
     };
     const n = Math.min(MAX_CONCURRENT_FETCH, jobs.length);
     const workers = [];
     for (let i = 0; i < n; i++) workers.push(worker());
-    return Promise.all(workers).then(() => results);
+    return Promise.all(workers);
   }
 
-  // Called from update(): ensure all (tier, tile) cells intersecting the
-  // current viewport are loaded and attached, with marker prefix matching
-  // the current adapted mag cutoff. Detaches tiles that have moved out.
-  function refreshViewTiles(cutoff, gmst) {
+  // Loads and attaches the viewport's (tier, tile) cells down to the cutoff; detaches the rest.
+  // attachCutoff > cutoff keeps dimmer stars attached while a zoom-out fade paints them.
+  // reveal marks a settle's refresh, whose tiles fade in.
+  function refreshViewTiles(cutoff, gmst, attachCutoff = cutoff, reveal = false) {
     if (!_map || !_starsLayer || !_tileManifest) return;
+    const holding = attachCutoff > cutoff;
     const maxTier = _maxTierForCutoff(cutoff);
     const zoom = _currentZoom != null ? _currentZoom : _map.getZoom();
 
@@ -1272,23 +1256,25 @@ const Sky = (() => {
     const need = new Set();
     const bounds = _map.getBounds();
     for (let tier = 1; tier <= maxTier; tier++) {
-      // Flood valve 1: tier-2 dust never loads below Z_GAIA_MIN. The synthetic
-      // starlight layer stands in as dust there, and low zoom is exactly where
-      // the whole-sky tile enumeration (all 2592 cells) would explode.
+      // Flood valve 1: no tier-2 below Z_GAIA_MIN; the starlight layer stands in as dust there.
       if (tier === 2 && zoom < Z_GAIA_MIN) continue;
       let tiles = tilesIntersecting(bounds, gmst, tier);
-      // Flood valve 2: cap tier-2 tiles per refresh (center-first); the rest
-      // stay unloaded and the starlight layer covers the gaps at these zooms.
+
+      // Flood valve 2: cap tier-2 tiles per refresh, centre-first.
       if (tier === 2 && tiles.length > MAX_TIER2_TILES_PER_REFRESH) {
         tiles = _nearestTiles(tiles, tier, bounds, gmst, MAX_TIER2_TILES_PER_REFRESH);
       }
       for (const [ra, dec] of tiles) need.add(_tileKey(tier, ra, dec));
     }
+    _tileWant = need;
+    _tileWantCutoff = attachCutoff;
 
     // Detach tiles no longer needed
-    for (const entry of _tileCache.values()) {
-      if (entry.tier > maxTier || !need.has(entry.key)) {
-        if (entry.attached) _detachTileEntry(entry);
+    if (!holding) {
+      for (const entry of _tileCache.values()) {
+        if (entry.tier > maxTier || !need.has(entry.key)) {
+          if (entry.attached) _detachTileEntry(entry);
+        }
       }
     }
 
@@ -1297,8 +1283,10 @@ const Sky = (() => {
     for (const key of need) {
       const cached = _tileCache.get(key);
       if (cached) {
-        _attachTileEntry(cached, cutoff);
-      } else if (!_tileInFlight.has(key)) {
+        _attachTileEntry(cached, attachCutoff, reveal);
+      } else {
+        if (reveal) _tileRevealKeys.add(key);
+        if (_tileInFlight.has(key)) continue;
         const [tierStr, raDec] = key.split(':');
         const [ra, dec] = raDec.split('-').map(Number);
         toFetch.push([Number(tierStr), ra, dec]);
@@ -1306,24 +1294,13 @@ const Sky = (() => {
     }
 
     if (toFetch.length) {
-      const mySeq = ++_refreshSeq;
-      // Flood valve 3: pooled fetch caps concurrent network requests.
-      _fetchTilesPooled(toFetch).then((results) => {
-        // Stale-guard: if another refresh fired since, skip eager-attach entirely
-        // and let the trailing update() below run a fresh refreshViewTiles, which
-        // will attach from cache only what the current view actually wants and
-        // detach the rest (preventing dim tiles from leaking onto low-zoom views).
-        const stale = mySeq !== _refreshSeq;
-        for (const entry of results) {
-          if (!entry) continue;
-          if (stale || !need.has(entry.key)) continue;
-          _attachTileEntry(entry, cutoff);
-        }
-        _evictLRU();
-        // Just request a canvas redraw; the canvas reads _lastGmst and walks
-        // attached entries itself.
-        _redrawCanvas();
-      });
+      // Flood valve 3: pooled fetch caps concurrent network requests. A landed tile attaches if
+      // the latest refresh still wants it (_attachTileEntry requests the canvas redraw).
+      _fetchTilesPooled(toFetch, (entry) => {
+        if (!entry) return;
+        const fade = _tileRevealKeys.delete(entry.key);
+        if (_tileWant && _tileWant.has(entry.key)) _attachTileEntry(entry, _tileWantCutoff, fade);
+      }).then(_evictLRU);
     }
 
     _evictLRU();
@@ -1333,14 +1310,15 @@ const Sky = (() => {
   // this, repeated zoom/move/time events each trigger a full refreshViewTiles.
   let _refreshHandle = null;
   let _pendingRefresh = null;
-  function scheduleRefreshViewTiles(cutoff, gmst) {
-    _pendingRefresh = { cutoff, gmst };
+  function scheduleRefreshViewTiles(cutoff, gmst, attachCutoff, reveal = false) {
+    reveal = reveal || !!(_pendingRefresh && _pendingRefresh.reveal);
+    _pendingRefresh = { cutoff, gmst, attachCutoff, reveal };
     if (_refreshHandle != null) return;
     _refreshHandle = requestAnimationFrame(() => {
       _refreshHandle = null;
       const p = _pendingRefresh;
       _pendingRefresh = null;
-      if (p) refreshViewTiles(p.cutoff, p.gmst);
+      if (p) refreshViewTiles(p.cutoff, p.gmst, p.attachCutoff, p.reveal);
     });
   }
 
@@ -1353,56 +1331,171 @@ const Sky = (() => {
     }
   }
 
-  // ---- Zoom-adaptive visibility (declutter spec) ----
+  // ---- Zoom Reveal ----
+
+  // True only while a zoomend or moveend handler runs. Sky elements that enter the map then fade
+  // in; time steps keep instant updates, and mode switches run their own line and label fades.
+  function _revealArmed() {
+    return GeoUtils.isSettling();
+  }
+
+  // Painted star cutoff and starlight alpha ease toward these after a zoom settle.
+  let _cutoffTarget = 6;
+  let _starlightTarget = 0;
+  let _reveal = null; // { c0, c1, a0, t0, raf, held } while easing
+
+  // Smaller moves come from eye adaptation as time advances, and snap.
+  const REVEAL_MIN_DMAG = 0.25;
+
+  // The z4 gate opens on an empty sky-labels-drift pane (DSO labels gate at z5), so it fades the
+  // pane as one layer; labels the same settle adds there skip their own fade meanwhile.
+  const LABEL_PANE = 'sky-labels-drift';
+  let _labelPaneFade = null; // timer of the pane fade in flight
+
+  function _revealLayer(layer) {
+    if (!_revealArmed()) return;
+    if (_labelPaneFade != null && layer.options && layer.options.pane === LABEL_PANE) return;
+    GeoUtils.revealLayer(layer);
+  }
+
+  // A timer, not the fade's promise, ends the window: a fade cut short never resolves.
+  function _fadeInLabelPane() {
+    if (_labelPaneFade != null || typeof LayerFade === 'undefined') return;
+    LayerFade.fadePane(_map.getPane(LABEL_PANE), true, LINE_ANIM_DURATION);
+    _labelPaneFade = setTimeout(() => {
+      _labelPaneFade = null;
+    }, LINE_ANIM_DURATION);
+  }
+
+  // Adds a zoom-gated layer; on a settle it fades in, the z4 labels and the DSO canvas through
+  // their panes, everything else element by element.
+  function _addGated(layer, viaLabelPane = false) {
+    _map.addLayer(layer);
+    if (!_revealArmed()) return;
+    if (viaLabelPane) _fadeInLabelPane();
+    else if (typeof layer.eachLayer === 'function') layer.eachLayer(_revealLayer);
+    else if (layer === _dsoCanvas && typeof LayerFade !== 'undefined')
+      LayerFade.fadePane(_map.getPane('dso-canvas'), true, LINE_ANIM_DURATION);
+  }
+
+  // Eases the canvas cutoff toward _cutoffTarget, so the stars a zoom step admits brighten through
+  // the canvas's soft magnitude edge and the ones it drops dim out. Targets are read live each
+  // frame, so a time step mid-ease is still honoured.
+  function _startReveal() {
+    if (_reveal) cancelAnimationFrame(_reveal.raf);
+    const r = (_reveal = {
+      c0: _lastCutoff,
+      c1: _cutoffTarget,
+      a0: _starlightAlpha,
+      t0: 0,
+      raf: 0,
+    });
+
+    // The clock starts on the first frame: the settle's own rebuild runs before it, and timing from
+    // the call would spend part of the ease while nothing paints.
+    const tick = (now) => {
+      if (!r.t0) r.t0 = now;
+      const k = Math.min(1, Math.max(0, (now - r.t0) / LINE_ANIM_DURATION));
+      const e = k * (2 - k); // ease-out
+      _lastCutoff = r.c0 + (_cutoffTarget - r.c0) * e;
+
+      // Paint in this frame: a coalesced redraw would land a frame behind the value.
+      if (_starsLayer && typeof _starsLayer.redrawNow === 'function') _starsLayer.redrawNow();
+      else _redrawCanvas();
+
+      // Starlight alpha moves only across the z4.5–7 dust crossfade; elsewhere the band redraw
+      // would repeat an identical frame.
+      const alpha = r.a0 + (_starlightTarget - r.a0) * e;
+      if (alpha !== _starlightAlpha) {
+        _starlightAlpha = alpha;
+        if (_starlightLayer && typeof _starlightLayer.redraw === 'function') _starlightLayer.redraw();
+      }
+      if (k < 1) {
+        r.raf = requestAnimationFrame(tick);
+        return;
+      }
+      _reveal = null;
+
+      // A falling cutoff kept the dimmer stars attached to paint their fade; release them now. A
+      // rising one attached nothing extra, and a release would repeat the full tile walk.
+      if (_mode === 'off' || !r.held) return;
+      applyStarVisibility(_cutoffTarget);
+      scheduleRefreshViewTiles(_cutoffTarget, _lastGmst);
+    };
+    r.raf = requestAnimationFrame(tick);
+  }
+
+  // A gate that a settle closes fades its layers out before removing them: a class on the map
+  // container takes every matching element to opacity 0, including any the same update adds, and
+  // the removal runs once the fade ends. Reopening the gate mid-fade cancels it.
+  const _gateTimers = { z4: null, z5: null };
+
+  // True while the gate's layers stay on the map to finish fading out.
+  function _holdForFadeOut(gate, layers) {
+    if (_gateTimers[gate] != null) return true;
+    if (!_revealArmed() || prefersReducedMotion()) return false;
+    if (!layers.some((l) => l && _map.hasLayer(l))) return false;
+    const box = _map.getContainer();
+    box.classList.add('sky-gate-out-' + gate);
+    _gateTimers[gate] = setTimeout(() => {
+      _gateTimers[gate] = null;
+      box.classList.remove('sky-gate-out-' + gate);
+      applyZoomVisibility();
+    }, LINE_ANIM_DURATION);
+    return true;
+  }
+
+  function _cancelFadeOut(gate) {
+    if (_gateTimers[gate] == null) return;
+    clearTimeout(_gateTimers[gate]);
+    _gateTimers[gate] = null;
+    _map.getContainer().classList.remove('sky-gate-out-' + gate);
+  }
+
   // Hide secondary elements at low zoom to keep the sky skeleton clean.
   function applyZoomVisibility() {
     const z = _currentZoom;
+    if (z >= 4) _cancelFadeOut('z4');
+    if (z >= 5) _cancelFadeOut('z5');
+    const hold4 =
+      z < 4 &&
+      _holdForFadeOut('z4', [_iauBounds, _iauNames, _iauStarLabels, _cnNames, _cnStarLabels, _starsStarLabels]);
+    const hold5 = z < 5 && _holdForFadeOut('z5', [_dsoLabelLayer, _dsoCanvas]);
+
     // Boundaries: hide at z < 4
     if (_iauBounds) {
-      if (z < 4 && _map.hasLayer(_iauBounds)) _map.removeLayer(_iauBounds);
-      else if (z >= 4 && _mode === 'iau' && !_map.hasLayer(_iauBounds) && !_overlaysSuppressed)
-        _map.addLayer(_iauBounds);
+      if (z < 4 && !hold4 && _map.hasLayer(_iauBounds)) _map.removeLayer(_iauBounds);
+      else if (z >= 4 && _mode === 'iau' && !_map.hasLayer(_iauBounds) && !_overlaysSuppressed) _addGated(_iauBounds);
     }
+
+    // Constellation name labels + star labels: hide at z < 4. They run before the DSO labels, so
+    // a jump that opens both gates fades their shared pane once.
+    for (const [lg, mode] of [
+      [_iauNames, 'iau'],
+      [_iauStarLabels, 'iau'],
+      [_cnNames, 'cn'],
+      [_cnStarLabels, 'cn'],
+      [_starsStarLabels, 'stars'],
+    ]) {
+      if (!lg) continue;
+      if (z < 4 && !hold4 && _map.hasLayer(lg)) _map.removeLayer(lg);
+      else if (z >= 4 && _mode === mode && !_map.hasLayer(lg) && !_overlaysSuppressed) _addGated(lg, true);
+    }
+
     // DSO: hide at z < 5 (both the label layer and the symbol canvas)
     if (_dsoLabelLayer) {
-      if (z < 5 && _map.hasLayer(_dsoLabelLayer)) _map.removeLayer(_dsoLabelLayer);
-      else if (z >= 5 && _mode !== 'off' && !_map.hasLayer(_dsoLabelLayer)) _map.addLayer(_dsoLabelLayer);
+      if (z < 5 && !hold5 && _map.hasLayer(_dsoLabelLayer)) _map.removeLayer(_dsoLabelLayer);
+      else if (z >= 5 && _mode !== 'off' && !_map.hasLayer(_dsoLabelLayer)) _addGated(_dsoLabelLayer);
     }
     if (_dsoCanvas) {
-      if (z < 5 && _map.hasLayer(_dsoCanvas)) _map.removeLayer(_dsoCanvas);
-      else if (z >= 5 && _mode !== 'off' && !_map.hasLayer(_dsoCanvas)) _map.addLayer(_dsoCanvas);
-    }
-    // Constellation name labels + star labels: hide at z < 4
-    if (_iauNames) {
-      if (z < 4 && _map.hasLayer(_iauNames)) _map.removeLayer(_iauNames);
-      else if (z >= 4 && _mode === 'iau' && !_map.hasLayer(_iauNames) && !_overlaysSuppressed) _map.addLayer(_iauNames);
-    }
-    if (_iauStarLabels) {
-      if (z < 4 && _map.hasLayer(_iauStarLabels)) _map.removeLayer(_iauStarLabels);
-      else if (z >= 4 && _mode === 'iau' && !_map.hasLayer(_iauStarLabels) && !_overlaysSuppressed)
-        _map.addLayer(_iauStarLabels);
-    }
-    if (_cnNames) {
-      if (z < 4 && _map.hasLayer(_cnNames)) _map.removeLayer(_cnNames);
-      else if (z >= 4 && _mode === 'cn' && !_map.hasLayer(_cnNames) && !_overlaysSuppressed) _map.addLayer(_cnNames);
-    }
-    if (_cnStarLabels) {
-      if (z < 4 && _map.hasLayer(_cnStarLabels)) _map.removeLayer(_cnStarLabels);
-      else if (z >= 4 && _mode === 'cn' && !_map.hasLayer(_cnStarLabels) && !_overlaysSuppressed)
-        _map.addLayer(_cnStarLabels);
-    }
-    if (_starsStarLabels) {
-      if (z < 4 && _map.hasLayer(_starsStarLabels)) _map.removeLayer(_starsStarLabels);
-      else if (z >= 4 && _mode === 'stars' && !_map.hasLayer(_starsStarLabels) && !_overlaysSuppressed)
-        _map.addLayer(_starsStarLabels);
+      if (z < 5 && !hold5 && _map.hasLayer(_dsoCanvas)) _map.removeLayer(_dsoCanvas);
+      else if (z >= 5 && _mode !== 'off' && !_map.hasLayer(_dsoCanvas)) _addGated(_dsoCanvas);
     }
   }
 
-  // ---- Build / update Leaflet primitives ----
+  // ---- Star Rendering ----
 
-  // PSF sprite cache: each unique glow tint hex maps to one pre-rasterized 64×64
-  // sprite, so many <img> with shared srcs composite far cheaper than unique CSS
-  // gradients. Cache stays small (OKLab tints quantize to ~200-300 unique hex).
+  // One pre-rasterized 64×64 glow sprite per tint hex, shared by every <img> with that tint.
   const PSF_SPRITE_SIZE = 64;
   const _glowSpriteCache = new Map(); // tintHex → dataURL
 
@@ -1416,9 +1509,9 @@ const Sky = (() => {
       cy = cx,
       r = cx;
     const grad = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
-    // All-tint sprite, alpha-driven. Bright stars' SVG core dot (clipped to
-    // white by Lum.coreColor) draws underneath at high alpha and punches
-    // through to provide the white core.
+
+    // Tint-only sprite, alpha-driven; the core dot beneath it (clipped to white by
+    // Lum.coreColor) provides the white centre.
     const [r0, g0, b0] = Lum._parseColor(glowTint);
     const R = Math.round(r0 * 255),
       G = Math.round(g0 * 255),
@@ -1435,8 +1528,7 @@ const Sky = (() => {
     return url;
   }
 
-  // coreCol and coreR retained for signature compat (still used to size the
-  // wrapping element), but the sprite itself is tint-only.
+  // coreCol and coreR are unused: the sprite is tint-only.
   function _makeGlowIcon(coreCol, tint, coreR, glowR, alpha) {
     const url = _getGlowSpriteURL(tint);
     const sz = Math.ceil(glowR * 2);
@@ -1469,19 +1561,16 @@ const Sky = (() => {
     });
   }
 
-  // Construct one star's data entry (canvas-rendered — no marker DOM).
-  // Subsequent canvas redraws read these fields each frame.
-  // baseOpacity NO LONGER cached — canvas-layer calls Lum.coreOpacity
-  // live each redraw so coreFloor changes take effect without reload.
+  // One star's data entry; the canvas layer reads these fields on every redraw (no marker DOM).
+  // Opacity is not cached: the layer calls Lum.coreOpacity live so coreFloor changes apply at once.
   function buildStarEntry(s) {
     const ln = Lum.lnB(s.mag);
     const visualR = Lum.coreRadius(ln);
     const tint = starTint(s);
     const glowTint = starTint(s, (Lum.params && Lum.params.glowChromaScale) || 1.0);
     const glrR = Lum.glareRadius(ln);
-    // Empty arrays / null make all `for (const m of e.copies)` and
-    // `if (e.glowMarkers)` branches in legacy code paths no-op without
-    // requiring those callsites to be touched.
+
+    // copies, glowMarkers and glareMarkers stay empty: entries carry no marker DOM.
     return {
       star: s,
       visualR,
@@ -1530,9 +1619,9 @@ const Sky = (() => {
   function buildStars() {
     if (!_starsLayer) {
       _starsLayer = _createStarsCanvas();
-      // Foreground hit-test bridge for the DSO canvas's priorityHitTest chain
-      // (mirrors map.js's window.__bodyCanvasHitTest): a bright point-source
-      // star should win a click/hover over a diffuse DSO outline behind it.
+
+      // Lets a star win a click or hover over a DSO outline behind it (read by the DSO
+      // canvas's priorityHitTest).
       window.__starCanvasHitTest = (point) =>
         !!(_starsLayer && typeof _starsLayer.hitTest === 'function' && _starsLayer.hitTest(point, 12));
     }
@@ -1543,12 +1632,10 @@ const Sky = (() => {
     if (_starsLayer && typeof _starsLayer.redraw === 'function') _starsLayer.redraw();
   }
 
-  // Factory for the SkyCanvasLayer instance that replaces the SVG
-  // LayerGroup. iterEntries walks tier-0 + tier-1/2 in one shot; getContext
-  // pulls the live cutoff / scale / gmst each redraw.
+  // getContext supplies the live cutoff, scale and gmst on each redraw.
   function _createStarsCanvas() {
     if (typeof SkyCanvasLayer !== 'function' && typeof SkyCanvasLayer !== 'object') {
-      // Fallback to LayerGroup if canvas layer didn't load (shouldn't happen).
+      // Empty LayerGroup stand-in when the canvas layer script did not load.
       console.warn('SkyCanvasLayer unavailable; falling back to LayerGroup');
       return L.layerGroup();
     }
@@ -1566,15 +1653,13 @@ const Sky = (() => {
         scale: _starScale,
         clickMagCutoff: _lastClickCutoff,
       }),
-      // Bodies (sun/moon/planets) are the foreground layer; if one sits under the
-      // click, it owns it. Cross-querying the body canvas here (rather than racing the
-      // shared _skyClickConsumed flag, whose handler order isn't guaranteed) keeps a
-      // star hidden behind the Sun's disc/glow from stealing the click.
+      // A body (sun, moon, planet) under the click owns it. Querying the body canvas here, not
+      // racing the shared _skyClickConsumed flag (handler order is not guaranteed), keeps a star
+      // behind the Sun's disc from stealing the click.
       priorityHitTest: (point) => typeof window.__bodyCanvasHitTest === 'function' && window.__bodyCanvasHitTest(point),
       onBeforeRedraw: (zoom) => {
-        // Lock sprite scale to the zoom the canvas is about to paint at,
-        // including fractional mid-flyTo zooms (zoomend hasn't fired yet). Plain
-        // assignment — the layer is already mid-redraw, so don't kick another pass.
+        // Lock sprite scale to the zoom about to be painted, including fractional mid-flyTo
+        // zooms (zoomend has not fired). Plain assignment: the layer is already mid-redraw.
         _starScale = Lum.zoomScale(zoom);
       },
       onClick: (entry, ev) => {
@@ -1591,8 +1676,8 @@ const Sky = (() => {
         }
         if (_starClickCb) _starClickCb(best);
         showStarPopup(best, ev.latlng);
-        // When the observer compass is active, toggle a great-circle line from
-        // the observer to this star's sub-stellar point. (best.ra is in degrees.)
+
+        // Toggle a great-circle line from the observer to this star's sub-stellar point.
         if (typeof Observer !== 'undefined' && Observer.toggleGreatCircleTo) {
           Observer.toggleGreatCircleTo({
             kind: 'fixed',
@@ -1605,7 +1690,7 @@ const Sky = (() => {
         }
       },
       onContextMenu: (entry, ev) => {
-        // Same click-merge as onClick — prefer brighter co-located star.
+        // Same click-merge as onClick.
         let best = entry.star;
         for (let j = 0; j < _stars.length; j++) {
           const o = _stars[j];
@@ -1616,6 +1701,7 @@ const Sky = (() => {
             break;
           }
         }
+
         // Show "Visible range" context menu and activate on click.
         if (window._showBodyContextMenu) {
           window._showBodyContextMenu(ev, () => {
@@ -1628,13 +1714,11 @@ const Sky = (() => {
     });
   }
 
-  // Live context fields read by the canvas getContext callback. Updated by
-  // update() / applyStarScale / applyStarVisibility.
+  // Live context fields read by the canvas getContext callback.
   let _lastGmst = 0;
   let _lastCutoff = 6;
-  // Separate click-mag cutoff: stars dimmer than this threshold are excluded
-  // from the canvas hit table and become non-interactive at low zoom.
-  // See magCutoffForStarClicks() and Task 13 of the vis-range plan.
+
+  // Stars dimmer than this are excluded from the canvas hit table, so they are not clickable.
   let _lastClickCutoff = 3.0;
 
   function _redrawCanvas() {
@@ -1642,30 +1726,25 @@ const Sky = (() => {
   }
 
   let _starScale = 1;
-  // No-op. Canvas reads scale at redraw time; no per-entry DOM mutation.
-  function _applyScaleToEntry(e, scale) {
-    /* intentionally empty */
-  }
+
+  // No-op: the canvas reads scale at redraw time, so entries need no update.
+  function _applyScaleToEntry(e, scale) {}
 
   function applyStarScale(zoom) {
     const scale = Lum.zoomScale(zoom);
     if (scale === _starScale) return;
     _starScale = scale;
-    // Canvas reads _starScale on next redraw — no need to walk entries.
-    // Legacy _applyScaleToEntry walks are no-ops (copies/glowMarkers empty).
+
+    // The canvas reads _starScale on its next redraw.
     _redrawCanvas();
   }
 
-  // ---- DSO markers ----
-  // Symbol geometry (color, radius, axis ratio, rotation) lives in DsoRender
-  // (dso-render.js), shared with dso-canvas-layer.js so the canvas-drawn
-  // symbol and the DOM label's edge-tracking gap always read the same radius.
-  // Only the labels are built/positioned here — the symbols are drawn on
-  // _dsoCanvas via iterEntries.
+  // ---- Deep-Sky Objects ----
 
-  // Factory for the DsoCanvasLayer instance that replaces the per-DSO
-  // divIcon markers. Mirrors _createStarsCanvas: iterEntries walks the raw
-  // catalog, getContext pulls the live gmst/zoom each redraw.
+  // Symbol geometry comes from DsoRender, shared with dso-canvas-layer.js so the symbol and the
+  // label gap read the same radius. Only labels are built here; _dsoCanvas draws the symbols.
+
+  // iterEntries walks the raw catalog; getContext supplies the live gmst and zoom.
   function _createDsoCanvas() {
     if (typeof DsoCanvasLayer !== 'function' && typeof DsoCanvasLayer !== 'object') {
       console.warn('DsoCanvasLayer unavailable; falling back to LayerGroup');
@@ -1677,16 +1756,13 @@ const Sky = (() => {
         for (let i = 0; i < _dsos.length; i++) cb(_dsos[i]);
       },
       getContext: () => ({ gmst: _lastGmst, zoom: _dsoLiveZoom }),
-      // A foreground layer (body or star) may own this click/hover — yield.
-      // DSOs are diffuse outlines; a bright point source under the same
-      // pixel should win.
+      // Yield to a body or star under the pointer: DSOs are diffuse outlines.
       priorityHitTest: (point) =>
         (typeof window.__bodyCanvasHitTest === 'function' && window.__bodyCanvasHitTest(point)) ||
         (typeof window.__starCanvasHitTest === 'function' && window.__starCanvasHitTest(point)),
       onBeforeRedraw: (zoom) => {
-        // Lock the zoom the canvas is about to paint at, including fractional
-        // mid-flyTo zooms (zoomend hasn't fired yet) — same reasoning as the
-        // star layer's onBeforeRedraw. Plain assignment; already mid-redraw.
+        // Lock the zoom about to be painted, including fractional mid-flyTo zooms.
+        // Plain assignment: the layer is already mid-redraw.
         _dsoLiveZoom = zoom;
       },
       onClick: (d, ev) => {
@@ -1711,23 +1787,20 @@ const Sky = (() => {
         }
       },
     });
-    // Symmetric with window.__bodyCanvasHitTest / __starCanvasHitTest — exposed
-    // for any future foreground layer that needs to yield to a DSO under it.
+
     window.__dsoCanvasHitTest = (point) => !!(typeof layer.hitTest === 'function' && layer.hitTest(point, 12));
     return layer;
   }
 
-  // Live zoom read by the canvas getContext callback; kept separate from
-  // _currentZoom (only refreshed at zoomend) so mid-flyTo redraws use the
-  // exact fractional zoom the canvas is about to paint at.
+  // Live zoom read by getContext. _currentZoom refreshes only at zoomend, so this keeps
+  // mid-flyTo redraws on the exact fractional zoom being painted.
   let _dsoLiveZoom = null;
 
   function _redrawDsoCanvas() {
     if (_dsoCanvas && typeof _dsoCanvas.redraw === 'function') _dsoCanvas.redraw();
   }
 
-  // Builds only the DOM name-label markers; DSO symbols are drawn on
-  // _dsoCanvas (iterEntries walks _dsos directly — no per-symbol marker).
+  // Builds only the DOM name-label markers; _dsoCanvas draws the symbols.
   function buildDSOs() {
     if (_dsoLabelLayer || !_dsos.length) return;
     _dsoLabelLayer = L.layerGroup();
@@ -1744,7 +1817,7 @@ const Sky = (() => {
         });
         return L.marker([0, 0], {
           icon: lblIcon,
-          pane: 'sky-labels',
+          pane: 'sky-labels-drift',
           interactive: false,
           keyboard: false,
         });
@@ -1759,16 +1832,9 @@ const Sky = (() => {
     }
   }
 
-  // Viewport box (with a generous pad) used to drop off-screen DSO labels from
-  // the DOM. Active at every zoom where the DSO layer is visible (z≥5; below that
-  // applyZoomVisibility removes the entire layer). The pad is a multiple of the
-  // viewport SPAN, not a fixed degree count: at low zoom the span approaches 360°
-  // so the box naturally covers the full sky (= no culling), while at high zoom it
-  // stays a tight ~4×4-viewport block. Span-proportional padding also ensures a
-  // fast drag/inertia (the pane only CSS-translates; the set is re-culled on
-  // moveend) never outruns the loaded labels. The symbol layer culls itself
-  // (drawn only within the canvas's own oversized viewport box); this box now
-  // has one consumer — labels.
+  // Viewport box padded by 1.5 spans per side; labels outside it are detached. Span-proportional
+  // padding covers the full sky at low zoom (no culling) and keeps a fast drag from outrunning
+  // the loaded labels (re-culled on moveend). Only labels use it; the symbol canvas culls itself.
   function _dsoCullBox() {
     if (!_map) return null;
     const b = _map.getBounds();
@@ -1782,14 +1848,12 @@ const Sky = (() => {
     };
   }
 
-  // Magnitude cap for DSO labels at each zoom level.
-  // Viewport culling (always on) controls how many labels are attached; this
-  // threshold independently controls label visual density — the two are orthogonal.
-  // At low zoom a large sky fraction is visible, so only the brightest get labels.
+  // Magnitude cap for DSO labels by zoom, independent of viewport culling: at low zoom a large
+  // sky fraction is visible, so only the brightest get labels.
   function _dsoLabelMagMax(zoom) {
-    if (zoom >= 7) return 10; // Cull box kicks in; spatial crowding self-limited.
-    if (zoom >= 6) return 8.0; // ~250 globally, spread across whole sky.
-    return 6.5; // z=5: only the ~30 brightest — a handful per screen.
+    if (zoom >= 7) return 10;
+    if (zoom >= 6) return 8.0;
+    return 6.5;
   }
 
   function updateDSOPositions(gmst) {
@@ -1802,9 +1866,8 @@ const Sky = (() => {
       const raDeg = d.ra * 15;
       const lon0 = wrap180(raDeg - gmst);
 
-      // A label is visible if any of its world-wrap copies falls inside the cull
-      // box; box === null (low zoom) means "always visible". Detaching the rest
-      // from _dsoLabelLayer removes their DOM nodes from Leaflet's transform loop.
+      // A label is visible if any world-wrap copy falls inside the cull box; box === null means
+      // always visible. Detaching the rest removes their DOM nodes from Leaflet's transform loop.
       let visible = !box;
       if (box && d.dec >= box.latMin && d.dec <= box.latMax) {
         for (let k = 0; k < STAR_COPY_OFFSETS.length; k++) {
@@ -1824,9 +1887,7 @@ const Sky = (() => {
         continue;
       }
 
-      // Labels are shown only when the object is bright enough for the current
-      // zoom, preventing crowding at world-view zoom levels where hundreds of
-      // objects are simultaneously on screen.
+      // Labels appear only when the object is bright enough for the current zoom.
       const wantLbl = d.mag == null || d.mag <= lblMagMax;
       if (wantLbl && entry._lblAttached === false) {
         for (const m of entry.lblCopies) _dsoLabelLayer.addLayer(m);
@@ -1836,14 +1897,9 @@ const Sky = (() => {
         entry._lblAttached = false;
       }
 
-      // For sized entries the label must clear the scaled disc edge, not just the
-      // base glyph. DsoRender.drawOpts is the same call the canvas symbol uses to
-      // pick its radius, so the two can never disagree. Applied as marginLeft —
-      // Leaflet implements iconAnchor as a negative margin, so writing the
-      // element's margin directly is equivalent without setIcon's DOM-detach
-      // overhead. The write also auto-corrects after a cull detach+reattach cycle
-      // because _initIcon resets to iconAnchor margins and the next
-      // updateDSOPositions immediately overwrites again.
+      // Sized entries need the label to clear the scaled disc edge; DsoRender.drawOpts gives the
+      // radius the canvas symbol uses. Written as marginLeft (Leaflet's iconAnchor is a negative
+      // margin) to avoid setIcon; each update rewrites it, which also repairs a cull reattach.
       const lblGap = entry._sizedEntry ? DsoRender.drawOpts(_map, d, zoom).r + DsoRender.LABEL_GAP : null;
 
       for (let k = 0; k < STAR_COPY_OFFSETS.length; k++) {
@@ -1872,7 +1928,8 @@ const Sky = (() => {
     const i18nKey = dso.messier ? 'dso.name.M' + parseInt(dso.messier) : null;
     const commonName = i18nKey && _t(i18nKey) !== i18nKey ? _t(i18nKey) : dso.common ? dso.common.split(',')[0] : null;
     const common = commonName ? '<div class="star-ids">' + commonName + '</div>' : '';
-    // Magnitude: append "(B)" when only B-band is available so the reader knows.
+
+    // Append "(B)" when only the B-band magnitude exists.
     const magVal = dso.mag != null ? dso.mag.toFixed(1) + (dso.mb ? ' (B)' : '') : null;
     const magRow = magVal
       ? '<div class="info-row"><span class="label"' +
@@ -1883,7 +1940,8 @@ const Sky = (() => {
         magVal +
         '</span></div>'
       : '';
-    // Size: MajAx × MinAx when both are available; single value otherwise.
+
+    // MajAx × MinAx when both exist, else the major axis alone.
     const sizeVal = dso.size
       ? dso.minAx != null
         ? dso.size.toFixed(1) + '′ × ' + dso.minAx.toFixed(1) + '′'
@@ -1898,7 +1956,8 @@ const Sky = (() => {
         sizeVal +
         '</span></div>'
       : '';
-    // Position angle (only meaningful for elongated objects that have the field).
+
+    // Position angle, present only for elongated objects.
     const paRow =
       dso.pa != null
         ? '<div class="info-row"><span class="label"' +
@@ -1947,9 +2006,8 @@ const Sky = (() => {
       .openOn(_map);
   }
 
-  // ---- Constellation / Xingguan popup ----
-  // Opened by clicking an on-map IAU / xingguan label, or by selecting one from
-  // the search box. `kind` is 'iau' | 'constellation' (IAU) or 'cn' | 'xingguan'.
+  // Opened by clicking an on-map IAU or xingguan label, or by selecting one in the search box.
+  // `kind` is 'iau' | 'constellation' (IAU) or 'cn' | 'xingguan'.
   let _constPopup = null;
   let _constPopupRef = null; // {kind:'iau'|'cn', id, latlng}
   function showConstellationPopup(kind, id, latlng) {
@@ -1962,11 +2020,8 @@ const Sky = (() => {
     let titleHtml,
       subHtml = '';
     if (isIau) {
-      // "Title (Code)" — IAU code (CMi / And / Cyg / …) is the universal
-      // catalog ID, shown as faint inline label. When the localized title
-      // diverges from the Latin name (fr Cygne / es Cisne / zh 天鹅座 etc.),
-      // surface the Latin name as a sub line — it's the canonical astronomical
-      // identifier across all literature.
+      // "Title (Code)": the IAU code (CMi, And, Cyg) is shown as a faint inline label. When the
+      // localized title differs from the Latin name (fr Cygne), the Latin name becomes a sub line.
       titleHtml = title + ' <span class="star-bf">(' + id + ')</span>';
       const norm = (s) => (s || '').replace(/\s+/g, '').toLowerCase();
       if (data.name_la && norm(data.name_la) !== norm(title)) {
@@ -1974,19 +2029,18 @@ const Sky = (() => {
       }
     } else {
       titleHtml = title;
-      // Xingguan: CJK locales (where the title is the native name) show no
-      // sub. Non-CJK shows the *opposite* of the title — if title is the
-      // pinyin (PartA of a "pinyin|meaning" dict value), sub is the localized
-      // meaning (PartB); if title is the localized meaning (dict value with no
-      // pipe), sub is the standard pinyin from names.cn.json.
+
+      // CJK locales show no sub line. Otherwise the sub is the counterpart of the title: the
+      // meaning (PartB of a pinyin-and-meaning dict value) when the title is pinyin, else the
+      // standard pinyin from names.cn.json.
       const isCJK = typeof I18n !== 'undefined' && I18n.isZhOrJa();
       if (!isCJK) {
         const raw = I18N.dicts.cn && I18N.dicts.cn[id];
         const partB = _meaningOf(raw);
         const stdPinyin = data.pinyin;
         const sub = partB || stdPinyin;
-        // Skip sub when it's just the title respaced (e.g. "Xizhong" / "Xi Zhong"),
-        // a common pattern for proper-noun xingguan in our i18n dicts.
+
+        // Skip the sub when it only respaces the title ("Xizhong" / "Xi Zhong").
         const norm = (s) => (s || '').replace(/\s+/g, '').toLowerCase();
         if (sub && norm(sub) !== norm(title)) {
           subHtml = '<div class="star-ids">' + sub + '</div>';
@@ -2040,7 +2094,9 @@ const Sky = (() => {
     _constPopupRef = { kind: k, id, latlng };
   }
 
-  // ---- Segment key for shared-segment detection ----
+  // ---- Shared Segments ----
+
+  // Direction-independent key: endpoints rounded to 0.01° with RA wrapped into [0, 360).
   function segKey(ra1, dec1, ra2, dec2) {
     const a = [((ra1 % 360) + 360) % 360, dec1].map((v) => v.toFixed(2));
     const b = [((ra2 % 360) + 360) % 360, dec2].map((v) => v.toFixed(2));
@@ -2069,13 +2125,14 @@ const Sky = (() => {
     }
   }
 
-  // ---- Line grow/shrink animation ----
+  // ---- Line Animation ----
+
   function prefersReducedMotion() {
     return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   }
 
-  // Inject a CSS rule that hides newly-built paths by classBase, preventing a pre-animation flash.
-  // Returns the <style> element to pass as animateLines' hideStyleEl argument.
+  // Injects a CSS rule hiding newly built paths of classBase, so they do not flash before the
+  // animation. Returns the <style> element to pass as animateLines' hideStyleEl.
   function injectHideRule(classBase) {
     var style = document.createElement('style');
     style.textContent = '.' + classBase + ', .' + classBase + '-shadow { opacity: 0 !important; }';
@@ -2087,7 +2144,6 @@ const Sky = (() => {
     if (el && el.parentNode) el.parentNode.removeChild(el);
   }
 
-  // Persistent line layer visibility helpers
   function hideLines(classBase) {
     if (classBase === 'sky-line-iau') {
       if (!_iauLineHideStyle) _iauLineHideStyle = injectHideRule('sky-line-iau');
@@ -2122,15 +2178,15 @@ const Sky = (() => {
     return paths;
   }
 
-  // Wait one frame so Leaflet's renderer creates SVG <path> elements.
+  // Waits 20 ms so Leaflet's renderer creates the SVG <path> elements.
   function waitFrame() {
     return new Promise(function (resolve) {
       setTimeout(resolve, 20);
     });
   }
 
-  /** Pre-compute and cache getTotalLength() on all SVG paths in a line cache.
-   *  Stored as path._cachedLen so animateLines can skip the expensive call. */
+  // Caches getTotalLength() on every SVG path in a line cache as path._cachedLen, so
+  // animateLines can skip the call.
   function cachePathLengths(cache) {
     for (const [, arr] of cache) {
       for (const entry of arr) {
@@ -2182,7 +2238,6 @@ const Sky = (() => {
       return Promise.resolve();
     }
 
-    // Pass 1: set the start state (dashoffset takes over the hiding).
     items.forEach(function (it) {
       it.path.style.opacity = '';
       it.path.style.transition = 'none';
@@ -2190,9 +2245,10 @@ const Sky = (() => {
       it.path.style.strokeDashoffset = open ? it.len : 0;
     });
 
-    // The CSS hide rule has done its job (paths are now hidden by dashoffset) — remove it.
+    // Dashoffset now hides the paths, so the CSS hide rule can go.
     removeHideRule(hideStyleEl);
 
+    // Force a reflow so the start state commits before the transition begins.
     void items[0].path.ownerSVGElement.getBoundingClientRect();
 
     var dur = (durationMs / 1000).toFixed(3);
@@ -2229,9 +2285,8 @@ const Sky = (() => {
     });
   }
 
-  // Fade all DOM elements in one or more Leaflet layerGroups.
-  // fadeIn=true: opacity 0→1; fadeIn=false: opacity 1→0.
-  // Returns a promise that resolves after the transition completes.
+  // Fades every DOM element in the layerGroups (opacity 0→1 when fadeIn, else 1→0).
+  // The promise resolves after the transition.
   function fadeLayers(layerGroups, fadeIn, durationMs) {
     var els = [];
     layerGroups.forEach(function (lg) {
@@ -2264,7 +2319,9 @@ const Sky = (() => {
     });
   }
 
-  // Compute [lonMin, lonMax] over a set of unwrapped lat/lon arrays.
+  // ---- Constellation Lines and Labels ----
+
+  // [lonMin, lonMax] over rings of unwrapped [lat, lon] points.
   function lonExtent(rings) {
     let lo = +Infinity,
       hi = -Infinity;
@@ -2278,14 +2335,12 @@ const Sky = (() => {
     return [lo, hi];
   }
 
-  // Update the MultiLineString features in `fc` into `layerGroup`, using
-  // `cache` (Map: featureId -> [Polyline,...]) to avoid full rebuilds.
-  // For each sub-line we unwrap longitudes (no antimeridian splits) and
-  // then materialise N copies at k*360° offsets to fill the world-wrap range.
+  // Syncs the MultiLineString features of `fc` into `layerGroup`. `cache` maps feature id to
+  // its {shadow, line} pairs. Each segment is unwrapped (no antimeridian split) and copied at
+  // k*360° offsets to fill the world-wrap range.
   function updateLineFC(fc, layerGroup, cache, gmst, classBase) {
-    // v4-1: feature-level viewport cull. Skip features whose RA/Dec bbox
-    // doesn't intersect viewport — and detach their cached polylines so
-    // they don't keep paying Leaflet SVG _update transform cost.
+    // Skip features whose RA/Dec bbox misses the viewport and detach their cached polylines,
+    // so they stop paying Leaflet's SVG _update cost.
     const vpBox = viewportRaDecBox(gmst);
     for (const f of fc.features) {
       const id = f.id;
@@ -2315,13 +2370,10 @@ const Sky = (() => {
           }
         }
       }
-      // Diff-based pool, not teardown-and-rebuild. A zoom usually only changes the
-      // wrap-copy count by ±1, yet the old "segment count differs → remove all + add
-      // all" path churned thousands of layeradd/layerremove per zoom (each re-fires on
-      // the map, forcing reflows in every layeradd subscriber). Here we reproject the
-      // overlapping pairs in place and add/remove only the surplus/deficit. className
-      // depends only on classBase + the stable feature id, so reused pairs need no
-      // restyle.
+
+      // Diff-based pool: reproject overlapping pairs in place and add or remove only the surplus
+      // or deficit. A zoom changes the wrap-copy count by ±1, and a full rebuild re-fires
+      // layeradd/layerremove for every segment. className is stable per feature: no restyle.
       let arr = cache.get(id);
       if (!arr) {
         arr = [];
@@ -2333,17 +2385,16 @@ const Sky = (() => {
         arr[i].line.setLatLngs(segs[i].latlngs);
         arr[i]._segKey = segs[i].key;
       }
-      // During time playback we keep the original fast path: reproject the overlap
-      // only and let a transient count blip self-heal on the next settle, so a frame
-      // never pays layer add/remove. Off-playback, grow/shrink the pool by the delta.
+
+      // During time playback only the overlap is reprojected; a transient count blip self-heals
+      // on the next settle, so a frame never pays layer add/remove. Otherwise resize the pool.
       if (!_animating) {
         for (let i = arr.length; i < segs.length; i++) {
           const seg = segs[i];
-          // Groove pair: the dark casing is nudged 0.7px up via CSS on the
-          // *-shadow class (style.css), so the incision has a lit lower lip
-          // and a shaded upper lip instead of a symmetric outline.
+
+          // Groove pair: a dark casing under the light line, offset by CSS on the *-shadow class.
           const shadow = L.polyline(seg.latlngs, {
-            pane: 'sky-lines',
+            pane: 'sky-lines-drift',
             className: `${classBase}-shadow`,
             color: '#0e1014',
             weight: 1.8,
@@ -2352,7 +2403,7 @@ const Sky = (() => {
             smoothFactor: 1.2,
           });
           const line = L.polyline(seg.latlngs, {
-            pane: 'sky-lines',
+            pane: 'sky-lines-drift',
             className: `${classBase} ${classBase}-${id}`,
             color: '#dad6ca',
             weight: 1.2,
@@ -2362,6 +2413,8 @@ const Sky = (() => {
           });
           layerGroup.addLayer(shadow);
           layerGroup.addLayer(line);
+          _revealLayer(shadow);
+          _revealLayer(line);
           arr.push({ shadow, line, _isShadowPair: true, _segKey: seg.key });
         }
         for (let i = arr.length - 1; i >= segs.length; i--) {
@@ -2374,7 +2427,7 @@ const Sky = (() => {
   }
 
   function updateBoundsFC(fc, layerGroup, cache, gmst) {
-    // v4-1: feature-level viewport cull (see updateLineFC).
+    // Same feature-level viewport cull as updateLineFC.
     const vpBox = viewportRaDecBox(gmst);
     for (const f of fc.features) {
       const id = f.id;
@@ -2386,22 +2439,21 @@ const Sky = (() => {
         }
         continue;
       }
-      // GeoJSON polygon hierarchy: Polygon = [ring], MultiPolygon = [poly, …].
+
+      // Normalize to a list of polygons.
       const polys = f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry.coordinates;
       const outPolys = [];
       for (const poly of polys) {
-        // Each poly is [outerRing, ...holes]. Transform + unwrap each ring
-        // independently using the OUTER ring's wrap reference, so the holes
-        // stay in the same lon offset as the outer.
+        // Each poly is [outerRing, ...holes]. Rings are unwrapped independently but share one
+        // set of copy offsets, so holes stay at the same longitude offset as the outer ring.
         const transformedRings = poly.map((ring) => unwrapLons(ring.map(([ra, dec]) => subStellar(ra, dec, gmst))));
         const [lo, hi] = lonExtent(transformedRings);
         for (const dLon of wrapOffsets(lo, hi)) {
           outPolys.push(transformedRings.map((r) => shiftLatLngs(r, dLon)));
         }
       }
-      // Diff-based pool (see updateLineFC): reproject overlapping polygons in place,
-      // add/remove only the surplus/deficit, instead of removing all + recreating all
-      // whenever the wrap-copy count shifts on zoom. className is stable per feature.
+
+      // Diff-based pool as in updateLineFC. className is stable per feature.
       let arr = cache.get(id);
       if (!arr) {
         arr = [];
@@ -2411,7 +2463,7 @@ const Sky = (() => {
       for (let i = 0; i < m; i++) arr[i].setLatLngs(outPolys[i]);
       for (let i = arr.length; i < outPolys.length; i++) {
         const p = L.polygon(outPolys[i], {
-          pane: 'sky-bounds',
+          pane: 'sky-bounds-drift',
           className: `sky-bound lyr-const-bounds sky-bound-${id}`,
           color: '#9aa0b8',
           weight: 1.3,
@@ -2423,6 +2475,7 @@ const Sky = (() => {
           interactive: false,
         });
         layerGroup.addLayer(p);
+        _revealLayer(p);
         arr.push(p);
       }
       for (let i = arr.length - 1; i >= outPolys.length; i--) {
@@ -2433,11 +2486,8 @@ const Sky = (() => {
   }
 
   function updateNames(layerGroup, cache, namesObj, gmst, kind) {
-    // IAU: show all 88 (rank ≤ 3), rank 3 styled dimmer via .sky-label-iau-dim.
-    // CN:  show all 312 xingguan, rank 3 (individual xingguan like 五车、南船)
-    //      styled smaller via .sky-label-cn-minor; rank 1–2 (mansions + walls)
-    //      stay at full size.
-    // Sort by rank so higher-priority labels (rank 1) are placed first.
+    // Sorted by rank so rank-1 labels are placed first and win collisions. Rank 3 is styled
+    // dimmer (.sky-label-iau-dim) or smaller (.sky-label-cn-minor) and hidden below zoom 5.
     const ids = Object.keys(namesObj);
     ids.sort((a, b) => (namesObj[a].rank || 1) - (namesObj[b].rank || 1));
 
@@ -2471,13 +2521,12 @@ const Sky = (() => {
         }
         continue;
       }
-      // v4-1+v5: skip only if no wrap copy of the display point lands in
-      // viewport (+pad). Enumerate all wraps — picking only the nearest can
-      // miss labels whose physical position appears in viewport via a
-      // different wrap copy (Pacific viewport bug).
+
+      // Skip only if no wrap copy of the display point lands in the padded viewport. Check every
+      // copy: the nearest one alone misses labels that appear through a different wrap copy.
       if (_map) {
         const bb = _map.getBounds();
-        const pad = 5;
+        const pad = Math.max(5, _viewSlackDeg());
         if (lat < bb.getSouth() - pad || lat > bb.getNorth() + pad) {
           const copies = cache.get(id);
           if (copies) {
@@ -2538,7 +2587,7 @@ const Sky = (() => {
         if (copies) for (const m of copies) layerGroup.removeLayer(m);
         copies = offsets.map((dLon) => {
           const m = L.marker([lat, lon0 + dLon], {
-            pane: 'sky-labels',
+            pane: 'sky-labels-drift',
             icon: L.divIcon({ className: cls, html: `<span>${text}</span>`, iconSize: null }),
             interactive: true,
             keyboard: false,
@@ -2550,7 +2599,10 @@ const Sky = (() => {
           });
           return m;
         });
-        for (const m of copies) layerGroup.addLayer(m);
+        for (const m of copies) {
+          layerGroup.addLayer(m);
+          _revealLayer(m);
+        }
         cache.set(id, copies);
       } else {
         for (let i = 0; i < copies.length; i++) {
@@ -2567,19 +2619,12 @@ const Sky = (() => {
     return placed;
   }
 
-  // Positions are computed at canvas draw time from gmst, not stored on
-  // markers (markers no longer exist). These are kept as no-ops so callers
-  // (update(), refreshViewTiles then-block) don't need changes.
-  function _positionEntry(entry, gmst) {
-    /* no-op */
-  }
+  // No-ops: star positions are computed from gmst at canvas draw time, not stored on markers.
+  function _positionEntry(entry, gmst) {}
 
-  function updateStarPositions(gmst) {
-    /* no-op */
-  }
+  function updateStarPositions(gmst) {}
 
-  // Zoom-adaptive magnitude cutoff for on-map star labels. Keeps the map
-  // legible at low zoom and rewards zoom-in with more named stars.
+  // Magnitude cutoff for star labels by zoom, one magnitude lower in day mode.
   function magCutoffForStarLabels(zoom) {
     let base;
     if (zoom == null || zoom <= 3) base = 2.0;
@@ -2591,6 +2636,7 @@ const Sky = (() => {
     return base;
   }
 
+  // Minimum separation in degrees between placed labels.
   function _labelMinSepDeg(zoom) {
     if (zoom == null || zoom <= 3) return 4;
     if (zoom <= 5) return 2;
@@ -2599,21 +2645,20 @@ const Sky = (() => {
     return 0.1;
   }
 
-  // Render single-star name labels for the current mode. In IAU mode each
-  // labeled star shows its Latin/proper name; in CN mode, its Chinese
-  // xingguan single-star name (skipped silently if dict has no entry).
-  // _stars is sorted brightest-first, so collision suppresses the fainter star.
+  // Single-star name labels by kind: 'stars' proper names, 'iau' Bayer designations, 'cn'
+  // xingguan names. _stars is sorted brightest first, so a collision suppresses the fainter star.
   function updateStarLabels(layerGroup, cache, gmst, kind, namePlaced) {
     const cutoff = magCutoffForStarLabels(_currentZoom);
     const minSep = _labelMinSepDeg(_currentZoom);
     const minSep2 = minSep * minSep;
-    // Viewport culling: only process stars visible on screen (with padding).
+
     const bounds = _map.getBounds();
-    const pad = 5;
+    const pad = Math.max(5, _viewSlackDeg());
     const latMin = bounds.getSouth() - pad,
       latMax = bounds.getNorth() + pad;
     const lngMin = bounds.getWest() - pad,
       lngMax = bounds.getEast() + pad;
+
     // Seed with constellation label positions so star labels yield to them.
     const placed = namePlaced ? namePlaced.slice() : [];
     const wanted = new Set();
@@ -2622,9 +2667,9 @@ const Sky = (() => {
       if (s.mag > cutoff) continue;
       const lon0 = wrap180(s.ra - gmst);
       if (s.dec < latMin || s.dec > latMax) continue;
-      // Snap lon0 to the world copy nearest viewport before culling, so a
-      // star whose k=+1 / k=−1 wrap falls inside the viewport isn't dropped
-      // just because its canonical (-180, 180] lon0 sits in a different copy.
+
+      // Snap lon0 to the world copy nearest the viewport centre before culling, so a star whose
+      // ±1 wrap is in view is not dropped because its canonical lon0 sits in another copy.
       if (lngMax - lngMin < 350) {
         const k = Math.round(((lngMin + lngMax) / 2 - lon0) / 360);
         const wlon0 = lon0 + k * 360;
@@ -2634,8 +2679,8 @@ const Sky = (() => {
       if (kind === 'stars') {
         const isCJK = typeof I18n !== 'undefined' && I18n.isZhOrJa();
         if (isCJK) {
-          name = tStarChinese(s); // full xingguan name (e.g. 河鼓二, 天狼星)
-          if (!name) name = s.proper || null; // fall back to the IAU proper name when there's no xingguan name
+          name = tStarChinese(s); // full xingguan name
+          if (!name) name = s.proper || null; // fall back to the proper name
         } else {
           if (!s.proper) continue;
           name = s.proper;
@@ -2644,7 +2689,8 @@ const Sky = (() => {
         name = kind === 'iau' ? tStarBayer(s) : tStarCnLabel(s);
       }
       if (!name) continue;
-      // Collision check: skip if too close to any brighter star's label
+
+      // Skip if too close to a brighter star's label.
       let collides = false;
       for (let p = 0; p < placed.length; p++) {
         const dLat = s.dec - placed[p].dec;
@@ -2667,11 +2713,10 @@ const Sky = (() => {
       }
       const cls = `sky-label sky-label-star sky-label-star-${kind}${dim ? ` sky-label-star-${kind}-dim` : ''}`;
       const offsets = wrapOffsets(lon0, lon0);
-      // Gap is measured from the glow's outer edge (not the core), so the label
-      // stays clear of the bloom as it grows with zoom. spriteRadii uses the
-      // same _starScale the canvas renders the glow with, so the offset tracks
-      // the actual on-screen glow radius; glow=0 (dim, un-bloomed stars) falls
-      // back to the core radius. Mirrors the body-label gap in map.js.
+
+      // Gap is measured from the glow's outer edge, not the core, so the label clears the bloom
+      // as it grows with zoom. spriteRadii uses the same _starScale as the canvas; glow=0 (dim
+      // stars) falls back to the core radius.
       const GAP = 4;
       const sr = Lum.spriteRadii(s.mag, _starScale);
       const gapX = Math.max(sr.glow, sr.core) + GAP;
@@ -2680,30 +2725,32 @@ const Sky = (() => {
         if (copies) for (const m of copies) layerGroup.removeLayer(m);
         copies = offsets.map((dLon) =>
           L.marker([s.dec, lon0 + dLon], {
-            pane: 'sky-labels',
+            pane: 'sky-labels-drift',
             icon: L.divIcon({
               className: cls,
               html: `<span>${name}</span>`,
               iconSize: null,
-              iconAnchor: [-gapX, 7], // 7 ≈ vertically centre text on the star
+              iconAnchor: [-gapX, 7], // 7 ≈ half the text height
             }),
             interactive: false,
             keyboard: false,
           })
         );
         copies._cls = cls;
-        for (const m of copies) layerGroup.addLayer(m);
+        for (const m of copies) {
+          layerGroup.addLayer(m);
+          _revealLayer(m);
+        }
         cache.set(i, copies);
       } else {
         for (let k = 0; k < copies.length; k++) {
           copies[k].setLatLng([s.dec, lon0 + offsets[k]]);
         }
       }
-      // Re-apply the glow-relative offset every frame: cached markers keep
-      // their creation-time iconAnchor, so on zoom we update the element's
-      // margins directly (Leaflet implements iconAnchor as margins — this is
-      // the same mechanism, minus an expensive setIcon, and doesn't clash with
-      // Leaflet's positioning transform).
+
+      // Cached markers keep their creation-time iconAnchor, so the glow-relative offset is
+      // rewritten every frame as element margins (Leaflet's iconAnchor is a margin); this
+      // avoids setIcon and does not clash with Leaflet's positioning transform.
       for (const m of copies) {
         const el = m.getElement();
         if (el) {
@@ -2712,7 +2759,8 @@ const Sky = (() => {
         }
       }
     }
-    // Purge stars that should no longer have labels (zoom-out / mode switch).
+
+    // Drop labels of stars no longer wanted (zoom-out, mode switch).
     for (const [i, copies] of cache) {
       if (!wanted.has(i)) {
         for (const m of copies) layerGroup.removeLayer(m);
@@ -2721,13 +2769,11 @@ const Sky = (() => {
     }
   }
 
-  // ---- Eye adaptation (replaces old binary sun-angle dimming) ----
   // Smoothed adaptation level A ∈ [0,1]; updated each frame.
   let _adaptA = 0;
   let _lastAdaptTime = 0;
 
   function updateEyeAdaptation(date) {
-    // 1. Compute raw adaptation from sun + moon presence
     let A_sun = 0,
       A_moon = 0;
     let sunRa, sunDec;
@@ -2742,7 +2788,8 @@ const Sky = (() => {
     const g = gmstDeg(date);
     if (sunRa !== undefined) {
       const [sLat, sLon] = subStellar(sunRa, sunDec, g);
-      // Sun in dayside → adaptation.  Use viewport centre distance as proxy.
+
+      // The viewport centre's distance to the sub-solar point stands in for daylight.
       if (_map) {
         const c = _map.getCenter();
         const sep = gcDeg(c.lat, c.lng, sLat, sLon);
@@ -2769,14 +2816,13 @@ const Sky = (() => {
 
     const A_raw = Lum.clamp(0, 1, Math.max(A_sun, 0.6 * A_moon));
 
-    // 2. Exponential smoothing (τ ≈ 500ms)
+    // Exponential smoothing, τ = 500 ms.
     const now = Date.now();
     const dt = _lastAdaptTime ? now - _lastAdaptTime : 500;
     _lastAdaptTime = now;
     const alpha = Math.min(1, dt / 500);
     _adaptA += (A_raw - _adaptA) * alpha;
 
-    // 3. Apply to stars — per-star adaptation factor based on luminosity
     const A = _adaptA;
     let sunSubLat = null,
       sunSubLon = null;
@@ -2785,8 +2831,8 @@ const Sky = (() => {
       sunSubLat = sLat;
       sunSubLon = sLon;
     }
-    // Only writes entry._adaptAf; canvas redraw consumes it. No DOM
-    // touching here — that was the biggest single perf cost at z=10.
+
+    // Writes only entry._adaptAf, which the canvas redraw reads; no DOM access.
     function applyAdaptToEntry(entry) {
       const s = entry.star;
       const lon = wrap180(s.ra - g);
@@ -2805,10 +2851,9 @@ const Sky = (() => {
     return A;
   }
 
-  // ---- Mode switching ----
+  // ---- Mode Switching ----
+
   function ensurePanes() {
-    // Panes are layered z-index'd; bounds at the bottom, lines mid, stars
-    // above, labels on top. Markers (tooltip-divs) live in the labels pane.
     const defs = [
       ['starlight', 510], // diffuse Milky-band underlight, below the point stars
       ['sky-bounds', 505],
@@ -2821,41 +2866,51 @@ const Sky = (() => {
       if (!_map.getPane(name)) {
         _map.createPane(name);
         _map.getPane(name).style.zIndex = String(z);
-        // sky-stars stays 'auto': asteroids.js/comet.js still place interactive
-        // DOM markers there. dso-canvas is 'none' — the canvas handles its own
-        // hit-testing via map-level events (see dso-canvas-layer.js).
+
+        // sky-stars MUST stay 'auto': asteroids.js and comet.js place interactive markers in it.
+        // dso-canvas is 'none': the canvas hit-tests through map-level events.
         _map.getPane(name).style.pointerEvents = name === 'sky-stars' ? 'auto' : 'none';
       }
     }
+
+    // Sky's own lines, boundaries and labels live in a child of each pane. A time step translates
+    // the child (SKY_DRIFT_PANES) while the parent keeps its twilight clip-path still, and
+    // sky-labels also holds asteroid and comet labels, which must not move with the stars.
+    for (const parent of ['sky-lines', 'sky-bounds', 'sky-labels']) {
+      const name = parent + '-drift';
+      if (_map.getPane(name)) continue;
+      _map.createPane(name, _map.getPane(parent));
+
+      // 'auto' keeps the labels in the parent's stacking order while no offset applies.
+      _map.getPane(name).style.zIndex = 'auto';
+    }
+    if (!_drift) _drift = GeoUtils.createSkyDrift(_map, SKY_DRIFT_PANES);
     applyLineOpacity();
     applyBoundsOpacity();
   }
 
-  // Zoom-driven opacity for constellation lines (IAU + CN, shadows included).
-  // At low zoom the full-sky line web crowds the view; fade the entire
-  // sky-lines pane toward the background so stars stay legible. Multiplies
-  // into per-polyline opacity automatically — no per-line iteration needed.
+  // Fades the whole sky-lines pane at low zoom so the full-sky line web does not crowd the stars.
   function lineOpacityForZoom(z) {
     if (z == null || z >= 6) return 1.0;
     if (z <= 3) return 0.4; // 3 is the map's minZoom
     return 0.4 + ((z - 3) / 3) * 0.6;
   }
 
+  // Zoom-ramped pane opacity eases on a zoom settle and snaps on any other call.
+  function _easePaneOpacity(pane, value) {
+    pane.style.transition = _revealArmed() && !prefersReducedMotion() ? `opacity ${LINE_ANIM_DURATION}ms ease-out` : '';
+    pane.style.opacity = String(value);
+  }
+
   function applyLineOpacity() {
     if (!_map) return;
     const pane = _map.getPane('sky-lines');
     if (!pane) return;
-    // Day-mode hiding is handled by clip-path on the sky-lines pane (see
-    // _twilightClippedLabelPanes in map.js) — daylight area is hard-cut, not
-    // faded. This function only controls zoom-driven opacity for the
-    // night-side portion.
-    pane.style.opacity = String(lineOpacityForZoom(_currentZoom));
+
+    _easePaneOpacity(pane, lineOpacityForZoom(_currentZoom));
   }
 
-  // Called from map.js _setDayMode when the white day-veil is toggled.
-  // Re-runs star visibility (mag cutoff dropped 1 in day-mode) + a full
-  // update tick so star labels rebuild with the new cutoff. Line/bounds
-  // panes are clip-pathed by map.js, not opacity-faded here.
+  // Called when the day veil toggles: the day-mode magnitude cutoff changes, so labels rebuild.
   function refreshDayMode() {
     if (!_map || _mode === 'off') return;
     applyStarVisibility(magCutoffForStarMarkers(_currentZoom));
@@ -2864,8 +2919,7 @@ const Sky = (() => {
     }
   }
 
-  // Same idea for constellation boundaries. They're only added at z >= 4 by
-  // applyZoomVisibility; ramp the pane opacity from 0.6 → 1.0 across z=4..6.
+  // Boundaries exist only at z >= 4 (applyZoomVisibility); opacity ramps 0.6 → 1.0 over z=4..6.
   function boundsOpacityForZoom(z) {
     if (z == null || z >= 6) return 1.0;
     if (z <= 4) return 0.6;
@@ -2876,10 +2930,10 @@ const Sky = (() => {
     if (!_map) return;
     const pane = _map.getPane('sky-bounds');
     if (!pane) return;
-    pane.style.opacity = String(boundsOpacityForZoom(_currentZoom));
+    _easePaneOpacity(pane, boundsOpacityForZoom(_currentZoom));
   }
 
-  // Bring up shared star/DSO/meteor layers (used by stars, iau, cn modes).
+  // Layers shared by the stars, iau and cn modes.
   function ensureSharedLayers() {
     buildStars();
     buildDSOs();
@@ -2888,11 +2942,11 @@ const Sky = (() => {
     if (_starlightLayer && !_map.hasLayer(_starlightLayer)) _map.addLayer(_starlightLayer);
     if (!_map.hasLayer(_starsLayer)) _map.addLayer(_starsLayer);
     if (_dsoLabelLayer && !_map.hasLayer(_dsoLabelLayer)) _map.addLayer(_dsoLabelLayer);
-    // Adding the canvas fires onAdd → _reset() → onBeforeRedraw(zoom), which
-    // renders sized DSOs at their true angular size immediately — no separate
-    // "scale on load" step needed even for a direct high-zoom URL load.
+
+    // Adding the canvas fires onAdd → _reset() → onBeforeRedraw(zoom), which draws sized DSOs
+    // at their true angular size at once.
     if (_dsoCanvas && !_map.hasLayer(_dsoCanvas)) _map.addLayer(_dsoCanvas);
-    applyStarScale(_currentZoom); // see R3 init-load fix above
+    applyStarScale(_currentZoom);
     applyStarVisibility(magCutoffForStarMarkers(_currentZoom));
     if (typeof Meteor !== 'undefined' && !Meteor.isOn()) Meteor.addTo(_map);
   }
@@ -2910,12 +2964,12 @@ const Sky = (() => {
     if (!_iauBounds) _iauBounds = L.layerGroup();
     if (!_iauNames) _iauNames = L.layerGroup();
     if (!_iauStarLabels) _iauStarLabels = L.layerGroup();
-    // Lines: persistent on map, visibility via CSS
+
+    // Lines stay on the map; visibility is CSS-driven.
     if (!_map.hasLayer(_iauLines)) _map.addLayer(_iauLines);
-    // Non-line layers: skip if overlays are suppressed by layer conflict
     if (_overlaysSuppressed) return;
-    // z<4: bounds + labels are gated (see applyZoomVisibility). Skip adding them
-    // here so we never add-then-remove on the same tick (avoids flash + churn).
+
+    // z<4: applyZoomVisibility gates bounds and labels; adding them here would flash.
     if (_currentZoom < 4) return;
     if (!_map.hasLayer(_iauBounds)) _map.addLayer(_iauBounds);
     if (!_map.hasLayer(_iauNames)) _map.addLayer(_iauNames);
@@ -2923,15 +2977,15 @@ const Sky = (() => {
   }
 
   function removeIauLayers() {
-    // Lines stay on map (persistent DOM), hidden via CSS
+    // Lines stay on the map, hidden via CSS.
     hideLines('sky-line-iau');
-    // Non-line layers: remove normally (cheap DOM)
+
     if (_iauBounds && _map.hasLayer(_iauBounds)) _map.removeLayer(_iauBounds);
     if (_iauNames && _map.hasLayer(_iauNames)) _map.removeLayer(_iauNames);
     if (_iauStarLabels && _map.hasLayer(_iauStarLabels)) _map.removeLayer(_iauStarLabels);
   }
 
-  /** Fully remove IAU lines from map + clear cache (only for 'off' teardown). */
+  // Only for 'off' teardown; other transitions keep the lines on the map, CSS-hidden.
   function destroyIauLines() {
     removeHideRule(_iauLineHideStyle);
     _iauLineHideStyle = null;
@@ -2944,21 +2998,21 @@ const Sky = (() => {
     if (!_cnLines) _cnLines = L.layerGroup();
     if (!_cnNames) _cnNames = L.layerGroup();
     if (!_cnStarLabels) _cnStarLabels = L.layerGroup();
-    // Lines: persistent on map, visibility via CSS
+
+    // Lines stay on the map; visibility is CSS-driven.
     if (!_map.hasLayer(_cnLines)) _map.addLayer(_cnLines);
-    // Non-line layers: skip if overlays are suppressed by layer conflict
     if (_overlaysSuppressed) return;
-    // z<4: labels are gated (see applyZoomVisibility). Skip adding them here so
-    // we never add-then-remove on the same tick (avoids flash + churn).
+
+    // z<4: applyZoomVisibility gates labels; adding them here would flash.
     if (_currentZoom < 4) return;
     if (!_map.hasLayer(_cnNames)) _map.addLayer(_cnNames);
     if (!_map.hasLayer(_cnStarLabels)) _map.addLayer(_cnStarLabels);
   }
 
   function removeCnLayers() {
-    // Lines stay on map (persistent DOM), hidden via CSS
+    // Lines stay on the map, hidden via CSS.
     hideLines('sky-line-cn');
-    // Non-line layers: remove normally
+
     if (_cnNames && _map.hasLayer(_cnNames)) _map.removeLayer(_cnNames);
     if (_cnStarLabels && _map.hasLayer(_cnStarLabels)) _map.removeLayer(_cnStarLabels);
     removeHideRule(_cnLabelHideStyle);
@@ -2966,7 +3020,7 @@ const Sky = (() => {
     _cnPreloaded = false;
   }
 
-  /** Fully remove CN lines from map + clear cache (only for 'off' teardown). */
+  // Only for 'off' teardown; other transitions keep the lines on the map, CSS-hidden.
   function destroyCnLines() {
     removeHideRule(_cnLineHideStyle);
     _cnLineHideStyle = null;
@@ -2979,36 +3033,34 @@ const Sky = (() => {
   }
 
   async function setMode(mode, opts) {
-    // Two code paths: animated transition (adjacent modes) vs direct-jump fallback;
-    // z<4 label gating must be done in both.
+    // The animated transitions and the direct-jump fallback below both MUST gate z<4 labels.
     var _skipAnim = opts && opts.skipAnim;
     if (mode === _mode) return;
     if (!['off', 'stars', 'iau', 'cn'].includes(mode)) throw new Error(`bad mode: ${mode}`);
-    // URL setView(...,z) updates the map zoom synchronously but fires zoomend
-    // asynchronously; refresh from the live zoom so the z<4 label gate below
-    // doesn't run against a stale construction-time zoom (which would briefly
-    // show then hide labels at z<4 — the "flash" bug).
+
+    // setView(..., z) changes the zoom synchronously but fires zoomend later; read the live
+    // zoom so the z<4 label gate below does not see a stale value.
     if (_map) _currentZoom = _map.getZoom();
     const from = _mode;
     _prevMode = _mode;
     _mode = mode;
     const date = TimeState && TimeState.current ? TimeState.current : new Date();
 
-    // ---- off → stars: show star dots only ----
     if (from === 'off' && mode === 'stars') {
       ensureSharedLayers();
-      // Fade the star-dot canvas (sky-stars pane) in. Works at all zooms incl.
-      // z<4 where labels are gated — gives a real star-point transition there.
+
+      // Star dots fade at every zoom, including z<4 where labels are gated.
       if (!_skipAnim && window.LayerFade) LayerFade.fadePane(_map.getPane('sky-stars'), true);
       if (!_starsStarLabels) _starsStarLabels = L.layerGroup();
       if (!_overlaysSuppressed) _map.addLayer(_starsStarLabels);
       update(date);
       applyZoomVisibility();
       if (!_skipAnim) fadeLayers([_starsStarLabels], true);
-      // Background-preload IAU data and pre-create the IAU line DOM (hidden).
+
+      // Preload IAU data and build its line DOM hidden.
       loadIau().then(function () {
         if (!_iauSegKeys) _iauSegKeys = buildSegKeySet(_linesW);
-        // Pre-create the IAU line layer (hidden).
+
         if (!_iauLines) _iauLines = L.layerGroup();
         hideLines('sky-line-iau');
         if (!_map.hasLayer(_iauLines)) _map.addLayer(_iauLines);
@@ -3019,61 +3071,63 @@ const Sky = (() => {
       return;
     }
 
-    // ---- stars → iau: grow IAU lines ----
     if (from === 'stars' && mode === 'iau') {
-      // Finish the heavy work (load + build DOM) before starting the visible
-      // transition, so a first-switch fetch/parse/build can't steal frames and stutter the fade.
+      // Load and build before the visible transition so first-switch work cannot stutter the fade.
       await loadIau();
       if (!_iauSegKeys) {
         _iauSegKeys = buildSegKeySet(_linesW);
       }
-      // Ensure the IAU lines are CSS-hidden (prevents a pre-animation flash; they may already be on the map).
+
+      // The lines may already be on the map; hide them first to avoid a flash.
       hideLines('sky-line-iau');
       addIauLayers();
       update(date);
       applyZoomVisibility();
-      // Only fade the stars labels out after build completes (no await; runs parallel with the line animation).
+
+      // Not awaited: runs in parallel with the line animation.
       var starsLabelFade =
         !_skipAnim && _starsStarLabels && _map.hasLayer(_starsStarLabels)
           ? fadeLayers([_starsStarLabels], false)
           : Promise.resolve();
       if (!_skipAnim) {
-        // Fade labels/bounds in: set opacity=0 synchronously before the await to avoid a flash.
+        // Start the fade-in before the await so the layers never show at full opacity first.
         fadeLayers([_iauBounds, _iauNames, _iauStarLabels], true);
         await waitFrame();
         const paths = collectPaths(_iauLineCache);
         _animating = true;
-        // animateLines' Pass 1 removes the CSS hide rule itself once it sets dashoffset.
+
         await animateLines(paths, true, undefined, _iauLineHideStyle);
         _iauLineHideStyle = null; // animateLines already removed the <style> element
         _animating = false;
       } else {
-        showLines('sky-line-iau'); // skipAnim: show immediately
+        showLines('sky-line-iau');
       }
-      // Clean up the faded-out stars labels.
+
       starsLabelFade.then(function () {
         if (_starsStarLabels && _map.hasLayer(_starsStarLabels)) _map.removeLayer(_starsStarLabels);
       });
-      // Background-preload all CN layers (lines + labels) so the iau→cn stage is near-zero cost.
+
+      // Preload every CN layer, hidden, so the iau → cn switch starts at once.
       loadCn().then(function () {
-        if (_mode !== 'iau') return; // already switched away — abort the preload
+        if (_mode !== 'iau') return; // already switched away
         if (!_cnSegKeys) _cnSegKeys = buildSegKeySet(_linesC);
         if (!_sharedSegKeys) computeSharedSegments();
         var preGmst = gmstDeg(TimeState.current || new Date());
-        // Pre-create the CN lines (hidden).
+
         if (!_cnLines) _cnLines = L.layerGroup();
         hideLines('sky-line-cn');
         if (!_map.hasLayer(_cnLines)) _map.addLayer(_cnLines);
         updateLineFC(_linesC, _cnLines, _cnLineCache, preGmst, 'sky-line-cn');
         cachePathLengths(_cnLineCache);
-        // Pre-create the CN labels (hidden via a CSS rule).
+
         if (!_cnNames) _cnNames = L.layerGroup();
         if (!_cnStarLabels) _cnStarLabels = L.layerGroup();
         if (!_map.hasLayer(_cnNames)) _map.addLayer(_cnNames);
         if (!_map.hasLayer(_cnStarLabels)) _map.addLayer(_cnStarLabels);
         var cnPlaced = updateNames(_cnNames, _cnNameCache, _namesC, preGmst, 'cn');
         updateStarLabels(_cnStarLabels, _cnStarLabelCache, preGmst, 'cn', cnPlaced);
-        // Hide the CN labels with a single CSS rule (covers all of them, no per-marker walk).
+
+        // One CSS rule hides every CN label without walking the markers.
         if (!_cnLabelHideStyle) {
           var s = document.createElement('style');
           s.textContent = '.sky-label-cn, .sky-label-star-cn { opacity: 0 !important; }';
@@ -3085,10 +3139,8 @@ const Sky = (() => {
       return;
     }
 
-    // ---- iau → cn: shared segments stay, IAU-only shrink, CN-only grow ----
     if (from === 'iau' && mode === 'cn') {
       try {
-        // Ensure the shared data is available (usually already done by preload — returns immediately).
         await loadCn();
         if (!_cnSegKeys) {
           _cnSegKeys = buildSegKeySet(_linesC);
@@ -3099,9 +3151,7 @@ const Sky = (() => {
         const iauOnlyPaths = collectPaths(_iauLineCache, shared, true);
 
         if (_cnPreloaded && !_skipAnim) {
-          // ---- Fast path: preload done, parallel collapse/expand ----
-
-          // Prime the CN-only dashoffset (the CN paths are CSS-hidden, invisible).
+          // Prime the dash state while the CN paths are still hidden.
           var cnOnlyPaths = collectPaths(_cnLineCache, shared, true);
           cnOnlyPaths.forEach(function (p) {
             var len = p._cachedLen || 0;
@@ -3117,7 +3167,7 @@ const Sky = (() => {
             }
           });
 
-          // Hand off the shared segments (done before the animation starts; visually identical, no flash).
+          // Swap the shared segments to the CN copy before animating; they look identical.
           if (shared && shared.size > 0) {
             collectPaths(_cnLineCache, shared).forEach(function (p) {
               p.style.opacity = '';
@@ -3127,27 +3177,23 @@ const Sky = (() => {
             });
           }
           showLines('sky-line-cn');
-          // z<4: gate CN label layers out of the map BEFORE the reveal below, so
-          // removeHideRule + fadeLayers(...,true) act on detached markers (no
-          // flash during the ~380ms animation). At z>=4 the preloaded label
-          // layers are already on the map, so this is a no-op. See applyZoomVisibility.
+
+          // z<4: gate the CN label layers off the map BEFORE the reveal below, so the fade acts
+          // on detached markers. At z>=4 they are already on the map and this is a no-op.
           applyZoomVisibility();
           removeHideRule(_cnLabelHideStyle);
           _cnLabelHideStyle = null;
 
-          // Start every animation together (a single 380ms window).
           _animating = true;
           var iauLabelFade = fadeLayers([_iauBounds, _iauNames, _iauStarLabels], false);
           fadeLayers([_cnNames, _cnStarLabels], true);
           await Promise.all([animateLines(iauOnlyPaths, false), animateLines(cnOnlyPaths, true)]);
           _animating = false;
         } else {
-          // ---- Fallback path: preload incomplete or skipAnim ----
           var iauLabelFade = !_skipAnim
             ? fadeLayers([_iauBounds, _iauNames, _iauStarLabels], false)
             : Promise.resolve();
 
-          // Build the CN layers on the spot.
           if (!_cnLines) _cnLines = L.layerGroup();
           if (!_map.hasLayer(_cnLines)) _map.addLayer(_cnLines);
           hideLines('sky-line-cn');
@@ -3164,7 +3210,7 @@ const Sky = (() => {
 
           var cnOnlyPaths = collectPaths(_cnLineCache, shared, true);
           if (!_skipAnim) {
-            // Hide the CN labels (faded in later).
+            // Hidden until they fade in.
             if (!_cnLabelHideStyle) {
               var s = document.createElement('style');
               s.textContent = '.sky-label-cn, .sky-label-star-cn { opacity: 0 !important; }';
@@ -3172,7 +3218,7 @@ const Sky = (() => {
               _cnLabelHideStyle = s;
             }
             await waitFrame();
-            // Prime the CN-only dashoffset.
+
             cnOnlyPaths.forEach(function (p) {
               var len = p._cachedLen || 0;
               if (!len) {
@@ -3188,7 +3234,6 @@ const Sky = (() => {
             });
           }
 
-          // Hand off the shared segments.
           if (shared && shared.size > 0) {
             collectPaths(_cnLineCache, shared).forEach(function (p) {
               p.style.opacity = '';
@@ -3202,7 +3247,7 @@ const Sky = (() => {
           if (!_skipAnim) {
             removeHideRule(_cnLabelHideStyle);
             _cnLabelHideStyle = null;
-            // Collapse and expand in parallel.
+
             _animating = true;
             fadeLayers([_cnNames, _cnStarLabels], true);
             await Promise.all([animateLines(iauOnlyPaths, false), animateLines(cnOnlyPaths, true)]);
@@ -3212,22 +3257,24 @@ const Sky = (() => {
             _cnLabelHideStyle = null;
           }
         }
-        // Ensure every CN path is visible (off-screen world copies may skip the animation).
+
+        // Off-screen world copies may skip the animation, so force every CN path visible.
         collectPaths(_cnLineCache).forEach(function (p) {
           p.style.opacity = '';
         });
         _cnPreloaded = false;
 
-        // Correct positions after the animation (preloaded positions may be slightly off).
+        // Preloaded positions may be slightly stale.
         update(date);
 
-        // Cleanup: IAU lines stay on the map (CSS-hidden); only the non-line layers are removed.
+        // IAU lines stay on the map (CSS-hidden); only the non-line layers are removed.
         await iauLabelFade;
-        // Reset the IAU paths' inline styles (the shared segments' opacity='0').
+
+        // Clear the opacity 0 set on the shared segments.
         collectPaths(_iauLineCache).forEach(function (p) {
           p.style.opacity = '';
         });
-        hideLines('sky-line-iau'); // CSS-hide the IAU lines
+        hideLines('sky-line-iau');
         if (_iauBounds && _map.hasLayer(_iauBounds)) _map.removeLayer(_iauBounds);
         if (_iauNames && _map.hasLayer(_iauNames)) _map.removeLayer(_iauNames);
         if (_iauStarLabels && _map.hasLayer(_iauStarLabels)) _map.removeLayer(_iauStarLabels);
@@ -3238,10 +3285,8 @@ const Sky = (() => {
       return;
     }
 
-    // ---- cn → stars: shrink CN lines ----
     if (from === 'cn' && mode === 'stars') {
       if (!_skipAnim) {
-        // Fade the CN labels out (in parallel with the line collapse).
         var cnLabelFade = fadeLayers([_cnNames, _cnStarLabels], false);
         await waitFrame();
         const paths = collectPaths(_cnLineCache);
@@ -3250,7 +3295,8 @@ const Sky = (() => {
         _animating = false;
         await cnLabelFade;
       }
-      // CN lines stay on the map (CSS-hidden); after the collapse, reset inline styles and hide.
+
+      // Lines stay on the map CSS-hidden; reset the inline styles left by the collapse.
       collectPaths(_cnLineCache).forEach(function (p) {
         p.style.transition = '';
         p.style.strokeDasharray = '';
@@ -3266,9 +3312,8 @@ const Sky = (() => {
       return;
     }
 
-    // ---- stars → off: hide everything ----
     if (from === 'stars' && mode === 'off') {
-      // Fade the star-dot canvas out alongside the star labels, then teardown.
+      // Star dots fade out with the labels before teardown.
       if (!_skipAnim && window.LayerFade) {
         await Promise.all([
           _starsStarLabels && _map.hasLayer(_starsStarLabels)
@@ -3280,30 +3325,30 @@ const Sky = (() => {
         await fadeLayers([_starsStarLabels], false);
       }
       if (_starsStarLabels && _map.hasLayer(_starsStarLabels)) _map.removeLayer(_starsStarLabels);
-      // Fully remove the persistent line DOM (off = full teardown).
+
+      // Off removes the persistent line DOM entirely.
       destroyIauLines();
       destroyCnLines();
       teardownSharedLayers();
-      // Reset pane opacity (fade-out left it at 0) so the next off→stars cycle
-      // starts clean.
+
+      // The fade-out left the pane at opacity 0; reset it for the next off → stars.
       var _sp = _map.getPane('sky-stars');
       if (_sp) _sp.style.opacity = '';
       return;
     }
 
-    // ---- Fallback for direct setMode calls (e.g. startup setMode('iau')) ----
+    // Direct jumps (e.g. startup setMode('iau')) and non-adjacent transitions end up here.
     if (mode === 'off') {
       if (_starsStarLabels && _map.hasLayer(_starsStarLabels)) _map.removeLayer(_starsStarLabels);
       removeIauLayers();
       removeCnLayers();
-      // Fully remove the persistent line DOM.
+
       destroyIauLines();
       destroyCnLines();
       teardownSharedLayers();
       return;
     }
 
-    // Direct jump to stars/iau/cn from any state
     if (from !== 'off' && from !== 'stars') {
       removeIauLayers();
       removeCnLayers();
@@ -3338,7 +3383,6 @@ const Sky = (() => {
       else _cnLineHideStyle = null;
       _animating = false;
     } else if (!_skipAnim) {
-      // No hide rule — show directly.
       showLines(mode === 'iau' ? 'sky-line-iau' : 'sky-line-cn');
     } else {
       showLines(mode === 'iau' ? 'sky-line-iau' : 'sky-line-cn');
@@ -3355,6 +3399,44 @@ const Sky = (() => {
     else next = 'off';
     setMode(next);
     return next;
+  }
+
+  // ---- Time Steps ----
+
+  // DOM layers Sky builds at one GMST; a time step translates them (GeoUtils.createSkyDrift).
+  // The canvases project at paint time and only repaint.
+  const SKY_DRIFT_PANES = ['sky-lines-drift', 'sky-bounds-drift', 'sky-labels-drift'];
+  let _drift = null;
+
+  // A drifted view matches the stars to the pixel, but the label collider and the label culling
+  // were run for the build; once the time has rested this long, one rebuild makes them exact.
+  const DRIFT_SETTLE_MS = 300;
+  let _lastDriftAt = 0;
+  let _settleTimer = null;
+
+  function _settleDrift() {
+    _settleTimer = null;
+    const wait = DRIFT_SETTLE_MS - (performance.now() - _lastDriftAt);
+    if (wait > 0) {
+      _settleTimer = setTimeout(_settleDrift, wait);
+      return;
+    }
+    if (_drift && _drift.offset() !== 0 && typeof TimeState !== 'undefined') update(TimeState.current);
+  }
+
+  // Time-change entry. Translates the star-fixed DOM layers while the shift stays within reach of
+  // the last build, and rebuilds otherwise; either way the canvases repaint at the new GMST.
+  function step(date) {
+    if (_mode === 'off' || !_starsLayer) return;
+    const gmst = gmstDeg(date);
+    if (!_drift || !_drift.shift(gmst)) {
+      update(date);
+      return;
+    }
+    _updateLive(date, gmst);
+    if (typeof LabelCollider !== 'undefined') LabelCollider.schedule();
+    _lastDriftAt = performance.now();
+    if (!_settleTimer) _settleTimer = setTimeout(_settleDrift, DRIFT_SETTLE_MS);
   }
 
   function update(date) {
@@ -3375,31 +3457,58 @@ const Sky = (() => {
     } else if (_mode === 'stars' && _starsStarLabels) {
       updateStarLabels(_starsStarLabels, _starsStarLabelCache, gmst, 'stars', null);
     }
+    _updateLive(date, gmst);
+    if (_drift) _drift.reset(gmst);
+  }
+
+  // The per-step part of update(): eye adaptation, magnitude cutoff, tile window and the canvas
+  // repaints, which all follow the time and leave the DOM geometry alone.
+  function _updateLive(date, gmst) {
     const A = updateEyeAdaptation(date);
-    // Apply adapted magnitude cutoff
+
     const baseCutoff = magCutoffForStarMarkers(_currentZoom);
-    const adaptedCutoff = Lum.adaptedMagCutoff(baseCutoff, A);
-    applyStarVisibility(adaptedCutoff);
-    scheduleRefreshViewTiles(adaptedCutoff, gmst); // R4.F2
-    // publish live context for canvas redraw + trigger one frame.
-    _lastGmst = gmst;
-    _lastCutoff = adaptedCutoff;
-    _lastClickCutoff = magCutoffForStarClicks(_currentZoom);
-    _redrawCanvas();
-    // gmst rotation moves every DSO's substellar longitude — redraw the symbol
-    // canvas too (updateDSOPositions above only repositions the DOM labels).
-    _redrawDsoCanvas();
+    _cutoffTarget = Lum.adaptedMagCutoff(baseCutoff, A);
 
     // Synthetic starlight underlight: fade out in daylight (A→1) and as per-star
     // Gaia dust takes over at high zoom (Z_GAIA_MIN crossfade), so the two never
     // double-count. Recomputed here and pulled by the layer via getContext.
     const baseAlpha = (Lum.params && Lum.params.starlightAlpha) || 0.45;
     const zoomFade = 1 - Lum.smoothstep(Z_GAIA_MIN - 0.5, Z_GAIA_MIN + 2, _currentZoom || 0);
-    _starlightAlpha = baseAlpha * (1 - A) * zoomFade;
+    _starlightTarget = baseAlpha * (1 - A) * zoomFade;
+
+    // A zoom settle that moves the cutoff a visible step eases the painted values; otherwise they
+    // snap, unless an ease already in flight is carrying them.
+    if (
+      _revealArmed() &&
+      !prefersReducedMotion() &&
+      Math.abs(_cutoffTarget - _lastCutoff) >= REVEAL_MIN_DMAG &&
+      (!_reveal || _reveal.c1 !== _cutoffTarget)
+    )
+      _startReveal();
+    if (!_reveal) {
+      _lastCutoff = _cutoffTarget;
+      _starlightAlpha = _starlightTarget;
+    }
+
+    // Attach for the higher of painted and target cutoffs, so stars fading out stay drawable.
+    const attachCutoff = Math.max(_lastCutoff, _cutoffTarget);
+    if (_reveal && attachCutoff > _cutoffTarget) _reveal.held = true;
+    applyStarVisibility(attachCutoff);
+    scheduleRefreshViewTiles(_cutoffTarget, gmst, attachCutoff, _revealArmed() && !prefersReducedMotion());
+
+    // Publish the live context the canvas redraw reads, then draw one frame.
+    _lastGmst = gmst;
+    _lastClickCutoff = magCutoffForStarClicks(_currentZoom);
+    _redrawCanvas();
+
+    // gmst rotation moves every DSO's substellar longitude — redraw the symbol
+    // canvas too (updateDSOPositions above only repositions the DOM labels).
+    _redrawDsoCanvas();
     if (_starlightLayer && typeof _starlightLayer.redraw === 'function') _starlightLayer.redraw();
   }
 
-  // ---- Star detail panel ----
+  // ---- Star Detail Panel ----
+
   function fmtRA(deg) {
     let h = deg / 15;
     h = ((h % 24) + 24) % 24;
@@ -3441,6 +3550,7 @@ const Sky = (() => {
     try {
       const time = Astronomy.MakeTime(date);
       const observer = new Astronomy.Observer(obs.lat, obs.lng, 0);
+
       // star.ra is in degrees; Horizon wants RA in hours.
       const hor = Astronomy.Horizon(time, observer, star.ra / 15, star.dec, 'normal');
       return { alt: hor.altitude, az: hor.azimuth, observer: obs };
@@ -3449,12 +3559,8 @@ const Sky = (() => {
     }
   }
 
-  function compassDir(az) {
-    const dirs = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];
-    return dirs[Math.round((((az % 360) + 360) % 360) / 22.5) % 16];
-  }
+  // ---- Star Popup ----
 
-  // ---- Hover popup (replaces sidebar-right star detail) ----
   let _starPopup = null;
   let _starPopupStar = null;
 
@@ -3486,17 +3592,12 @@ const Sky = (() => {
     _starPopupStar = null;
   }
 
-  // Build a compact card HTML for the popup. Same field set as the former
-  // sidebar panel — kept under one selector (.sky-star-popup) so layout
-  // adapts to popup width (≤ 300 px) automatically.
   function renderStarCardHTML(star, date) {
     return renderStarPanel(star, date);
   }
 
-  // Primary display name for a star — the title shown on the info card: the Chinese
-  // xingguan name (then a CJK designation) under CJK locales or the `cn` label mode,
-  // the Latin proper/Bayer name otherwise. Exported so other modules (e.g. the
-  // observer's great-circle label) name a star exactly as its card does.
+  // Card title: the Chinese xingguan name (then a CJK designation) under CJK locales or cn mode,
+  // else the Latin name. Exported so other modules label a star exactly as its card does.
   function starDisplayName(star) {
     const isCJK = typeof I18n !== 'undefined' && I18n.isZhOrJa();
     return isCJK || _mode === 'cn' ? tStarChinese(star) || tStarCJKDesig(star) || tStarLatin(star) : tStarLatin(star);
@@ -3508,9 +3609,9 @@ const Sky = (() => {
     const primary = starDisplayName(star);
     const xgSuffix = _mode === 'cn' ? tStarXingguanSuffix(star) : null;
     const showBf = star.bf && (star.proper || tStarChinese(star));
-    // Merge Bayer designation and xingguan alias into a single parenthetical.
-    // Multiple aliases (joined by ，) are split and each converted to pinyin form:
-    //   "Di (7β UMi · 2 Beiji)"  rather than "Di / 2 Northern Pole (7β UMi)"
+
+    // One parenthetical merges the Bayer designation and the xingguan aliases (split on the
+    // fullwidth comma, each shown as pinyin): "Di (7β UMi · 2 Beiji)".
     const xgDisplay = xgSuffix
       ? xgSuffix
           .split('，')
@@ -3534,9 +3635,8 @@ const Sky = (() => {
       star.d != null
         ? `<div class="info-row"><span class="label"${_glossAttr('distance')}>${_t('star.distance')}</span><span class="value">${(star.d * 3.26156).toFixed(2)} ly</span></div>`
         : '';
-    // Absolute magnitude is not stored — derive it from apparent mag and the same
-    // parsec distance the row above uses (M = m − 5·log10 d + 5), so it stays exactly
-    // consistent with HYG's own distance. Only meaningful when distance is known.
+
+    // Absolute magnitude M = m − 5·log10 d + 5, from the same parsec distance; needs a distance.
     const absMagLine =
       star.d != null && Number.isFinite(star.mag)
         ? `<div class="info-row"><span class="label"${_glossAttr('absolute_magnitude')}>${_t('star.absolute_magnitude')}</span><span class="value">${(star.mag - 5 * Math.log10(star.d) + 5).toFixed(2)}</span></div>`
@@ -3583,7 +3683,7 @@ const Sky = (() => {
         <div class="info-block">
           <div class="info-block-title">${_t('star.from_observer')} (${obs.observer.lat.toFixed(2)}°, ${obs.observer.lng.toFixed(2)}°)</div>
           <div class="info-row"><span class="label"${_glossAttr('altitude')}>${_t('star.altitude')}</span><span class="value">${obs.alt.toFixed(1)}° (${visTag})</span></div>
-          <div class="info-row"><span class="label"${_glossAttr('azimuth')}>${_t('star.azimuth')}</span><span class="value">${obs.az.toFixed(1)}° (${compassDir(obs.az)})</span></div>
+          <div class="info-row"><span class="label"${_glossAttr('azimuth')}>${_t('star.azimuth')}</span><span class="value">${obs.az.toFixed(1)}° (${GeoUtils.compassDir(obs.az)})</span></div>
           ${riseSetLines}
         </div>`;
     }
@@ -3591,8 +3691,7 @@ const Sky = (() => {
     const nsLabel = subLat >= 0 ? 'N' : 'S';
     const ewLabel = subLon >= 0 ? 'E' : 'W';
 
-    // Source: HYG catalog (positions/mag) always; Stellarium only in zh, where
-    // the displayed Chinese star name is the sole Stellarium-derived content.
+    // HYG always; Stellarium only under zh, where the Chinese star names come from it.
     const credits = GeoUtils.cardCredits([
       { name: 'HYG Database', url: 'https://github.com/astronexus/HYG-Database' },
       typeof I18n !== 'undefined' && I18n.isZh() ? { name: 'Stellarium', url: 'https://stellarium.org/' } : null,
@@ -3628,42 +3727,53 @@ const Sky = (() => {
       </div>`;
   }
 
-  // ---- Public init ----
+  // ---- Initialisation ----
+
   async function init(map) {
     _map = map;
     _currentZoom = map.getZoom();
     ensurePanes();
-    // Recompute label density on zoom change. Star-label set depends on the
-    // adaptive magnitude cutoff; constellation labels and star positions are
-    // unchanged but re-running update() is cheap enough.
+
+    // The view the last update() was built for. zoomend rebuilds and records it, so the moveend
+    // that Leaflet fires right after at the same view skips a second identical rebuild.
+    let _lastSkyWrapsKey = '';
+
+    // The star-label set depends on the zoom-adaptive magnitude cutoff; zoomend re-runs update().
+    // Star visibility is left to update(): it attaches for the painted cutoff while a zoom-out
+    // fade is still drawing the dimmer stars.
     map.on('zoomend', () => {
       _currentZoom = map.getZoom();
-      applyLineOpacity();
-      applyBoundsOpacity();
-      if (_mode !== 'off') {
-        applyStarScale(_currentZoom);
-        applyStarVisibility(magCutoffForStarMarkers(_currentZoom));
-        applyZoomVisibility();
-        // DSO symbols: the canvas's own bound zoomend → _onZoomEnd → _reset()
-        // already re-rasters at the new zoom (with onBeforeRedraw zoom-sync);
-        // no separate refresh call needed here.
-        if (typeof TimeState !== 'undefined') {
-          update(TimeState.current || new Date());
+      GeoUtils.settling(() => {
+        applyLineOpacity();
+        applyBoundsOpacity();
+        if (_mode !== 'off') {
+          applyStarScale(_currentZoom);
+          applyZoomVisibility();
+          if (typeof TimeState !== 'undefined') {
+            update(TimeState.current || new Date());
+            _lastSkyWrapsKey = GeoUtils.viewportRebuildKey(map);
+          }
         }
-      }
+      });
     });
-    let _lastSkyWrapsKey = '';
+
+    // A pane offset is not scaled by the zoom animation, so a drifted view rebuilds before it.
+    map.on('zoomstart', () => {
+      if (_drift && _drift.offset() !== 0 && typeof TimeState !== 'undefined') update(TimeState.current);
+    });
     map.on('moveend', () => {
       if (_mode !== 'off' && typeof TimeState !== 'undefined') {
         const _wk = GeoUtils.viewportRebuildKey(map);
-        if (_wk === _lastSkyWrapsKey) return;
+
+        // A drifted build covers less of the pan than the bucket allows; covers() says when.
+        if (_wk === _lastSkyWrapsKey && (!_drift || _drift.offset() === 0 || _drift.covers())) return;
         _lastSkyWrapsKey = _wk;
-        update(TimeState.current || new Date());
+        GeoUtils.settling(() => update(TimeState.current || new Date()));
       }
     });
     await loadCore();
-    // If setMode was called before loadCore finished (race with AppState),
-    // stars data was empty. Now it's loaded — rebuild and draw.
+
+    // setMode may run before loadCore finishes, while the star data is still empty; build now.
     if (_mode !== 'off' && _starMarkers.length === 0 && _stars.length > 0) {
       buildStars();
       buildDSOs();
@@ -3671,19 +3781,15 @@ const Sky = (() => {
       if (!_map.hasLayer(_starsLayer)) _map.addLayer(_starsLayer);
       if (_dsoLabelLayer && !_map.hasLayer(_dsoLabelLayer)) _map.addLayer(_dsoLabelLayer);
       if (_dsoCanvas && !_map.hasLayer(_dsoCanvas)) _map.addLayer(_dsoCanvas);
-      // Scale to current zoom BEFORE applying visibility — entries are built
-      // at zS=1; without this, an initial-load at high zoom (e.g. URL ?z=10)
-      // would leave _starScale=1 and dim stars wouldn't gain glow until the
-      // user manually changes zoom.
+
+      // Entries are built at zS=1: scale to the current zoom BEFORE applying visibility.
       applyStarScale(_currentZoom);
       applyStarVisibility(magCutoffForStarMarkers(_currentZoom));
-      // update() below redraws the DSO canvas with the now-populated _dsos
-      // and current gmst/zoom — no separate refresh call needed.
       update(TimeState && TimeState.current ? TimeState.current : new Date());
       applyZoomVisibility();
     }
-    // Labels created during the setMode/loadCore race used an empty dict.
-    // Flush and rebuild so every label gets correct locale text.
+
+    // Labels created before loadCore finished used an empty dictionary; flush and rebuild them.
     {
       function flushInit(cache, lg) {
         if (!lg) return;
@@ -3701,8 +3807,7 @@ const Sky = (() => {
     if (typeof I18n !== 'undefined') {
       I18n.subscribe((loc) => {
         loadLocale(loc).then(() => {
-          // Flush all label caches so update() recreates them with new text.
-          // A textContent patch misses off-screen markers (getElement → null).
+          // Flush, never patch textContent: off-screen markers have no element (getElement → null).
           function flushCache(cache, lg) {
             for (const [, copies] of cache) for (const m of copies) lg.removeLayer(m);
             cache.clear();
@@ -3711,19 +3816,19 @@ const Sky = (() => {
           if (_cnNames) flushCache(_cnNameCache, _cnNames);
           if (_iauStarLabels) flushCache(_iauStarLabelCache, _iauStarLabels);
           if (_cnStarLabels) flushCache(_cnStarLabelCache, _cnStarLabels);
-          // Rebuild labels immediately with new locale text.
+
           if (_mode !== 'off') {
             update(typeof TimeState !== 'undefined' && TimeState.current ? TimeState.current : new Date());
           }
-          // Refresh open star popup with new locale
+
           if (_starPopupStar && _starPopup && _map && _map.hasLayer(_starPopup)) {
             _starPopup.setContent(renderStarCardHTML(_starPopupStar));
           }
-          // Refresh open DSO popup with new locale
+
           if (_dsoPopupData && _dsoPopup && _map && _map.hasLayer(_dsoPopup)) {
             showDSOPopup(_dsoPopupData.dso, _dsoPopupData.latlng);
           }
-          // Refresh open constellation / xingguan popup with new locale
+
           if (_constPopupRef && _constPopup && _map && _map.hasLayer(_constPopup)) {
             const ref = _constPopupRef;
             _constPopupRef = null; // bypass toggle-close
@@ -3732,11 +3837,9 @@ const Sky = (() => {
         });
       });
     }
-    // Refresh the open star popup whenever time changes — its altitude/azimuth
-    // and rise/set fields are time-dependent. renderStarCardHTML defaults its
-    // date to TimeState.current, so re-running it picks up the new instant.
-    // (DSO/constellation popups carry only static catalog data, so they're not
-    // refreshed here.) Content-only: the popup stays anchored at the click point.
+
+    // The open star popup's altitude, azimuth and rise/set depend on time; renderStarCardHTML
+    // defaults to TimeState.current. Content-only: the popup stays anchored at the click point.
     if (typeof TimeState !== 'undefined') {
       TimeState.subscribe(() => {
         if (_starPopupStar && _starPopup && _map && _map.hasLayer(_starPopup)) {
@@ -3744,10 +3847,9 @@ const Sky = (() => {
         }
       });
     }
-    // Warm IAU + CN constellation data during browser idle so the first
-    // interactive stars→iau (and iau→cn) switch hits a parsed cache instead of
-    // blocking the fade on fetch + JSON.parse + bakeFeatureBBoxes (the main
-    // cause of first-switch stutter). Data only — line DOM stays viewport-built.
+
+    // Parse IAU and CN data during idle time so the first stars → iau switch does not block on
+    // fetch and parse. Data only: the line DOM stays viewport-built.
     _scheduleWarmPreload();
     return true;
   }
@@ -3775,18 +3877,21 @@ const Sky = (() => {
     setMode,
     cycleMode,
     getMode: () => _mode,
-    // Current zoom-adaptive naked-eye magnitude cutoff. Exposed so sibling sky
-    // objects (asteroids) fade in and out at the same brightness threshold as
-    // stars of equal magnitude, keeping the layer visually coherent.
+    // The parsed tier-0 catalog (data/sky/stars.json), empty until init has loaded it. Shared
+    // read-only so other modules skip a second download and parse of the same file.
+    getStars: () => _stars,
+    // Zoom-adaptive naked-eye magnitude cutoff.
     starMagCutoff: () => magCutoffForStarMarkers(_currentZoom != null ? _currentZoom : _map && _map.getZoom()),
     update,
+    // Time-change entry: translates the star-fixed DOM layers, or rebuilds when out of reach.
+    step,
     refreshDayMode,
     onStarClick: (cb) => {
       _starClickCb = cb;
     },
     setLocale: async (locale) => {
       await loadLocale(locale);
-      // Flush all label caches so update() recreates them with new text.
+
       function flushCache(cache, lg) {
         for (const [, copies] of cache) for (const m of copies) lg.removeLayer(m);
         cache.clear();
@@ -3808,9 +3913,8 @@ const Sky = (() => {
     showStarPopup,
     showDSOPopup,
     showConstellationPopup,
-    // Live chromaScale / glowChromaScale. Recompute every entry's
-    // cached _tint/_glowTint, drop the sprite cache (whose keys are derived
-    // from those tint hexes), then redraw.
+    // Recompute every entry's cached _tint/_glowTint, then drop the sprite cache (its keys derive
+    // from the tint hexes) and redraw.
     setChromaScale: function (core, glow) {
       if (core !== undefined) Lum.params.chromaScale = core;
       if (glow !== undefined) Lum.params.glowChromaScale = glow;
@@ -3828,8 +3932,7 @@ const Sky = (() => {
         _starsLayer.redraw();
       }
     },
-    // Glare alpha peak. Only the sprite cache needs invalidation —
-    // entry tints unchanged.
+    // Only the sprite cache depends on this; entry tints are unchanged.
     setGlareAlphaPeak: function (v) {
       Lum.params.glareAlphaPeak = v;
       if (_starsLayer && typeof _starsLayer.rebuildSpriteCache === 'function') {
@@ -3837,12 +3940,11 @@ const Sky = (() => {
       }
     },
 
-    // Layer conflict API: hide/restore constellation overlays without changing _mode.
-    // Used by enforceConflicts in map.js when eclipse layer activates.
+    // Layer-conflict API: hide or restore the constellation overlays without changing _mode.
     suppressOverlays: function () {
       _overlaysSuppressed = true;
-      // Use separate conflict CSS rules — independent of setMode's animation hide rules
-      // so that setMode animations removing _iauLineHideStyle don't break suppression.
+
+      // MUST use rules separate from the animation hide rules: setMode removes those.
       if (!_conflictIauHideStyle) {
         _conflictIauHideStyle = document.createElement('style');
         _conflictIauHideStyle.textContent = '.sky-line-iau, .sky-line-iau-shadow { opacity: 0 !important; }';
@@ -3853,7 +3955,7 @@ const Sky = (() => {
         _conflictCnHideStyle.textContent = '.sky-line-cn, .sky-line-cn-shadow { opacity: 0 !important; }';
         document.head.appendChild(_conflictCnHideStyle);
       }
-      // Remove non-line layers from map
+
       if (_iauBounds && _map && _map.hasLayer(_iauBounds)) _map.removeLayer(_iauBounds);
       if (_iauNames && _map && _map.hasLayer(_iauNames)) _map.removeLayer(_iauNames);
       if (_iauStarLabels && _map && _map.hasLayer(_iauStarLabels)) _map.removeLayer(_iauStarLabels);
@@ -3864,7 +3966,7 @@ const Sky = (() => {
 
     restoreOverlays: function () {
       _overlaysSuppressed = false;
-      // Remove the conflict-owned CSS rules
+
       if (_conflictIauHideStyle) {
         _conflictIauHideStyle.remove();
         _conflictIauHideStyle = null;

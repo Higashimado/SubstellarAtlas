@@ -1,11 +1,11 @@
 /** i18n.js — Centralized UI string translation system. */
+
 const I18n = (() => {
+  // Each code MUST equal its URL path segment and its top-level directory name.
   const SUPPORTED = ['zh-Hans', 'zh-Hant', 'en', 'fr', 'es', 'it', 'ja'];
-  const FALLBACK = 'zh-Hans';
-  // zh-Hans is the prefix-less root default, so an explicit choice of it leaves
-  // no URL marker for applyFromURL to re-assert on refresh — a non-Chinese
-  // navigator.language would silently win. Persist the explicit pick so
-  // detectLocale can honor it across reloads regardless of browser language.
+  const FALLBACK = 'zh-Hans'; // fills strings missing from the active dictionary
+
+  // An explicit language pick persists here; detectLocale ranks it above browser language.
   const STORE_KEY = 'substellaratlas.locale';
 
   let _locale = FALLBACK;
@@ -25,10 +25,7 @@ const I18n = (() => {
     return str;
   }
 
-  // Glossary lookup: a single `glossary.<slug>` namespace holding short
-  // encyclopedia-style term definitions, shared across panels and cards so
-  // one concept (magnitude, RA, …) is defined once and reused everywhere.
-  // Returns '' when the slug has no entry (so callers can no-op cleanly).
+  // Definition for `glossary.<slug>`, or '' when the slug has no entry.
   function gloss(slug, params) {
     const key = 'glossary.' + slug;
     let str = _dict[key] ?? _fallbackDict[key];
@@ -41,11 +38,8 @@ const I18n = (() => {
     return str;
   }
 
-  // HTML attribute form of gloss(): returns ` data-gloss="…"` (escaped) for
-  // inlining into a label/th/span open tag, or '' when the slug is unknown. The
-  // leading space lets call sites write `'<span class="label"' + glossAttr('ra') + '>'`.
-  // The custom glossary tooltip (js/glossary-tip.js) reads [data-gloss] and renders
-  // a themed definition card instead of the browser's white native title tooltip.
+  // Escaped ` data-gloss="…"` for an open tag, or '' when the slug is unknown.
+  // The leading space is deliberate: call sites concatenate it straight after the tag name.
   function glossAttr(slug, params) {
     const str = gloss(slug, params);
     if (!str) return '';
@@ -53,8 +47,14 @@ const I18n = (() => {
     return ' data-gloss="' + esc + '"';
   }
 
+  // Bump ?v= whenever any data/i18n/*/ui.json changes, or browsers keep serving the cached copy.
+  // Every reader of ui.json goes through here so one bump reaches all of them.
+  function dictUrl(locale) {
+    return 'data/i18n/' + locale + '/ui.json?v=1';
+  }
+
   async function _loadDict(locale) {
-    const url = 'data/i18n/' + locale + '/ui.json?v=9';
+    const url = dictUrl(locale);
     const resp = await fetch(url);
     if (!resp.ok) throw new Error('i18n load failed: ' + url);
     return resp.json();
@@ -79,13 +79,12 @@ const I18n = (() => {
 
   async function setLocale(locale) {
     if (!SUPPORTED.includes(locale)) return;
-    // Record the intent even before the dict resolves: setLocale is only ever
-    // reached by an explicit act (switcher pick or a /lang/ path), so this is
-    // the user's chosen locale regardless of whether the fetch below succeeds.
+
+    // Stored before the fetch: setLocale is reached only by an explicit pick or a /lang/ path.
     try {
       localStorage.setItem(STORE_KEY, locale);
     } catch (e) {
-      // Private mode or storage disabled — preference just won't persist.
+      // Storage disabled: the preference does not persist.
     }
     if (locale === _locale && _ready) return;
     _locale = locale;
@@ -135,8 +134,8 @@ const I18n = (() => {
     document.querySelectorAll('[data-i18n-aria]').forEach((el) => {
       el.setAttribute('aria-label', t(el.dataset.i18nAria));
     });
-    // Route control name-hints through the themed compact label tooltip
-    // (data-tip, js/glossary-tip.js) instead of the white native title.
+
+    // Name hints use data-tip (js/glossary-tip.js); never set a native title.
     document.querySelectorAll('[data-i18n-title]').forEach((el) => {
       el.dataset.tip = t(el.dataset.i18nTitle);
     });
@@ -147,15 +146,14 @@ const I18n = (() => {
     const urlLang = params.get('lang');
     if (urlLang === 'zh' || urlLang === 'zh-CN') return 'zh-Hans';
     if (urlLang && SUPPORTED.includes(urlLang)) return urlLang;
-    // A previously persisted explicit choice outranks browser language, so a
-    // returning visitor keeps the language they picked even when landing on the
-    // bare root before _writeURL has stamped a /lang/ prefix. An explicit /lang/
-    // path still wins: applyFromURL runs after init and overrides via setLocale.
+
+    // A stored explicit pick outranks browser language; a /lang/ path still overrides it later
+    // through applyFromURL and setLocale.
     try {
       const stored = localStorage.getItem(STORE_KEY);
       if (stored && SUPPORTED.includes(stored)) return stored;
     } catch (e) {
-      // Storage unavailable — fall through to navigator detection.
+      // Storage unavailable: fall through to navigator detection.
     }
     const nav = (navigator.language || '').toLowerCase();
     if (nav.startsWith('zh')) {
@@ -167,11 +165,8 @@ const I18n = (() => {
     if (nav.startsWith('es')) return 'es';
     if (nav.startsWith('it')) return 'it';
     if (nav.startsWith('en')) return 'en';
-    // Unrecognized browser language → English, not the FALLBACK dict locale: a
-    // visitor whose language we don't speak is far more likely to read English
-    // than Chinese, and would otherwise land on a fully-Chinese UI unable to
-    // find the language switcher. (FALLBACK stays zh-Hans only as the string
-    // gap-filler dict, since it is the most complete catalogue.)
+
+    // Unsupported browser languages get English, never FALLBACK.
     return 'en';
   }
 
@@ -187,6 +182,7 @@ const I18n = (() => {
     subscribe,
     detectLocale,
     applyDOM,
+    dictUrl,
     SUPPORTED,
   };
 })();

@@ -1,10 +1,12 @@
 /**
- * app.js — top-level wiring + time-control panel (dark theme A).
+ * app.js — bottom time-control rail (date/time fields, timeline, playback) and app boot.
  */
+
 function bootTimeControl() {
   const tzAnchor = document.getElementById('tc-tz');
   const tzLabel = document.getElementById('tc-tz-label');
   const fieldsBox = document.getElementById('tc-fields');
+
   // Six segmented inputs, keyed by unit. FIELD_ORDER fixes tab / auto-advance
   // order; FIELD_LEN drives the leading-zero pad and the maxlength auto-jump.
   const FIELD_ORDER = ['y', 'mo', 'd', 'h', 'mi', 's'];
@@ -31,11 +33,8 @@ function bootTimeControl() {
   const langAnchor = document.getElementById('tc-lang');
   const langLabel = document.getElementById('tc-lang-label');
 
-  // Dark, keyboard-navigable dropdown replacing a native <select> on the bottom
-  // rail. The rail sits at the screen bottom, so the list opens upward (CSS
-  // bottom:100%). getOptions() runs on every open because timezone labels are
-  // DST-dynamic. Behaviour mirrors the places.js search dropdown (outside-click
-  // dismissal, arrow/enter/escape keys, role=listbox/option).
+  // Keyboard-navigable dropdown for the bottom rail; the list opens upward (CSS bottom:100%).
+  // getOptions() runs on every open because timezone labels are DST-dependent.
   function createRailSelect(anchor, opts) {
     const align = opts.align || 'left';
     let list = null,
@@ -91,13 +90,14 @@ function bootTimeControl() {
         li.addEventListener('mouseenter', () => setHighlight(i));
         list.appendChild(li);
       });
+
       // Append to <body> (fixed-position) rather than inside the anchor: the rail
       // (#time-bar) clips overflow, which would hide an upward-opening child.
       const ar = anchor.getBoundingClientRect();
       list.style.minWidth = ar.width + 'px';
       document.body.appendChild(list);
       anchor.setAttribute('aria-expanded', 'true');
-      // Position: open upward above the anchor, clamped into the viewport.
+
       const lw = list.offsetWidth,
         lh = list.offsetHeight;
       let top = ar.top - 6 - lh;
@@ -149,7 +149,6 @@ function bootTimeControl() {
     window.addEventListener('resize', close);
   }
 
-  // ---- Language Switcher ----
   const LANG_NAMES = {
     'zh-Hans': '简体中文',
     'zh-Hant': '繁體中文',
@@ -177,7 +176,6 @@ function bootTimeControl() {
     });
   }
 
-  // ---- Speed Selector (1x / 10x / 60x / 360x / 3600x) ----
   let currentSpeed = 60;
   function setSpeed(s) {
     currentSpeed = s;
@@ -192,9 +190,7 @@ function bootTimeControl() {
     setSpeed(Number(b.dataset.speed));
   });
 
-  // ---- Timezone Dropdown ----
-  // tz label text is kept current by the display tick (tzOffsetLabel); the list
-  // rebuilds from TimeState.timezones on every open (DST-dependent labels).
+  // Rebuilt from TimeState.timezones on every open because labels are DST-dependent.
   createRailSelect(tzAnchor, {
     align: 'left',
     getOptions: () => TimeState.timezones,
@@ -202,7 +198,6 @@ function bootTimeControl() {
     onSelect: (v) => TimeState.setTimezone(v),
   });
 
-  // ---- Helpers ----
   function tzPartsAt(date) {
     const parts = Intl.DateTimeFormat('en', {
       timeZone: TimeState.timezone,
@@ -231,11 +226,11 @@ function bootTimeControl() {
       timeZoneName: 'shortOffset',
     }).formatToParts(date);
     const name = parts.find((p) => p.type === 'timeZoneName')?.value || 'UTC';
+
     // Normalise "GMT+8" / "GMT-05:30" → "UTC+8" / "UTC-5:30"
     return name.replace(/^GMT/, 'UTC').replace(/^UTC$/, 'UTC+0');
   }
 
-  // ---- Lunar / Moon-Age Label (multilingual) ----
   const _t =
     typeof I18n !== 'undefined'
       ? I18n.t.bind(I18n)
@@ -324,9 +319,8 @@ function bootTimeControl() {
       }
     }
 
-    // en/fr/es: moon age in #tc-lunar, phase name in #tc-phase (separated by the
-    // #tc-phase-dot ·). Splitting them gives each its own hover target — moon-age
-    // gloss on #tc-lunar (refreshDisplay) and the phase gloss on #tc-phase.
+    // Non-zh/ja locales: moon age in #tc-lunar and phase name in #tc-phase, so each has its own
+    // hover target.
     if (!window.SunCalc) return { md: '—', phase: '—' };
     const illum = SunCalc.getMoonIllumination(date);
     const ageDays = Math.round(illum.phase * 29.53);
@@ -335,7 +329,6 @@ function bootTimeControl() {
     return { md, phase: phaseName };
   }
 
-  // ---- Responsive Ticks & Labels ----
   function renderTicksAndLabels() {
     const width = track.clientWidth;
     if (!width) return; // track hidden (collapsed drawer) — re-rendered on expand
@@ -371,8 +364,6 @@ function bootTimeControl() {
     _resizeTimer = setTimeout(renderTicksAndLabels, 150);
   });
 
-  // ---- SunCalc-Driven Scale Rendering ----
-  // Renders night wash (two-end cool gradient) from SunCalc.
   let _lastScaleKey = '';
 
   function pctOfLocalTime(date) {
@@ -395,10 +386,9 @@ function bootTimeControl() {
     const midnightUTC = TimeState.parseISO(midnightISO);
     if (!midnightUTC) return;
 
-    // SunCalc times for this day at the observer location
     const t = SunCalc.getTimes(midnightUTC, obs.lat, obs.lng);
 
-    // ---- Night wash (two-end cool gradient): 0→nightEnd and night→100 ----
+    // Night wash: cool gradient over 0→nightEnd and night→100.
     if (t.nightEnd && !isNaN(t.nightEnd) && t.night && !isNaN(t.night)) {
       const a = pctOfLocalTime(t.nightEnd);
       const b = pctOfLocalTime(t.night);
@@ -410,7 +400,6 @@ function bootTimeControl() {
       scaleWash.style.background = midAlt < -0.314 ? 'rgba(28,40,60,.16)' : 'transparent';
     }
 
-    // ---- Daylight overlay: sample sun altitude every 30 min ----
     const mid0 = midnightUTC.getTime();
     const stops = [];
     const altSamples = [];
@@ -451,7 +440,7 @@ function bootTimeControl() {
     const NS = 'http://www.w3.org/2000/svg';
     for (const seg of segments) {
       const pts = seg.map((p) => {
-        const y = 18 - (Math.min(p.altDeg, 90) / 90) * 13; /* clamp peak to y=5 = band top */
+        const y = 18 - (Math.min(p.altDeg, 90) / 90) * 13; // clamp peak to y=5, the band top
         return `${p.pct.toFixed(2)},${y.toFixed(2)}`;
       });
       const d = `M${pts.join(' L')}`;
@@ -461,7 +450,7 @@ function bootTimeControl() {
     }
   }
 
-  // ---- Cursor Position — single SVG so line and dot share the exact same x ----
+  // One SVG holds line and dot so both share the same x.
   function refreshCursor(date) {
     const p = tzPartsAt(date);
     const frac = (p.h + p.mi / 60 + p.s / 3600) / 24;
@@ -477,7 +466,6 @@ function bootTimeControl() {
       `style="filter:drop-shadow(0 0 3px rgba(176,148,107,0.9)) drop-shadow(0 0 6px rgba(176,148,107,0.6)) drop-shadow(0 0 11px rgba(176,148,107,0.35))"/>`;
   }
 
-  // ---- Slider Drag/Click → set time-of-day within current local day ----
   function setTimeOfDayFromTrack(clientX) {
     const rect = track.getBoundingClientRect();
     const f = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
@@ -515,7 +503,6 @@ function bootTimeControl() {
     scaleDaylight.style.opacity = '0';
   });
 
-  // ---- Display Refresh (subscribes to TimeState) ----
   function syncPlayBtn(isPlaying) {
     playBtn.setAttribute('aria-pressed', String(isPlaying));
     const shape = playBtn.querySelector('.play-shape');
@@ -532,6 +519,7 @@ function bootTimeControl() {
   function refreshDisplay(date) {
     const d = date || TimeState.current;
     const p = tzPartsAt(d);
+
     // Repaint every field except the one being typed in, so the 1 Hz / playback
     // refresh keeps unfocused fields live without clobbering active input.
     FIELD_ORDER.forEach((k) => {
@@ -543,19 +531,18 @@ function bootTimeControl() {
     const lab = lunarLabels(d);
     lunarEl.textContent = lab.md;
     phaseEl.textContent = lab.phase;
-    // Moon-age hover (Western locales only — CJK/ja show a sexagenary-lunar calendar label here,
-    // which is a different concept). Plain text stays in #tc-lunar; the definition
-    // rides on data-gloss (themed card, js/glossary-tip.js).
+
+    // Moon-age hover for non-zh/ja locales only: zh/ja show a lunar-calendar label in #tc-lunar.
+    // The definition rides on data-gloss (themed card, js/glossary-tip.js).
     if (lab.md && typeof I18n !== 'undefined' && !I18n.isZhOrJa()) {
       lunarEl.dataset.gloss = I18n.gloss('moon_age');
     } else {
       lunarEl.removeAttribute('data-gloss');
     }
-    // Hover glossary on the phase label. For zh/ja, the display follows the
-    // lunar-calendar anchor system (day 8 = 上弦 etc.), so the glossary key
-    // must come from the same map (via lab.phaseKey) rather than being
-    // re-derived from the SunCalc fraction, which diverges from the calendar
-    // anchor on boundary days and would produce a name/definition mismatch.
+
+    // For zh/ja the phase label follows lunar-calendar anchors (day 8 = 上弦 = first quarter), so the
+    // glossary key MUST come from lab.phaseKey; re-deriving it from SunCalc diverges on boundary
+    // days and mismatches name and definition.
     const _glossPhaseKey =
       lab.phaseKey ||
       (typeof SunCalc !== 'undefined' && SunCalc.getMoonIllumination && typeof moonPhaseKey === 'function'
@@ -574,7 +561,6 @@ function bootTimeControl() {
   }
   TimeState.subscribe((date) => refreshDisplay(date || TimeState.current));
 
-  // ---- Transient Toast (range / invalid-input feedback) ----
   function showTimeToast(msg) {
     let toast = document.getElementById('time-toast');
     if (!toast) {
@@ -587,20 +573,16 @@ function bootTimeControl() {
     clearTimeout(showTimeToast._t);
     showTimeToast._t = setTimeout(() => toast.classList.remove('visible'), 3500);
   }
-  // Fired whenever any entry point clamps a date to the 2000–2099 window.
-  // (`_t` is the module-scope translation helper declared above.)
+
+  // Fired when any entry point clamps a date to the 2000–2099 window.
   TimeState.onRangeClamp(() => {
     showTimeToast(_t('time.range.limit'));
     syncPlayBtn(TimeState.isPlaying()); // playback may have auto-stopped at the edge
   });
 
-  // ---- Hold-To-Repeat ----
-  // Shared press-and-hold: fire once on pointerdown, then after HOLD_DELAY repeat at
-  // REPEAT_MS until the pointer releases/cancels/leaves. Used by both the time-field
-  // steppers and the bottom-bar jump buttons. `fire(btn)` returning false suppresses
-  // the repeat (one-shot controls like "Now"). Keyboard activation reports detail 0,
-  // so it fires once via click; pointer-driven clicks are ignored since pointerdown
-  // already fired — this keeps keyboard support without double-firing on mouse/touch.
+  // Fire on pointerdown, then repeat every REPEAT_MS after HOLD_DELAY; fire(btn) returning false
+  // suppresses the repeat. Keyboard clicks (detail 0) fire via click; pointer clicks are ignored
+  // because pointerdown already fired.
   const HOLD_DELAY = 400,
     REPEAT_MS = 80;
   function attachHoldRepeat(container, selector, fire) {
@@ -640,7 +622,6 @@ function bootTimeControl() {
     });
   }
 
-  // ---- Jump Buttons (incl. Now) ----
   // Returns false for the one-shot "Now" (and no-op) so attachHoldRepeat won't repeat it.
   function _railJump(jump) {
     if (jump === 'now') {
@@ -675,11 +656,8 @@ function bootTimeControl() {
   const railRow = document.querySelector('.rail-row2');
   if (railRow) attachHoldRepeat(railRow, '.rail-jump[data-jump]', (btn) => _railJump(btn.dataset.jump));
 
-  // ---- Narrow-Screen Drawer: collapse/expand the timeline + extra controls ----
-  // The `.rail-expanded` class only has a visual effect at ≤768px (see the CSS
-  // media block). Collapsed shows just readout + play/Now/language; expanding
-  // reveals the timeline, speed, and all jump buttons. State persists for the
-  // session (mirrors the sidebar panel pattern in js/sidebar.js).
+  // Narrow-screen drawer: css/style.css styles `.rail-expanded` only under max-width 768px.
+  // State persists for the session.
   const RAIL_EXPAND_KEY = 'substellaratlas.railExpanded';
   const timeBar = document.getElementById('time-bar');
   const handleBtn = document.getElementById('tc-handle');
@@ -692,9 +670,9 @@ function bootTimeControl() {
         sessionStorage.setItem(RAIL_EXPAND_KEY, expanded ? '1' : '0');
       } catch (_) {}
     }
-    // The track had zero width while collapsed; force a reflow then re-render the
-    // ticks against its now-real width, and resync --rail-h so the sidebars track
-    // the new bottom inset. (__syncRailHeight may not exist yet at first boot call.)
+
+    // The track had zero width while collapsed: force a reflow, re-render the ticks, and resync
+    // --rail-h. __syncRailHeight may not exist yet at the first boot call.
     if (timeBar) void timeBar.offsetWidth;
     renderTicksAndLabels();
     if (window.__syncRailHeight) window.__syncRailHeight();
@@ -711,10 +689,8 @@ function bootTimeControl() {
     });
   }
 
-  // Touch has no hover, so reveal the drawer tab when the bar itself is touched
-  // (pointerdown anywhere on the rail), then auto-hide after a lull — the handle
-  // is present only when a finger is on the bar, never permanently over the map.
-  // Desktop keeps the CSS :hover reveal; this touch/pen path is purely additive.
+  // Touch has no hover: reveal the drawer tab on pointerdown anywhere on the rail, then auto-hide
+  // after a lull. Desktop keeps the CSS :hover reveal.
   if (timeBar) {
     let _handleHideTimer = null;
     timeBar.addEventListener('pointerdown', (e) => {
@@ -725,7 +701,6 @@ function bootTimeControl() {
     });
   }
 
-  // ---- Play / Pause ----
   playBtn.addEventListener('click', () => {
     if (TimeState.isPlaying()) {
       TimeState.stopPlayback();
@@ -735,7 +710,8 @@ function bootTimeControl() {
       syncPlayBtn(true);
     }
   });
-  // Double-click → "loop tonight" (preserved from previous wiring)
+
+  // Double-click loops tonight: jump to astronomical dusk and play.
   playBtn.addEventListener('dblclick', () => {
     try {
       const obs = window.currentObserverLatLng ||
@@ -753,11 +729,9 @@ function bootTimeControl() {
     }
   });
 
-  // ---- Segmented Date/Time Fields (per-unit input + hover steppers) ----
-  // Assemble the six fields into a local ISO string and route it through the
-  // existing parseISO → setTime → clamp path. Blank fields fall back to the
-  // current value (revert); typed out-of-range values are clamped (day to the
-  // month length), matching the previous single-field behaviour.
+  // Assemble the six fields into a local ISO string and route it through parseISO → setTime →
+  // clamp. Blank fields revert to the current value; out-of-range values are clamped (day to the
+  // month length).
   function _commitFields() {
     const cur = tzPartsAt(TimeState.current);
     const read = (k, lo, hi) => {
@@ -856,7 +830,7 @@ function bootTimeControl() {
     });
   });
 
-  // Delegated stepper press-and-hold (see attachHoldRepeat under Jump Buttons).
+  // Delegated stepper press-and-hold.
   attachHoldRepeat(fieldsBox, '.tc-step', (btn) => _step(btn.dataset.unit, parseInt(btn.dataset.dir, 10)));
 
   // Accessible labels for the fields + steppers (re-applied on locale change).
@@ -875,7 +849,8 @@ function bootTimeControl() {
   _applyFieldAria();
   if (typeof I18n !== 'undefined' && I18n.subscribe) I18n.subscribe(_applyFieldAria);
 
-  // ---- Boot ----
+  // Boot order MUST stay: I18n.init(detectLocale) → initTimezone → applyDOM → initMap →
+  // AppState.applyFromURL → startWatching.
   async function _boot() {
     if (typeof I18n !== 'undefined') {
       await I18n.init(I18n.detectLocale());
@@ -898,14 +873,14 @@ function bootTimeControl() {
     refreshDisplay(TimeState.current);
     if (typeof AppState !== 'undefined') {
       AppState.applyFromURL();
-      // First visit only: default the planets layer on. An empty query string is the
-      // bare-entry signal (the one applyFromURL early-returns on); any permalink carries a
-      // view/time param, so a shared state is honoured verbatim — even one that omits planets.
+
+      // First visit only (empty query string, the bare-entry signal applyFromURL early-returns on):
+      // default the planets layer on. Any permalink carries view/time params and is honoured as is.
       if (!new URLSearchParams(location.search).toString()) {
         AppState.setLayerOn('planets', true);
-        // Keep the drawer setLayerOn opens collapsed at every width — it should expand only
-        // on a real user toggle, not this default-on. Open-then-close in one tick never
-        // flashes; 'auto' leaves manualOverride untouched so a later toggle still opens it.
+
+        // Keep the drawer that setLayerOn opens collapsed at every width; 'auto' leaves
+        // manualOverride untouched so a later toggle still opens it.
         if (typeof Sidebar !== 'undefined') {
           Sidebar.setSidebar('left', false, 'auto');
         }
@@ -916,6 +891,7 @@ function bootTimeControl() {
     function _syncRailHeight() {
       const rail = document.getElementById('time-bar');
       if (rail) document.documentElement.style.setProperty('--rail-h', `${rail.offsetHeight}px`);
+
       // Measure the layer-toggle group's bottom so the sidebars can keep an
       // equal gap above (below the toggle) and below (above the rail).
       const toggle = document.querySelector('.layer-toggle-control');
@@ -929,21 +905,16 @@ function bootTimeControl() {
     window.__syncRailHeight = _syncRailHeight; // for the drawer toggle (_setRailExpanded)
     window.addEventListener('resize', _syncRailHeight);
 
-    // Top-toolbar anti-collision. The search box yields space first and the layer
-    // icons last, because a continuously shrinking box is a gentler loss than an
-    // icon disappearing into a flyout. The rail's Priority+ pass measures against a
-    // CONSTANT reserve holding the search at its FLOOR width, never at its live
-    // width — a live reading would feed the search's own shrinking back into the
-    // icon count and saw back and forth. Reserving the floor is also what defers
-    // icon dropping until the search has actually bottomed out.
+    // Toolbar anti-collision: the search box yields first, layer icons last. The rail's Priority+
+    // pass MUST measure against a CONSTANT reserve holding the search at its FLOOR width; a live
+    // reading feeds the search's shrinking back into the icon count and oscillates.
     function _syncToolbarCompact() {
       // The rail runs first because its right edge is the reference the search
       // width below is derived from.
       if (window.__syncLayerOverflow) window.__syncLayerOverflow();
-      // The search box is right-anchored, so setting its width only moves its LEFT
-      // edge — its right edge is independent of the value we write and therefore
-      // safe to measure against. Pin the left edge a constant GAP from the rail:
-      //   width = searchRight − (railRight + GAP), clamped to [MIN_W, MAX_W].
+
+      // The search box is right-anchored, so its width only moves its LEFT edge; measure its right
+      // edge. width = searchRight − (railRight + GAP), clamped to [MIN_W, MAX_W].
       const root = document.querySelector('.layer-toggle-root');
       const input = document.querySelector('.places-search input');
       if (!root || !input) return;
@@ -953,35 +924,27 @@ function bootTimeControl() {
         MIN_W = 68,
         MAX_W = 420,
         FULL_W = 360;
-      // Measuring the LIVE rail edge is what makes the two stages hand off
-      // seamlessly: once icons do start shedding, the search grows back to meet the
-      // shortened rail and closes the gap that discrete icons cannot fill on their
-      // own. Capped at MAX_W so the box does not balloon on ultra-wide screens;
-      // floored at MIN_W, where the resting box shows just the search glyph and
-      // expands on focus. The cost is that an icon-drop jolts the width by about one
-      // button, eased by `transition: width` — visible only while live-dragging a
-      // desktop window through the narrow band, never on a fixed mobile viewport.
+
+      // Measure the LIVE rail edge so the search grows back to meet the rail as icons shed. MAX_W
+      // stops the box ballooning on ultra-wide screens; at MIN_W it shows only the search glyph.
       const restW = Math.min(MAX_W, Math.max(MIN_W, Math.round(searchRight - railRight - GAP)));
       input.style.setProperty('--search-rest', restW + 'px');
-      // Focus-expand width (compact mode): grow leftward until the box's left edge
-      // meets the rail's LEFT edge, so the expanded search — and its dropdown —
-      // line up flush with the layer toggle rail. Measured, not a hardcoded vw
-      // constant, so it stays exact as the rail inset or control widths change.
+
+      // Focus-expand width (compact mode): grow leftward until the box's left edge meets the
+      // rail's left edge. Measured so it tracks rail inset changes.
       const railLeft = root.getBoundingClientRect().left;
       input.style.setProperty('--search-focus', Math.round(searchRight - railLeft) + 'px');
-      // `.toolbar-compact` means "search is squeezed below full width" — it only
-      // switches the focus-expand behavior to a leftward map overlay. The resting
-      // width itself comes from --search-rest above (no binary snap).
+
+      // `.toolbar-compact` means the search is squeezed below full width; it switches focus-expand
+      // to a leftward map overlay.
       document.documentElement.classList.toggle('toolbar-compact', restW < FULL_W);
     }
     _syncToolbarCompact();
     window.addEventListener('resize', _syncToolbarCompact);
 
-    // Map attribution anti-crowding: the sister-project link is optional chrome, so it
-    // is dropped once the whole row would span more than 2/3 of the viewport. The
-    // decision always measures the row with the link SHOWN (the class is cleared before
-    // reading), because measuring the already-collapsed row would compare a narrower
-    // width against the same threshold and oscillate on every resize tick.
+    // Attribution anti-crowding: drop the sister-project link when the row spans over 2/3 of the
+    // viewport. MUST measure with the link shown (class cleared first); measuring the collapsed
+    // row oscillates on every resize tick.
     function _syncAttrCompact() {
       const row = document.querySelector('.attr-row');
       if (!row) return;
@@ -993,6 +956,7 @@ function bootTimeControl() {
 
     _syncAttrCompact();
     window.addEventListener('resize', _syncAttrCompact);
+
     // Label widths are locale-dependent, so the threshold has to be re-tested on a
     // language switch, not just a resize.
     if (typeof I18n !== 'undefined' && I18n.subscribe) I18n.subscribe(_syncAttrCompact);

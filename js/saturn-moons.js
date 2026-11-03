@@ -1,46 +1,27 @@
 /**
  * saturn-moons.js — Saturncentric positions of the major Saturnian satellites.
  *
- * astronomy-engine has no Saturn-moon analog of JupiterMoons(), so the map carries
- * its own ephemeris: the TASS 1.7 theory (Vienne & Duriez 1995), parsed into
- * data/saturn-moons/tass17.json by tools/build-saturn-moons.mjs. This module loads
- * that table once and evaluates it per frame — a drop-in counterpart to
- * Astronomy.JupiterMoons(t), returning Saturncentric vectors in AU.
+ * Evaluates the TASS 1.7 theory (Vienne & Duriez 1995) from a table the offline builder
+ * parsed into data/saturn-moons/tass17.json. Counterpart to Astronomy.JupiterMoons(t).
+ * Vectors are Saturncentric ecliptic J2000 (not equatorial), in AU.
  *
- * Frame note: the series live in the TASS reference frame; the tass_to_vsop87
- * rotation takes them to the VSOP87 ecliptic-J2000 frame. state() returns ECLIPTIC
- * J2000 (not equatorial) — js/planets.js rotates ECL→EQJ via Astronomy Engine so
- * the obliquity convention matches GeoVector(Saturn) exactly before summing.
- *
- * The evaluator is the exact code validated against JPL Horizons by
- * tools/verify-saturn-moons.mjs (which requires this file directly, so the shipping
- * math is the tested math).
- *
- * Public API (SaturnMoons):
- *   init()            — fetch the table once; resolves when ready (idempotent).
- *   state(time)       — { enceladus:{x,y,z}, … } Saturncentric ecliptic-J2000 AU,
- *                       or null if the table has not loaded yet. `time` is an
- *                       Astronomy Engine time (reads its .tt field).
- *   MOON_KEYS         — render order of the six bright moons.
+ * Public API (SaturnMoons): init(), state(time), MOON_KEYS.
  */
+
 const SaturnMoons = (() => {
   const TWO_PI = 2 * Math.PI;
 
-  // Bright moons rendered by the map, in tass17.json body-index order
-  // (index 0 is Mimas, kept only as a fundamental argument and not returned here).
+  // Render order; tass17.json body index 0 is Mimas, used only as a fundamental argument.
   const MOON_KEYS = ['enceladus', 'tethys', 'dione', 'rhea', 'titan', 'iapetus'];
 
-  // ---- TASS 1.7 Evaluation (pure; shared by browser and verify tool) ----
+  // ---- TASS 1.7 Evaluation ----
 
   function mod2pi(x) {
     return x - TWO_PI * Math.floor(x / TWO_PI);
   }
 
-  // Solve the TASS elliptic motion for one satellite at the evaluated elements,
-  // returning Saturncentric rectangular coordinates in the TASS frame (AU).
+  // Saturncentric rectangular coordinates in the TASS frame (AU), position only.
   // elem = [n, L, K=e·cos ϖ, H=e·sin ϖ, Q=sin(i/2)·cos Ω, P=sin(i/2)·sin Ω].
-  // This is EllipticToRectangularN with dt = 0 (elements already at the target time);
-  // velocity terms are dropped — only the position is needed.
   function ellipticToRectangular(mu, elem) {
     const n = elem[0];
     const a = Math.cbrt(mu / (n * n));
@@ -75,23 +56,20 @@ const SaturnMoons = (() => {
     return [x1 * rtp + y1 * rdg, x1 * rdg + y1 * rtq, (-x1 * elem[5] + y1 * elem[4]) * dwho];
   }
 
-  // Accumulate Σ i[k]·lon[k] — the proper-longitude combination that becomes a term's
-  // argument, encoding the mutual resonances between satellites.
+  // Σ i[k]·lon[k], the proper-longitude combination in a term's argument.
   function argCombo(iCoeffs, lon) {
     let arg = 0;
     for (let k = 0; k < lon.length; k++) arg += iCoeffs[k] * lon[k];
     return arg;
   }
 
-  // Evaluate the whole table at Julian Date (TT) jdTT → Saturncentric ecliptic-J2000
-  // vectors (AU) for the six bright moons.
+  // Evaluates the table at Julian Date (TT) jdTT for the six bright moons.
   function computeState(data, jdTT) {
     const T = jdTT - data.epoch_jd;
     const bodies = data.bodies;
 
-    // Fundamental proper mean longitudes (one per body 0…6): the first multiterm of
-    // each body's longitude series, summed as sines. These drive every other term's
-    // argument, so all seven — including the unrendered Mimas — are required.
+    // Fundamental proper mean longitudes of all seven bodies, Mimas included: they enter
+    // every other term's argument.
     const lon = new Array(bodies.length);
     for (let i = 0; i < bodies.length; i++) {
       const terms = bodies[i].series[1][0].terms;
@@ -115,8 +93,7 @@ const SaturnMoons = (() => {
       }
       elem[0] = body.aam * (1 + acc);
 
-      // series[1] → mean longitude L: first multiterm already summed as lon[b];
-      // remaining multiterms add as sines, plus the secular aam·T.
+      // series[1] → mean longitude L: the first multiterm is lon[b]; the rest add as sines.
       const lonSeries = body.series[1];
       elem[1] += lon[b];
       for (let j = 1; j < lonSeries.length; j++) {
@@ -180,9 +157,7 @@ const SaturnMoons = (() => {
     return _loading;
   }
 
-  // `time` is an Astronomy Engine time; .tt is TT days past J2000. Memoize the last
-  // epoch: each frame asks for all six moons (plus info-card/search lookups), all at
-  // the same instant, so one full evaluation per tick is enough.
+  // `time` is an Astronomy Engine time; .tt is TT days past J2000. Memoize the last epoch.
   let _cacheTT = NaN;
   let _cacheState = null;
 

@@ -3,6 +3,7 @@
  * fetches TLEs from CelesTrak, propagates with SGP4, and draws each track,
  * footprint, and live marker, plus today's visible passes for the sidebar.
  */
+
 const Sat = (() => {
   const GROUPS = [
     {
@@ -12,11 +13,9 @@ const Sat = (() => {
     },
     { key: 'visual', url: 'https://celestrak.org/NORAD/elements/gp.php?GROUP=visual&FORMAT=tle', label: 'Brightest' },
   ];
-  // Curated notable satellites (NORAD id -> {label, type}). Only these are kept;
-  // every other object in the fetched groups is discarded. `type` drives the
-  // info-card title. Extend by adding a line (+ a data source group if needed).
-  // `aliases` are extra search terms (full names / translations) so the search
-  // box can find a satellite by more than its short label.
+
+  // Curated satellites by NORAD id; every other object in the fetched groups is discarded.
+  // `type` selects the info-card title; `aliases` are extra search terms.
   const NOTABLE = {
     25544: {
       label: 'ISS',
@@ -40,15 +39,14 @@ const Sat = (() => {
 
   // Colour semantics: grey(locked) > gold(reflection window) > verdigris(default);
   // hover emphasis is layered on top of whichever base colour applies.
-  const COLOR_DEFAULT = '#5BAA9E'; // verdigris teal — normal/secondary (off-blue, pairs with gold)
-  const COLOR_LIT = '#FFD700'; // gold — sunlight-reflection visibility window
-  const COLOR_LOCKED = '#888888'; // grey — out of TLE trust window
+  const COLOR_DEFAULT = '#5BAA9E'; // verdigris teal, default
+  const COLOR_LIT = '#FFD700'; // gold, sunlight-reflection window
+  const COLOR_LOCKED = '#888888'; // grey, outside TLE trust window
 
   const GROUND_DARK_DEG = -6; // ground "dark enough" = civil twilight
   const BASE_WEIGHT = 1.8;
 
-  // Satellite glyph (reuses the layer-button SVG_SAT three-rectangle shape);
-  // stroke=currentColor so CSS state classes recolour it.
+  // Satellite glyph; stroke=currentColor so CSS state classes recolour it.
   const SAT_ICON_SVG =
     '<span class="sat-ico">' +
     '<svg viewBox="0 0 40 40" width="18" height="18" fill="none" stroke="currentColor" stroke-width="3">' +
@@ -157,11 +155,10 @@ const Sat = (() => {
     };
   }
 
-  // Sun altitude (deg) at a ground point, infinite-sun approximation (same
-  // formula as GeoUtils.sunAltAtPoint but with the subsolar point hoisted out
-  // so we compute it once per frame instead of once per track point).
+  // Sun altitude (deg) at a ground point, infinite-sun approximation. The subsolar point ss is
+  // passed in so it is computed once per frame, not per track point.
   function _sunAltAt(lat, lng, ss) {
-    if (!ss) return 90; // no subsolar info → treat as daylight (never "lit window")
+    if (!ss) return 90; // no subsolar point: treat as daylight
     const sinAlt =
       Math.sin(lat * DEG2RAD) * Math.sin(ss.lat * DEG2RAD) +
       Math.cos(lat * DEG2RAD) * Math.cos(ss.lat * DEG2RAD) * Math.cos((lng - ss.lng) * DEG2RAD);
@@ -196,7 +193,7 @@ const Sat = (() => {
 
   // Adjacent-point continuity unwrap: first point to [-180,180), every later
   // point takes the ±360 representative nearest its predecessor so the track
-  // stays continuous across the antimeridian (mirrors eclipse.js addPolyline).
+  // stays continuous across the antimeridian.
   function _unwrap(points) {
     let prev = null;
     return points.map((p) => {
@@ -242,6 +239,7 @@ const Sat = (() => {
   }
 
   // ---- Hover Emphasis ----
+
   function _emphasize(noradId, on) {
     const grp = _satGroups[noradId];
     if (!grp) return;
@@ -268,7 +266,7 @@ const Sat = (() => {
 
   // Clip a shifted polyline segment to the visible longitude window, returning
   // contiguous in-span sub-polylines (each carrying one extra point past the
-  // boundary so the stroke reaches the viewport edge). Mirrors great-circle-layer.js.
+  // boundary so the stroke reaches the viewport edge).
   function _clipSegToSpan(seg, spanW, spanE) {
     const out = [];
     let cur = null;
@@ -295,10 +293,8 @@ const Sat = (() => {
     _layer.clearLayers();
     _satGroups = {};
 
-    // Viewport longitude cull: at high zoom (viewport < 90°), clip track segments
-    // to the visible window ± one viewport width before adding polylines. Reduces
-    // rendered vertices from ~360 per orbit to a handful, cutting per-frame Leaflet
-    // projection work during playback. Mirrors the pattern in great-circle-layer.js.
+    // Viewport longitude cull: below 90° of view, clip segments to the visible window ± one
+    // viewport width to cut the vertices Leaflet projects per frame.
     const _b = _map.getBounds();
     const _vw = _b.getEast() - _b.getWest();
     const _cull = _vw < 90;
@@ -336,7 +332,6 @@ const Sat = (() => {
         circleFill,
       });
 
-      // Ground track: unwrap → segment by antimeridian + lit-state → draw
       const track = _unwrap(_groundTrack(entry.satrec, eff, ss, thetaH));
       for (const seg of _segmentTrack(track)) {
         const color = locked ? COLOR_LOCKED : seg.lit ? COLOR_LIT : COLOR_DEFAULT;
@@ -352,10 +347,9 @@ const Sat = (() => {
           const subs = _cull ? _clipSegToSpan(shifted, _spanW, _spanE) : [shifted];
           for (const sub of subs) {
             if (sub.length < 2) continue;
-            // Visible track is non-interactive; a transparent fat casing carries the
-            // hover so the comfortable band (not the ~1.8px stroke) triggers it. The
-            // casing stays out of grp.lines so _emphasize never restyles it. Mirrors
-            // the eclipse-curve hit-casing (HitWidths.MIN, js/hit-widths.js).
+
+            // Visible track is non-interactive; a transparent wide casing (HitWidths.MIN) takes
+            // the hover and stays out of grp.lines so _emphasize never restyles it.
             const line = L.polyline(sub, {
               color,
               weight: BASE_WEIGHT,
@@ -379,7 +373,6 @@ const Sat = (() => {
         }
       }
 
-      // Current-position marker (+ wrap copies), clickable + hoverable
       const className = 'sat-marker' + (markerColorClass ? ' ' + markerColorClass : '');
       const html = SAT_ICON_SVG + '<span class="sat-label">' + entry.label + '</span>';
       for (const off of GeoUtils.wrapOffsets(pos.lng, pos.lng)) {
@@ -397,7 +390,6 @@ const Sat = (() => {
         grp.markers.push(marker);
       }
 
-      // Visibility footprint (+ wrap copies), coloured by current lit state
       if (pos.alt) {
         const footprintRadius = EARTH_R * Math.acos(EARTH_R / (EARTH_R + pos.alt)) * 1000;
         const color = locked ? COLOR_LOCKED : curLit ? COLOR_LIT : COLOR_DEFAULT;
@@ -428,20 +420,18 @@ const Sat = (() => {
   }
 
   // ---- Info Card ----
+
   function _infoRow(label, value) {
     return '<tr><td class="label">' + label + '</td><td class="value">' + value + '</td></tr>';
   }
 
-  // Pure builder: the card's HTML for `entry` at `effDate`. Every field
-  // (altitude, velocity, sub-point, observer az/el/range) is time-dependent, so
-  // this is re-run on each time change to keep an open card live. Returns '' if
-  // the satellite can't be propagated at this instant.
+  // Pure builder: the card HTML for `entry` at `effDate`, re-run on every time change so an
+  // open card stays live. Returns '' if the satellite can't be propagated then.
   function _buildSatPopupHTML(entry, effDate, locked) {
     const pos = _propagate(entry.satrec, effDate);
     if (!pos) return '';
     const sr = entry.satrec;
 
-    // Orbital data
     const velocity = pos.posVel.velocity
       ? Math.sqrt(pos.posVel.velocity.x ** 2 + pos.posVel.velocity.y ** 2 + pos.posVel.velocity.z ** 2)
       : null;
@@ -455,12 +445,9 @@ const Sat = (() => {
     if (inclDeg != null) orbit += _infoRow(_t('sat.inclination'), inclDeg.toFixed(1) + '°');
     if (sr.ecco != null) orbit += _infoRow(_t('sat.eccentricity'), sr.ecco.toFixed(4));
 
-    // Identifiers (COSPAR only — NORAD id dropped to declutter the card)
     let ids = '';
     if (sr.intldesg && String(sr.intldesg).trim()) ids += _infoRow(_t('sat.cospar'), String(sr.intldesg).trim());
 
-    // Sub-satellite point — own block, mirroring the star card's substellar block
-    // (title + latitude/longitude rows in DMS with hemisphere letters).
     const subNS = pos.lat >= 0 ? 'N' : 'S';
     const subEW = pos.lng >= 0 ? 'E' : 'W';
     const subBlock =
@@ -472,9 +459,7 @@ const Sat = (() => {
       _infoRow(_t('sat.longitude'), GeoUtils.fmtDMS(pos.lng) + ' ' + subEW) +
       '</table></div>';
 
-    // From observer (only when a location is set) — aligned with the star card's
-    // Visibility block: title carries observer coords, elevation carries the
-    // above/below tag, azimuth carries the compass direction. No separate horizon row.
+    // Observer block, only when a location is set. Elevation is geometric (no refraction).
     let observerBlock = '';
     const obs = window.currentObserverLatLng;
     if (obs && pos.posVel.position) {
@@ -506,7 +491,7 @@ const Sat = (() => {
         '</table></div>';
     }
 
-    // Locked note (only when outside the TLE trust window). Epoch/age rows dropped.
+    // Shown only outside the TLE trust window.
     const lockedNote = locked ? '<p class="chart-note">ⓘ ' + _t('sat.locked_note') + '</p>' : '';
 
     const html =
@@ -606,10 +591,8 @@ const Sat = (() => {
     });
   }
 
-  // All above-horizon passes during the observer-timezone calendar day of `date`,
-  // each tagged with its sunlight-reflection-visible sub-window (if any). Cached
-  // by (day, observer, newest-epoch) so dragging the minute slider within a day
-  // doesn't re-scan. Returns [] when stale (current time outside any trust window).
+  // Above-horizon passes during the observer-timezone calendar day of `date`, each with its
+  // reflection-visible sub-window if any. Cached by (day, observer, newest epoch); [] when stale.
   function getDayPasses(lat, lng, date) {
     if (!_satrecs.length || !_valid) return [];
     if (lat == null || lng == null) return [];
@@ -678,6 +661,7 @@ const Sat = (() => {
     requestAnimationFrame(() => {
       _rafPending = false;
       _render(TimeState.current);
+
       // Keep an open satellite card in sync: refresh its (fast-changing) content
       // and slide it to the new sub-point, preserving the world copy it opened in.
       if (_popup && _popupEntry && _popupBuilder && _map.hasLayer(_popup)) {
@@ -699,6 +683,7 @@ const Sat = (() => {
         const entries = await _fetchTLE(group);
         collected.push(...entries);
       }
+
       // Keep only curated notable satellites; dedup by NORAD id (ISS appears in
       // both the stations and visual groups).
       const seen = new Set();
@@ -740,6 +725,7 @@ const Sat = (() => {
     if (!_unsub && typeof TimeState !== 'undefined') {
       _unsub = true;
       TimeState.subscribe(_onTimeChange);
+
       // Refresh an open card's labels when the locale changes (content otherwise
       // only rebuilds on time change).
       if (typeof I18n !== 'undefined') {
@@ -750,6 +736,7 @@ const Sat = (() => {
         });
       }
     }
+
     // Layer just turned on (or reopened): surface its sidebar section now,
     // rather than waiting for the next time tick to re-render.
     _refreshSidebar();
@@ -757,6 +744,7 @@ const Sat = (() => {
 
   function removeFrom(map) {
     if (_layer && map.hasLayer(_layer)) map.removeLayer(_layer);
+
     // Layer off: drop its sidebar section immediately (satSection() gates on
     // isOn()), instead of lingering until the next tick.
     _refreshSidebar();

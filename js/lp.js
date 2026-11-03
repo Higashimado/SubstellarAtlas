@@ -1,12 +1,13 @@
 /**
- * lp.js — Light pollution data extraction from Lorenz binary tiles.
- * Each 5deg x 5deg tile has 600x600 grid points (1/120deg resolution).
- * Data is stored as gzip-compressed Int8 deltas.
+ * lp.js — Light pollution lookup from Lorenz binary tiles.
+ *
+ * Each 5°×5° tile holds 600×600 grid points (1/120° step) as gzip-compressed Int8 deltas.
  */
+
 const LightPollution = (() => {
   const BINARY_BASE = 'https://djlorenz.github.io/astronomy/binary_tiles';
 
-  // LP Zone thresholds (brightness ratio)
+  // Zone bounds as a brightness ratio.
   const ZONES = [
     { zone: '0', min: 0, max: 0.01, color: '#000000' },
     { zone: '1a', min: 0.01, max: 0.06, color: '#222222' },
@@ -25,11 +26,23 @@ const LightPollution = (() => {
     { zone: '7b', min: 46.77, max: Infinity, color: '#f2f2f2' },
   ];
 
-  // Tile cache: key `${tileX}_${tileY}_${year}` → ungzipped Int8Array.
-  // Caching the raw tile (not a single decoded point) lets sampleAt serve any
-  // coordinate within that 5°×5° tile on subsequent mouse-moves without a round-trip.
+  // Years the atlas publishes, oldest first.
+  const YEARS = [2016, 2020, 2022, 2023, 2024, 2025];
+
+  // The atlas year for a date: the latest one published in or before its year, the first one for
+  // any earlier date.
+  function yearFor(date) {
+    const y = date.getUTCFullYear();
+    let pick = YEARS[0];
+    for (const yr of YEARS) if (yr <= y) pick = yr;
+    return pick;
+  }
+
+  // Key `${tileX}_${tileY}_${year}` → ungzipped Int8Array of the whole tile.
   const _tileCache = new Map();
-  const _tilePending = new Set();
+
+  // Key → callbacks awaiting the tile's single in-flight download.
+  const _tileWaiters = new Map();
 
   function mod(n, m) {
     return ((n % m) + m) % m;
@@ -56,8 +69,7 @@ const LightPollution = (() => {
     return 22.0 - 2.5 * Math.log10(1.0 + br);
   }
 
-  // Decode one point from a cached tile's Int8Array by cumulative delta sum.
-  // ix and iy are 1-based grid indices (1..600). Cost: O(ix + iy) ≈ O(1200).
+  // Decode one point by summing deltas; ix and iy are 1-based grid indices (1..600).
   function _valueAt(data, ix, iy) {
     const firstNumber = 128 * data[0] + data[1];
     let change = 0;
@@ -78,19 +90,49 @@ const LightPollution = (() => {
     return { lat, lng, outOfBounds: false, ratio, mpsas, zone: zi.zone, zoneColor: zi.color, year };
   }
 
-  function _tileCoords(lat, lng) {
-    const lonFromDateLine = mod(lng + 180.0, 360.0);
-    const latFromStart = lat + 65.0;
-    const tileX = Math.floor(lonFromDateLine / 5.0) + 1;
-    const tileY = Math.floor(latFromStart / 5.0) + 1;
-    const ix = Math.round(120 * (lonFromDateLine - 5.0 * (tileX - 1) + 1 / 240));
-    const iy = Math.round(120 * (latFromStart - 5.0 * (tileY - 1) + 1 / 240));
-    return { tileX, tileY, ix, iy };
+  // Downloads and ungzips a tile once; concurrent requests for the same key join the download
+  // already in flight. cb(err, data).
+  function _loadTile(tileX, tileY, year, cb) {
+    const key = _tileKey(tileX, tileY, year);
+    const waiting = _tileWaiters.get(key);
+    if (waiting) {
+      waiting.push(cb);
+      return;
+    }
+    _tileWaiters.set(key, [cb]);
+
+    function finish(err, data) {
+      const cbs = _tileWaiters.get(key) || [];
+      _tileWaiters.delete(key);
+      for (const fn of cbs) fn(err, data);
+    }
+
+    const xhr = new XMLHttpRequest();
+    xhr.responseType = 'arraybuffer';
+    xhr.onload = function () {
+      if (xhr.status !== 200) {
+        finish(new Error(`HTTP ${xhr.status} fetching LP tile`));
+        return;
+      }
+      let data;
+      try {
+        data = new Int8Array(pako.ungzip(xhr.response));
+      } catch (e) {
+        finish(e);
+        return;
+      }
+      _tileCache.set(key, data);
+      finish(null, data);
+    };
+    xhr.onerror = function () {
+      finish(new Error('Network error fetching LP tile'));
+    };
+    xhr.open('GET', `${BINARY_BASE}/${year}/binary_tile_${tileX}_${tileY}.dat.gz`, true);
+    xhr.send();
   }
 
-  // Synchronous point sample. Returns a result object on cache hit, null on miss
-  // (a background fetch is triggered so the next mouse-move will hit the cache).
-  // Returns null also for out-of-bounds locations.
+  // Synchronous sample: a result on cache hit; null on a miss (which starts a background
+  // fetch) and for out-of-bounds points.
   function sampleAt(lat, lng, year) {
     const lonFromDateLine = mod(lng + 180.0, 360.0);
     const latFromStart = lat + 65.0;
@@ -106,26 +148,7 @@ const LightPollution = (() => {
       return _decodeResult(cached, ix, iy, lat, lng, year);
     }
 
-    // Cache miss — trigger background fetch so subsequent mouse-moves get a hit.
-    if (!_tilePending.has(key)) {
-      _tilePending.add(key);
-      const url = `${BINARY_BASE}/${year}/binary_tile_${tileX}_${tileY}.dat.gz`;
-      const xhr = new XMLHttpRequest();
-      xhr.responseType = 'arraybuffer';
-      xhr.onload = function () {
-        if (xhr.status === 200) {
-          try {
-            _tileCache.set(key, new Int8Array(pako.ungzip(xhr.response)));
-          } catch (_) {}
-        }
-        _tilePending.delete(key);
-      };
-      xhr.onerror = function () {
-        _tilePending.delete(key);
-      };
-      xhr.open('GET', url, true);
-      xhr.send();
-    }
+    _loadTile(tileX, tileY, year, () => {});
     return null;
   }
 
@@ -133,8 +156,8 @@ const LightPollution = (() => {
    * Fetch LP data for a given lat/lng.
    * @param {number} lat   Latitude (-90 to 90)
    * @param {number} lng   Longitude (-180 to 180)
-   * @param {number} year  Dataset year (2016, 2020, 2022, 2023, 2024)
-   * @param {function} cb  Callback: cb(err, data) where data = { lat, lng, ratio, mpsas, zone, zoneColor, year }
+   * @param {number} year  Dataset year
+   * @param {function} cb  cb(err, data); data = { lat, lng, ratio, mpsas, zone, zoneColor, year }
    */
   function fetch(lat, lng, year, cb) {
     const lonFromDateLine = mod(lng + 180.0, 360.0);
@@ -143,17 +166,16 @@ const LightPollution = (() => {
     const tileX = Math.floor(lonFromDateLine / 5.0) + 1;
     const tileY = Math.floor(latFromStart / 5.0) + 1;
 
-    // Out of bounds check (atlas covers 65S to 75N)
+    // The atlas covers 65°S to 75°N.
     if (tileY < 1 || tileY > 28) {
       cb(null, { lat, lng, outOfBounds: true });
       return;
     }
 
-    // Grid point index within the tile (1-based, 1..600)
+    // 1-based grid index within the tile (1..600).
     const ix = Math.round(120 * (lonFromDateLine - 5.0 * (tileX - 1) + 1 / 240));
     const iy = Math.round(120 * (latFromStart - 5.0 * (tileY - 1) + 1 / 240));
 
-    // Serve from cache if available — avoids a second network round-trip.
     const key = _tileKey(tileX, tileY, year);
     const cached = _tileCache.get(key);
     if (cached) {
@@ -161,41 +183,21 @@ const LightPollution = (() => {
       return;
     }
 
-    const url = `${BINARY_BASE}/${year}/binary_tile_${tileX}_${tileY}.dat.gz`;
-
-    const xhr = new XMLHttpRequest();
-    xhr.responseType = 'arraybuffer';
-    xhr.onload = function () {
-      if (xhr.status !== 200) {
-        cb(new Error(`HTTP ${xhr.status} fetching LP tile`));
-        return;
-      }
-      try {
-        const data = new Int8Array(pako.ungzip(xhr.response));
-        _tileCache.set(key, data);
-        cb(null, _decodeResult(data, ix, iy, lat, lng, year));
-      } catch (e) {
-        cb(e);
-      }
-    };
-    xhr.onerror = function () {
-      cb(new Error('Network error fetching LP tile'));
-    };
-    xhr.open('GET', url, true);
-    xhr.send();
+    _loadTile(tileX, tileY, year, (err, data) => {
+      if (err) cb(err);
+      else cb(null, _decodeResult(data, ix, iy, lat, lng, year));
+    });
   }
 
-  // True when a tile fetch for this point is in flight (sampleAt returned null
-  // for an in-bounds location). Lets callers distinguish "tile pending" from
-  // "genuinely out of coverage" without duplicating the bounds check.
+  // True while the tile for this in-bounds point is being fetched.
   function isPending(lat, lng, year) {
     const lonFromDateLine = mod(lng + 180.0, 360.0);
     const latFromStart = lat + 65.0;
     const tileX = Math.floor(lonFromDateLine / 5.0) + 1;
     const tileY = Math.floor(latFromStart / 5.0) + 1;
     if (tileY < 1 || tileY > 28) return false;
-    return _tilePending.has(_tileKey(tileX, tileY, year));
+    return _tileWaiters.has(_tileKey(tileX, tileY, year));
   }
 
-  return { fetch, sampleAt, isPending, ZONES, zoneInfo, roundBrightness, brightnessToMpsas };
+  return { fetch, sampleAt, isPending, YEARS, yearFor, ZONES, zoneInfo, roundBrightness, brightnessToMpsas };
 })();

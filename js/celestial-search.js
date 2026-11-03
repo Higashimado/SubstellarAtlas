@@ -1,21 +1,16 @@
 /**
  * celestial-search.js — searchable index of celestial objects.
  *
- * Mirrors the lazy-load + index pattern of places.js, but over stars,
- * constellations (IAU + Chinese xingguan), deep-sky objects, comets, meteor-shower
- * radiants, the Sun / Moon / planets, and solar/lunar eclipses. Every category is
- * always searchable regardless of layer state; selecting a result turns on the
- * layer it lives on (see select → _ensureLayerOn) so the jump never lands blind.
- *
- * Positioning reuses GeoUtils.subStellarPoint (fixed RA/Dec objects) and the
- * owning modules for ephemeris bodies (Comet / Meteor / Planets); eclipses fly to
- * their greatest point and hand off to Eclipse.openEvent. Popups are delegated to
- * the owning modules so locale-refresh keeps working.
+ * Covers stars, IAU constellations, xingguan, deep-sky objects, comets, asteroids, meteor showers,
+ * the Sun / Moon / planets and their moons, satellites, and eclipses. Every category is
+ * searchable regardless of layer state; select turns on the layer the result lives on.
  */
+
 const CelestialSearch = (() => {
   const LANGS = ['en', 'fr', 'es', 'it', 'ja', 'zh-Hans', 'zh-Hant'];
 
   // ---- State ----
+
   let _loaded = false;
   let _loading = null;
 
@@ -40,7 +35,8 @@ const CelestialSearch = (() => {
   const _i18nCn = {}; // lang → {cnId: name}
   const _ui = {}; // lang → ui.json dict (for planet/meteor names)
 
-  // ---- Glyph Badges (One Per Category; Planets Use Body Symbol) ----
+  // ---- Glyph Badges ----
+
   const BADGE = {
     star: '★',
     constellation: '♈︎',
@@ -68,6 +64,7 @@ const CelestialSearch = (() => {
   const ASTEROID_SYM = { 1: '⚳', 2: '⚴', 3: '⚵', 4: '⚶' };
 
   // ---- Locale Helpers ----
+
   function _locale() {
     let loc = typeof I18n !== 'undefined' ? I18n.getLocale() : 'en';
     if (loc === 'zh-CN') loc = 'zh-Hans';
@@ -111,6 +108,7 @@ const CelestialSearch = (() => {
   }
 
   // ---- Lazy Loading ----
+
   function ensureLoaded() {
     if (_loaded) return Promise.resolve();
     if (_loading) return _loading;
@@ -134,7 +132,11 @@ const CelestialSearch = (() => {
 
   async function _doLoad() {
     const jobs = [
-      _fetchJson('data/sky/stars.json').then((d) => {
+      // Reuse Sky's parsed catalog when it has one, skipping a second download and parse.
+      (typeof Sky !== 'undefined' && Sky.getStars && Sky.getStars().length
+        ? Promise.resolve(Sky.getStars())
+        : _fetchJson('data/sky/stars.json')
+      ).then((d) => {
         _stars = d;
       }),
       _fetchOpt('data/sky/names.west.json').then((d) => {
@@ -165,16 +167,18 @@ const CelestialSearch = (() => {
           _refs.meteor[s.code] = s;
         });
       }),
-      // Eclipse events load through Eclipse's own catalog fetch, not a raw JSON
-      // read here — so the index shares the same parsed records openEvent drives.
+      // Eclipse records come from Eclipse.ready so the index holds the objects openEvent takes.
       new Promise((res) => {
         if (typeof Eclipse !== 'undefined' && Eclipse.ready) Eclipse.ready(() => res());
         else res();
       }),
     ];
+
+    // The ?v= queries MUST match sky.js loadLocale and I18n.dictUrl so all three share one cache
+    // entry per file.
     for (const lang of LANGS) {
       jobs.push(
-        _fetchOpt('data/sky/i18n/' + lang + '/stars.json').then((d) => {
+        _fetchOpt('data/sky/i18n/' + lang + '/stars.json?v=1').then((d) => {
           _i18nStars[lang] = d || {};
         })
       );
@@ -184,12 +188,12 @@ const CelestialSearch = (() => {
         })
       );
       jobs.push(
-        _fetchOpt('data/sky/i18n/' + lang + '/constellations.cn.json').then((d) => {
+        _fetchOpt('data/sky/i18n/' + lang + '/constellations.cn.json?v=1').then((d) => {
           _i18nCn[lang] = d || {};
         })
       );
       jobs.push(
-        _fetchOpt('data/i18n/' + lang + '/ui.json').then((d) => {
+        _fetchOpt(I18n.dictUrl(lang)).then((d) => {
           _ui[lang] = d || {};
         })
       );
@@ -200,6 +204,7 @@ const CelestialSearch = (() => {
   }
 
   // ---- Index ----
+
   function _buildIndex() {
     _entries = [];
     const add = (text, kind, refKey, weight) => {
@@ -207,7 +212,7 @@ const CelestialSearch = (() => {
       if (n) _entries.push({ norm: n, kind, refKey, weight });
     };
 
-    // Stars: multilingual xingguan names + proper + Bayer/Flamsteed + catalog numbers.
+    // Stars: proper + Bayer/Flamsteed + catalog numbers + localized names.
     for (const s of _stars) {
       _refs.star[s.id] = s;
       const w = Math.max(0, 8 - (s.mag != null ? s.mag : 8));
@@ -322,9 +327,7 @@ const CelestialSearch = (() => {
       if (sym) add(sym, kind, id, 12);
     }
 
-    // Planetary moons (Galilean + Saturn): per-language names. The roster comes
-    // from Planets so it tracks whatever the map actually renders. No symbol —
-    // there is no single glyph per moon; the '◐' badge marks the category.
+    // Planetary moons: per-language names; the roster comes from Planets. No symbol entry.
     if (typeof Planets !== 'undefined' && Planets.getMoonIds) {
       for (const id of Planets.getMoonIds()) {
         for (const lang of LANGS) {
@@ -334,8 +337,7 @@ const CelestialSearch = (() => {
       }
     }
 
-    // Satellites (curated): label + aliases + NORAD id. Positions are live (SGP4),
-    // so nothing is precomputed here; the static catalogue needs no TLE load.
+    // Satellites (curated): label + aliases + NORAD id. Positions are live, so none are indexed.
     if (typeof Sat !== 'undefined' && Sat.getCatalog) {
       for (const s of Sat.getCatalog()) {
         _sats[s.noradId] = s;
@@ -345,10 +347,9 @@ const CelestialSearch = (() => {
       }
     }
 
-    // Eclipse events: ISO date + year + localized type name ("日全食") + generic
-    // category words ("eclipse"/"solar"/"日食"…), so a date, a phrase, or a bare
-    // "eclipse" all surface them. refKey pairs the date with the kind so a solar
-    // and lunar eclipse on the same date stay distinct.
+    // Eclipse events: ISO date + year + localized type name ("Total solar eclipse") + generic
+    // category words. refKey pairs the date with the kind so a solar and a lunar eclipse on
+    // the same date stay distinct.
     if (typeof Eclipse !== 'undefined' && Eclipse.getAllSorted) {
       for (const e of Eclipse.getAllSorted()) {
         if (!e.date) continue;
@@ -370,11 +371,7 @@ const CelestialSearch = (() => {
     }
   }
 
-  // ---- Gating ----
-  // Everything is always searchable, independent of which layers are on: hunting
-  // for an object is exactly when you can't see it yet. Selecting a result turns
-  // on whatever layer it lives on (see select → _ensureLayerOn), so the jump never
-  // lands on a blank map.
+  // Every kind is searchable whatever the layer state: the object sought is often not visible yet.
   const ALL_KINDS = [
     'star',
     'constellation',
@@ -395,6 +392,7 @@ const CelestialSearch = (() => {
   }
 
   // ---- Display ----
+
   function _displayName(kind, refKey) {
     const loc = _locale();
     switch (kind) {
@@ -483,6 +481,7 @@ const CelestialSearch = (() => {
   function _badge(kind, refKey) {
     if (kind === 'planet') return PLANET_SYM[refKey] || '●';
     if (kind === 'asteroid') return ASTEROID_SYM[parseInt(refKey, 10)] || '⬡';
+
     // Solar vs lunar can't be read off the type name in every locale (English says
     // "Total eclipse" for both), so the Sun/Moon glyph carries the distinction.
     if (kind === 'eclipse') {
@@ -493,6 +492,7 @@ const CelestialSearch = (() => {
   }
 
   // ---- Search ----
+
   function search(query) {
     if (!_loaded || !query) return [];
     const norm = _normalize(query);
@@ -534,12 +534,9 @@ const CelestialSearch = (() => {
       });
   }
 
-  // Greatest-eclipse ground point for a search row. A solar eclipse's umbral
-  // Greatest-eclipse sub-point (peak.lat/lng) exists for every solar kind: for a
-  // partial the shadow axis misses Earth, but Astronomy Engine still reports the
-  // point where it passes closest to the surface (a high-latitude spot near the
-  // grazed pole), so partials carry a real position too. A lunar eclipse always
-  // has a sub-lunar point at mid-eclipse (subLunar.lat/lng), penumbral included.
+  // Greatest-eclipse ground point for a search row. Solar: peak.lat/lng, which partials also
+  // carry (the point where the shadow axis passes closest to Earth). Lunar: the sub-lunar
+  // point at mid-eclipse, penumbral included.
   function _eclipseGeo(refKey) {
     const e = _refs.eclipse[refKey];
     if (!e) return null;
@@ -596,7 +593,8 @@ const CelestialSearch = (() => {
     return null;
   }
 
-  // ---- Select (Pan + Popup) ----
+  // ---- Selection ----
+
   function _position(kind, refKey, date) {
     switch (kind) {
       case 'star': {
@@ -631,9 +629,7 @@ const CelestialSearch = (() => {
       case 'satellite':
         return typeof Sat !== 'undefined' && Sat.getSearchLatLng ? Sat.getSearchLatLng(refKey, date) : null;
       case 'eclipse': {
-        // Fly to the eclipse's greatest point: the central peak (solar) or the
-        // sub-lunar point at mid-eclipse (lunar). The clock is reset onto this
-        // instant by Eclipse.openEvent, so the shadow actually sits here.
+        // Greatest point: the central peak (solar) or the sub-lunar point at mid-eclipse (lunar).
         const e = _refs.eclipse[refKey];
         if (!e) return null;
         const p = e._kind === 'solar' ? e.peak : e.subLunar || (e.contactPoints && e.contactPoints.peak);
@@ -643,10 +639,8 @@ const CelestialSearch = (() => {
     return null;
   }
 
-  // Turn on the layer a jumped-to body lives on, so the fly never lands on an
-  // empty map. Centralized here (not in callers) so the search box and the
-  // sidebar share one source of truth. Deep-sky kinds wake a dormant sky; the
-  // eclipse kind is handled by Eclipse.openEvent, which opens its own layers.
+  // Turn on the layer a jumped-to body lives on. Deep-sky kinds wake a dormant sky; the
+  // eclipse kind is handled by Eclipse.openEvent.
   function _ensureLayerOn(kind, map) {
     const setOn = (k) => {
       if (typeof AppState !== 'undefined' && AppState.setLayerOn && !AppState.isLayerOn(k))
@@ -688,15 +682,14 @@ const CelestialSearch = (() => {
       case 'xingguan':
         skyMode('cn');
         break;
-      // eclipse: Eclipse.openEvent opens the eclipse layers itself (see select).
+
+      // eclipse: Eclipse.openEvent opens the eclipse layers itself.
     }
   }
 
-  // Clamp a fly-to center so the destination viewport stays inside maxBounds,
-  // mirroring Leaflet's internal _limitCenter. Without this, a center near the
-  // pole / longitude wall overshoots and maxBoundsViscosity:1 snaps it back
-  // mid-flight — a jarring bounce. When the viewport is larger than the bounds
-  // on an axis, fall back to the bounds midpoint (no clamp possible).
+  // Clamp a fly-to center so the destination viewport stays inside maxBounds (as Leaflet's
+  // _limitCenter does); an unclamped center is snapped back mid-flight by maxBoundsViscosity.
+  // Where the viewport exceeds the bounds on an axis, use the bounds midpoint.
   function _clampCenter(map, lat, lng, zoom) {
     const mb = map.options.maxBounds;
     if (!mb || !mb.isValid || !mb.isValid()) return L.latLng(lat, lng);
@@ -723,10 +716,11 @@ const CelestialSearch = (() => {
 
     const centerLng = map.getCenter().lng;
     const targetLng = pos.lng + 360 * Math.round((centerLng - pos.lng) / 360);
-    // Galilean/Saturn moons only render at zoom ≥ 9 (their sub-points are sub-pixel
-    // below that), so a moon jump must zoom in far enough to actually reveal them.
+
+    // Planetary moons render only at zoom ≥ 9, so a moon jump must reach it.
     const zoom = Math.max(map.getZoom(), r.kind === 'pmoon' ? 9 : 4);
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
     // Anchor the popup at the body's true position, but fly to a bounds-clamped
     // center so the viewport never overshoots the pole / longitude wall.
     const latlng = [pos.lat, targetLng];
@@ -765,8 +759,7 @@ const CelestialSearch = (() => {
         Sky.showConstellationPopup(r.kind, r.refKey, latlng);
         break;
       case 'eclipse':
-        // The fly-to above already framed the greatest point; openEvent resets the
-        // clock onto peak, opens the eclipse layers, and draws the card + curves.
+        // The fly-to above already framed the greatest point.
         if (typeof Eclipse !== 'undefined' && Eclipse.openEvent) {
           Eclipse.openEvent(_refs.eclipse[r.refKey], { resetTime: true });
         }
@@ -774,9 +767,7 @@ const CelestialSearch = (() => {
     }
   }
 
-  // Always true now: every category is searchable regardless of layer state, so
-  // the search box never suppresses celestial results. Kept as a stable hook for
-  // callers (places.js) that gate whether to query the celestial index at all.
+  // Always true: every kind is searchable. Kept as the hook places.js checks before querying.
   function isActive() {
     return _enabledKinds().size > 0;
   }

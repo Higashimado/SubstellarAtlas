@@ -1,4 +1,5 @@
-/** time.js — TimeState: pub/sub time manager with timezone support. */
+/** time.js — TimeState: current time, timezone and playback, with pub/sub. */
+
 const TimeState = (() => {
   let baseline = new Date();
   let offsetMinutes = 0;
@@ -19,11 +20,7 @@ const TimeState = (() => {
     subscribers.forEach((fn) => fn(date));
   }
 
-  // Discrete-navigation channel, separate from `subscribers`. Only jumpTo() fires
-  // it, so a listener here reacts to deliberate one-shot jumps (event cards,
-  // ecliptic click, sunrise) but not to slider scrub, playback, or programmatic
-  // setTime — that distinction is what lets trajectory reset skip continuous
-  // scrubbing and the trajectory-marker's own click-to-jump.
+  // Fired only by jumpTo(), never by slider scrub, playback or setTime.
   const _jumpSubs = [];
 
   function _notifyJump() {
@@ -36,14 +33,15 @@ const TimeState = (() => {
     _tzListeners.forEach((fn) => fn());
   }
 
-  // ---- Valid range clamp + out-of-range notification ----
-  // All date mutations funnel through here so the supported window
-  // (2000-01-01 – 2099-12-31 UTC) cannot be escaped by any entry point.
+  // ---- Valid Range ----
+
+  // Every date mutation MUST go through _clampWithFlag; the supported window is
+  // 2000-01-01 – 2099-12-31 UTC.
   const _RANGE_MIN = Date.UTC(2000, 0, 1, 0, 0, 0);
   const _RANGE_MAX = Date.UTC(2099, 11, 31, 23, 59, 59);
   const _rangeSubs = [];
 
-  // Clamp `date` to the valid range, reporting whether it was changed.
+  // Clamps `date` to the valid range and reports whether it changed.
   function _clampWithFlag(date) {
     const t = date.getTime();
     if (t < _RANGE_MIN) return { date: new Date(_RANGE_MIN), clamped: true };
@@ -55,9 +53,7 @@ const TimeState = (() => {
     _rangeSubs.forEach((fn) => fn());
   }
 
-  // Commit a new baseline (slider offset reset to 0), clamping to the valid
-  // range and emitting a range event if the target fell outside it. Shared by
-  // all baseline-class setters (resetTo / now / adjust*).
+  // Sets a new baseline with slider offset 0; notifies range subscribers if clamped.
   function _commitBaseline(date) {
     const r = _clampWithFlag(date);
     baseline = r.date;
@@ -66,8 +62,9 @@ const TimeState = (() => {
     if (r.clamped) _notifyRange();
   }
 
-  // ---- Timezone offset helper ----
-  // Returns the UTC offset in minutes for timezone `tz` at the given UTC date.
+  // ---- Timezone Offset ----
+
+  // UTC offset in minutes of timezone `tz` at the given UTC date.
   function _tzOffset(utcDate, tz) {
     const parts = Intl.DateTimeFormat('en', {
       timeZone: tz,
@@ -81,8 +78,7 @@ const TimeState = (() => {
     return h * 60 + sign * parseInt(m[2], 10);
   }
 
-  // Convert a local date/time (y, mo, d, h, mi, s) in the configured timezone
-  // to a UTC Date.  Two-iteration refinement for DST edge cases.
+  // Converts local (y, mo, d, h, mi, s) in `tz` to a UTC Date; two passes settle DST edges.
   function _localToUTC(y, mo, d, h, mi, s, tz) {
     const naive = Date.UTC(y, mo, d, h, mi, s);
     let offset = _tzOffset(new Date(naive), tz);
@@ -92,8 +88,9 @@ const TimeState = (() => {
     return new Date(utc);
   }
 
-  // ---- Timezone list ----
-  // stdOffsetMin = standard-time UTC offset in minutes (for DST detection)
+  // ---- Timezone List ----
+
+  // stdOffsetMin is the standard-time UTC offset in minutes; a larger current offset means DST.
   const _TZ_OFFSETS = [
     { stdOffsetMin: -720, value: 'Etc/GMT+12' },
     { stdOffsetMin: -660, value: 'Pacific/Pago_Pago' },
@@ -199,8 +196,7 @@ const TimeState = (() => {
     },
 
     setTime(date) {
-      // Clamp the effective time but keep the baseline/offset model intact
-      // (resetting baseline would break the locked-range slider centering).
+      // Keep the baseline unchanged: moving it would break locked-range slider centering.
       const r = _clampWithFlag(date);
       offsetMinutes = (r.date.getTime() - baseline.getTime()) / 60000;
       _notify(_compute());
@@ -222,33 +218,28 @@ const TimeState = (() => {
       subscribers.push(fn);
     },
 
-    /** Register a callback fired only on discrete jumps (jumpTo), not on scrub/playback. */
+    /** Registers a callback fired only on jumpTo. */
     subscribeJump(fn) {
       _jumpSubs.push(fn);
     },
 
-    /**
-     * Set the time as a discrete navigation jump: notify jump-listeners first
-     * (so e.g. trajectory reset runs before any regular subscriber rebuilds at
-     * the new time), then apply it. Continuous scrub / playback / restore stay
-     * on setTime and are unaffected.
-     */
+    /** Discrete jump: jump listeners run before setTime notifies regular subscribers. */
     jumpTo(date) {
       _notifyJump();
       this.setTime(date);
     },
 
-    /** Register a callback fired whenever a date is clamped to the valid range. */
+    /** Registers a callback fired whenever a date is clamped. */
     onRangeClamp(fn) {
       _rangeSubs.push(fn);
     },
 
-    /** Reset baseline to `date` and clear the slider offset. */
+    /** Resets baseline to `date` and clears the slider offset. */
     resetTo(date) {
       _commitBaseline(new Date(date));
     },
 
-    /** Jump to now (real clock time). */
+    /** Resets baseline to the real clock time. */
     now() {
       _commitBaseline(new Date());
     },
@@ -281,7 +272,7 @@ const TimeState = (() => {
       }
     },
 
-    // ---- Preset jumps (adjust baseline, reset slider) ----
+    // ---- Preset Jumps ----
 
     adjustYears(years) {
       const date = _compute();
@@ -304,7 +295,7 @@ const TimeState = (() => {
       const mi = get('minute');
       const s = get('second');
 
-      // Clamp day if month overflow
+      // Feb 29 in a non-leap target year falls back to the month's last day.
       const daysInMonth = new Date(Date.UTC(y, mo + 1, 0)).getUTCDate();
       const dd = Math.min(d, daysInMonth);
 
@@ -332,7 +323,6 @@ const TimeState = (() => {
       const mi = get('minute');
       const s = get('second');
 
-      // Normalise month overflow
       let yy = y + Math.floor(mo / 12);
       mo = mo % 12;
       if (mo < 0) {
@@ -366,14 +356,15 @@ const TimeState = (() => {
       this.adjustDays(weeks * 7);
     },
 
-    // ---- Playback (60 fps loop, configurable speed multiplier) ----
-    // Each frame advances simulated time by `baseSecondsPerFrame * speed`.
-    // 1× ≈ 1 simulated minute per real second; 16× compresses ~16 minutes/sec.
-    _playInterval: null,
+    // ---- Playback ----
+
+    // _playSpeed is the simulated-to-real time ratio: 1 is realtime, 60 is one
+    // simulated minute per real second.
+    _playTimer: null,
     _playSpeed: 1,
 
     isPlaying() {
-      return this._playInterval !== null;
+      return this._playTimer !== null;
     },
 
     setPlaySpeed(s) {
@@ -382,36 +373,52 @@ const TimeState = (() => {
 
     startPlayback(speed) {
       if (typeof speed === 'number') this._playSpeed = speed;
-      if (this._playInterval) return;
-      // `_playSpeed` is the simulated-to-real ratio (spec 4.3):
-      //   1x = realtime, 60x = 1 minute/sec, 360x = 6 minutes/sec.
-      // Real frame interval is 50 ms (20 fps), so simulated ms per frame =
-      // _playSpeed * 50.
+      if (this._playTimer) return;
+
+      // Target frame period. A frame that outruns it is followed by an idle gap at least as
+      // long as the frame itself.
       const frameMs = 50;
+
+      // Longest real-time gap one frame may cover; a throttled background tab or a resumed laptop
+      // would otherwise land one huge jump.
+      const maxGapMs = 1000;
       const self = this;
-      this._playInterval = setInterval(function () {
-        const next = new Date(_compute().getTime() + self._playSpeed * frameMs);
-        const r = _clampWithFlag(next);
+      let last = performance.now();
+      const step = function () {
+        const handle = self._playTimer;
+        const start = performance.now();
+
+        // Advance by the real time elapsed, so slower frames keep the chosen speed.
+        const elapsed = Math.min(start - last, maxGapMs);
+        last = start;
+        const r = _clampWithFlag(new Date(_compute().getTime() + self._playSpeed * elapsed));
         self.setTime(r.date);
-        // Hitting a boundary auto-stops playback and notifies once, rather than
-        // pinning at the edge and re-firing the range event every frame.
+
+        // Stop at the boundary: pinning there would re-fire the range event every frame.
         if (r.clamped) {
           self.stopPlayback();
           _notifyRange();
+          return;
         }
-      }, frameMs);
+
+        // A subscriber may have stopped or restarted playback.
+        if (self._playTimer !== handle) return;
+        const cost = performance.now() - start;
+        self._playTimer = setTimeout(step, Math.max(frameMs - cost, cost));
+      };
+      this._playTimer = setTimeout(step, frameMs);
     },
 
     stopPlayback() {
-      if (this._playInterval) {
-        clearInterval(this._playInterval);
-        this._playInterval = null;
+      if (this._playTimer) {
+        clearTimeout(this._playTimer);
+        this._playTimer = null;
       }
     },
 
     // ---- Formatting ----
 
-    /** Format a Date as ISO-like string in the configured timezone. */
+    /** Formats a Date as `YYYY-MM-DD HH:MM:SS` in the configured timezone. */
     formatISO(date) {
       const fmt = Intl.DateTimeFormat('en', {
         timeZone: _timezone,
@@ -428,10 +435,7 @@ const TimeState = (() => {
       return `${g('year')}-${g('month')}-${g('day')} ${g('hour')}:${g('minute')}:${g('second')}`;
     },
 
-    /**
-     * Parse an ISO-like string (YYYY-MM-DD HH:MM:SS) interpreted in the
-     * configured timezone, returning a UTC Date (or null if invalid).
-     */
+    /** Parses `YYYY-MM-DD HH:MM:SS` in the configured timezone to a UTC Date, or null. */
     parseISO(str) {
       const m = str.match(/^(\d{4})-(\d{2})-(\d{2})\s+(\d{2}):(\d{2}):(\d{2})$/);
       if (!m) return null;
@@ -440,7 +444,7 @@ const TimeState = (() => {
       return _localToUTC(y, mo - 1, d, h, mi, s, _timezone);
     },
 
-    /** Format a Date as HH:MM:SS in the configured timezone. */
+    /** Formats a Date as HH:MM:SS (seconds optional) in the configured timezone. */
     formatTime(date, showSeconds) {
       if (!date || isNaN(date.getTime())) return '—';
       const opts = {
@@ -458,7 +462,7 @@ const TimeState = (() => {
       return `${h}:${mi}:${s}`;
     },
 
-    /** Format a Date as HH:MM rounded to the nearest `stepMin` minutes, in the configured timezone. */
+    /** Formats a Date as HH:MM rounded to `stepMin` minutes in the configured timezone. */
     formatTimeRounded(date, stepMin = 10) {
       if (!date || isNaN(date.getTime())) return '—';
       const parts = Intl.DateTimeFormat('en', {
@@ -471,20 +475,20 @@ const TimeState = (() => {
       const g = (t) => +parts.find((p) => p.type === t).value;
       let mins = g('hour') * 60 + g('minute') + g('second') / 60;
       mins = Math.round(mins / stepMin) * stepMin;
-      mins = ((mins % 1440) + 1440) % 1440; // wrap into [0,1440)
+      mins = ((mins % 1440) + 1440) % 1440; // wrap to [0,1440)
       const h = String(Math.floor(mins / 60)).padStart(2, '0');
       const m = String(mins % 60).padStart(2, '0');
       return `${h}:${m}`;
     },
 
-    /** Clamp a Date to the valid range (2000-01-01 – 2099-12-31 UTC). */
+    /** Clamps a Date to the valid range. */
     clampDate(date) {
       return _clampWithFlag(date).date;
     },
 
-    // ---- Range lock (for eclipse playback windows) ----
-    // When a lock is active the slider's effective range narrows to the
-    // window. Subscribers can read `lockedRange` to size their own controls.
+    // ---- Range Lock ----
+
+    // While locked, the slider range narrows to the window; read `lockedRange` to size controls.
     _lockedRange: null,
     get lockedRange() {
       return this._lockedRange;
@@ -493,11 +497,9 @@ const TimeState = (() => {
       if (!(from instanceof Date) || !(to instanceof Date)) return;
       if (to <= from) return;
       this._lockedRange = { from: new Date(from), to: new Date(to) };
-      // Anchor where the caller says the event peaks, not at the middle of the
-      // window. An eclipse is not symmetric about greatest eclipse: on 2050-05-20
-      // the P1-P4 midpoint falls 4.6 s late, which parks the clock far enough past
-      // the greatest-eclipse instant for the live umbra to have moved 2.9 km off
-      // the ✶ that marks it — a visible offset from zoom 9 up.
+
+      // Anchor at the caller's event peak, never the window midpoint: an eclipse is
+      // asymmetric about greatest eclipse, so the midpoint shifts the live umbra off its ✶.
       const mid = (from.getTime() + to.getTime()) / 2;
       const at = anchor instanceof Date ? anchor.getTime() : mid;
       baseline = new Date(Math.min(to.getTime(), Math.max(from.getTime(), at)));
@@ -511,7 +513,7 @@ const TimeState = (() => {
       }
     },
 
-    /** Valid range boundaries (for the time-input min/max attributes). */
+    /** Valid range boundaries; MUST equal _RANGE_MIN and _RANGE_MAX. */
     get VALID_MIN() {
       return '2000-01-01 00:00:00';
     },
@@ -519,9 +521,7 @@ const TimeState = (() => {
       return '2099-12-31 23:59:59';
     },
 
-    // Exclusive year boundary (derived from _RANGE_MAX, not a second hardcoded
-    // literal) for copy like "no more events before {year}" that must track
-    // the site's supported range without a separate edit on every extension.
+    // First year after the supported range, derived from _RANGE_MAX.
     get RANGE_END_YEAR_EXCLUSIVE() {
       return new Date(_RANGE_MAX).getUTCFullYear() + 1;
     },

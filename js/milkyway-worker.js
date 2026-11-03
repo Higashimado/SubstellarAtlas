@@ -1,12 +1,12 @@
 /**
- * milkyway-worker.js — Offscreen computation of galactic core visibility hours.
+ * milkyway-worker.js — Worker computing hours of galactic core (Sgr A*) visibility per grid cell.
  * Receives: { lat_min, lat_max, lng_min, lng_max, step, date_iso }
- * Returns:  { grid: [{lat, lng, hours}...] }
+ * Returns:  { grid: [{lat, lng, hours}...], lat_min, lat_max, lng_min, lng_max, step }
  */
 
 const DEG = Math.PI / 180;
 const SGR_A_RA_H = 17.761; // hours
-const SGR_A_DEC = -29.01; // degrees
+const SGR_A_DEC = -29.01; // degrees, J2000
 
 function julianDate(d) {
   return d.getTime() / 86400000 + 2440587.5;
@@ -50,10 +50,10 @@ function moonIllumFraction(jd) {
 }
 
 function computeCell(lat, lng, baseJD) {
-  // Sample 24h from local midnight, every 15 min (96 steps)
   const steps = 96;
   const stepDays = 1 / steps;
-  // Local midnight JD: subtract lng/360 days offset
+
+  // Local midnight, from the longitude offset in days.
   const midnightJD = Math.floor(baseJD - lng / 360 + 0.5) + lng / 360;
 
   let visibleHours = 0;
@@ -62,12 +62,12 @@ function computeCell(lat, lng, baseJD) {
   for (let s = 0; s < steps; s++) {
     const jd = midnightJD + s * stepDays;
     const sunAlt = sunAltitude(jd, lat, lng);
-    if (sunAlt > -18) continue; // Not astronomical night
+    if (sunAlt > -18) continue;
 
     const coreAlt = objectAltitude(jd, lat, lng, SGR_A_RA_H, SGR_A_DEC);
-    if (coreAlt < 10) continue; // Core too low
+    if (coreAlt < 10) continue;
 
-    // Penalize moonlight: if moon illumination > 40%, halve the weight
+    // Halve the weight when the Moon is more than 40% illuminated.
     const weight = moonIllum > 0.4 ? 0.5 : 1.0;
     visibleHours += (24 / steps) * weight;
   }

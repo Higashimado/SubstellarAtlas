@@ -1,30 +1,10 @@
 /**
  * perf-probe.js — render-performance instrumentation, armed only by `?perf=1`.
  *
- * Diagnosing the mobile flicker needs numbers rather than impressions: how long
- * the post-gesture settle blocks the main thread, how much canvas backing store
- * the page is asking the GPU to hold, and which subsystem owns each cost. This
- * module is the page-side half of that; tools/perf-probe.mjs drives it from
- * Playwright and derives the frame-based metrics from a screencast.
- *
- * It also owns the experiment switches (`?x=dpr2,pad25,…`) so one build can run
- * a whole hypothesis table as A/B differentials — and so the same URL can be
- * opened on a real phone for a qualitative cross-check. Switches are read only
- * while armed, so the production path can never take an experimental branch.
- *
- * Public API (Perf):
- *   Perf.on                    — true when instrumentation is armed
- *   Perf.flag(name)            — one experiment switch from `?x=a,b,c`
- *   Perf.mark(name)            — performance.mark; no-op when disarmed
- *   Perf.time(name, fn)        — run fn, accumulate count/total/max under `name`
- *   Perf.fold(name, since)     — accumulate the interval since a captured timestamp
- *   Perf.instrument(o, m, lbl) — wrap one method of an object into a bucket
- *   Perf.canvasBytes()         — canvas backing store, total and per element
- *   Perf.uncoveredMs()         — per-pane milliseconds spent with the layer's
- *                                paint not reaching the viewport
- *   Perf.snapshot()            — everything collected so far, as plain JSON
- *   Perf.reset()               — drop samples, keep observers armed
+ * Also reads the experiment switches `?x=a,b,c`; they are honoured only while armed, so the
+ * production path never takes an experimental branch. Read the result with `Perf.snapshot()`.
  */
+
 const Perf = (() => {
   const _params = new URLSearchParams(typeof location !== 'undefined' ? location.search : '');
   const _on = _params.get('perf') === '1';
@@ -35,36 +15,26 @@ const Perf = (() => {
       .filter(Boolean)
   );
 
-  // name → { count, total, max }. Accumulated by time(); read by snapshot().
+  // Buckets keyed by name: { count, total, max }, durations in ms.
   const _totals = new Map();
   const _longTasks = [];
   const _frames = [];
-  // pane → ms spent with that layer's paint not covering the screen. Sampled per
-  // frame because it is a duration, and because the pixel metrics cannot see it:
-  // an overlay vanishing over a basemap that is still painted barely changes the
-  // image, yet it is exactly what a user notices going missing.
+
+  // Per pane: ms spent with that layer's paint not covering the viewport, sampled per frame.
   const _uncovered = new Map();
   let _frameRaf = null;
   let _t0 = 0;
 
-  // ---- Switches ----
-
   function flag(name) {
     return _on && _flags.has(name);
   }
-
-  // ---- Sampling ----
 
   function mark(name) {
     if (!_on) return;
     performance.mark(name);
   }
 
-  /**
-   * Run `fn` and fold its wall time into the `name` bucket. Returns fn's value
-   * so call sites can wrap an expression without restructuring. Disarmed, this
-   * is a plain call — one boolean test of overhead on the production path.
-   */
+  // Runs fn, adds its wall time to the `name` bucket and returns fn's value.
   function time(name, fn) {
     if (!_on) return fn();
     const t = performance.now();
@@ -75,21 +45,13 @@ const Perf = (() => {
     }
   }
 
-  /**
-   * Fold the interval since a caller-captured timestamp into the named bucket.
-   * Lets a long inline block be measured with one line at each end instead of
-   * being re-indented into a callback.
-   */
+  // Adds the interval since a caller-captured timestamp; measures a block without a callback.
   function fold(name, since) {
     if (!_on) return;
     _add(name, performance.now() - since);
   }
 
-  /**
-   * Wrap one method of an object (typically a prototype) so every call folds
-   * into the label bucket. Patching from here keeps the measured modules free
-   * of instrumentation they would otherwise carry into production.
-   */
+  // Wraps target[method] so every call is timed into the `label` bucket.
   function instrument(target, method, label) {
     if (!_on || !target || typeof target[method] !== 'function') return;
     const orig = target[method];
@@ -111,13 +73,7 @@ const Perf = (() => {
     if (dt > e.max) e.max = dt;
   }
 
-  // ---- Derived readings ----
-
-  /**
-   * Sum every live canvas's backing store. This is the direct reading for the
-   * GPU-working-set hypothesis: the oversized full-DPR layer canvases dwarf
-   * everything else, and the per-element list names the offenders.
-   */
+  // Backing store of every live canvas, 4 bytes (RGBA) per pixel, largest first.
   function canvasBytes() {
     const els = document.querySelectorAll('canvas');
     let total = 0;
@@ -131,8 +87,6 @@ const Perf = (() => {
     items.sort((a, b) => b.bytes - a.bytes);
     return { total, items };
   }
-
-  // ---- Collection lifecycle ----
 
   function uncoveredMs() {
     const out = {};
@@ -151,8 +105,8 @@ const Perf = (() => {
   function snapshot() {
     const totals = {};
     for (const [k, v] of _totals) totals[k] = { count: v.count, total: +v.total.toFixed(2), max: +v.max.toFixed(2) };
-    // Frame intervals, not raw stamps: the driver only ever asks "how many
-    // frames were late", and deltas survive the JSON round-trip unrounded.
+
+    // Frame intervals in ms between consecutive rAF timestamps.
     const gaps = [];
     for (let i = 1; i < _frames.length; i++) gaps.push(+(_frames[i] - _frames[i - 1]).toFixed(2));
     return {
@@ -176,12 +130,11 @@ const Perf = (() => {
           }
         }).observe({ type: 'longtask', buffered: true });
       } catch (err) {
-        // longtask is unsupported in some engines; frame gaps still carry the signal.
+        // Some engines lack the longtask entry type; frame gaps still carry the signal.
       }
     }
-    // A continuous rAF sampler gives a dropped-frame series that does not depend
-    // on the screencast, so main-thread stalls stay visible even for gestures
-    // whose pixels barely change.
+
+    // Continuous rAF sampler: records frame timestamps and accrues uncovered time per pane.
     let prevTs = 0;
     const tick = (ts) => {
       if (prevTs && window.CanvasRefresh) {

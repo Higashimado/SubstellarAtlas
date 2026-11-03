@@ -1,15 +1,14 @@
 /**
- * Cloud-cover layer with bilinear-interpolated canvas rendering.
+ * clouds.js — Cloud layer: one toggle holding one source at a time.
  *
- * Data source: Open-Meteo via Weather.fetchCloudGrid, which buckets points
- * by region and queries the best regional model per bucket (HRRR for USA,
- * ICON-D2 for Europe, AROME for France, KMA LDPS for Korea, JMA MSM for
- * Japan, CMA GRAPES for Greater China, GFS elsewhere).
- *
- * Rendering: each tile is a 256×256 ImageData with per-pixel alpha set by
- * bilinearly interpolating the four nearest grid points. This makes 0.25–1°
- * model output look smooth at any zoom level (Windy/meteoblue do the same).
+ * Observed geostationary imagery up to now, an Open-Meteo forecast (Weather.fetchCloudGrid) for
+ * the days ahead, a monthly climatology (record chosen by the reader) for every other instant.
+ * The climatology is never a floor under the other tiers: observed clear sky is transparent,
+ * and a floor would paint an average over it.
+ * Public API (Clouds): init(map), isShown(), activeTier(), climSource(), satFrame(),
+ * sampleAt(lat, lng)
  */
+
 const Clouds = (() => {
   // Spatial step (degrees) for the network grid query — finer at higher zooms.
   function gridStep(zoom) {
@@ -20,21 +19,37 @@ const Clouds = (() => {
     return 0.1;
   }
 
+  // Open-Meteo is asked for three days; the fetched grid's own last timestamp
+  // supersedes this once a grid has actually arrived.
+  const NOMINAL_FORECAST_MS = 3 * 24 * 3600 * 1000;
+
+  // The sidebar needs to name the tier that is painting, and it only ever sees
+  // the module, never the controller init() hands back to the map.
+  let _instance = null;
+
   function init(map) {
-    map.createPane('clouds');
-    map.getPane('clouds').style.zIndex = 300;
-    map.getPane('clouds').style.pointerEvents = 'none';
+    map.createPane('clouds-fcst');
+    map.getPane('clouds-fcst').style.zIndex = 310;
+    map.getPane('clouds-fcst').style.pointerEvents = 'none';
 
     let _grid = null; // { time, grid, step, latIdx, lngIdx } indexed
     let _timeIdx = 0;
     let _fetchTimer = null;
+    let _tier = null;
 
-    // ---- Bilinear Sample ----
-    // Total cloud cover at (lat, lng) for time _timeIdx.
+    // What the group holds: the tier plus, for the climatology, the record.
+    let _shown = null;
+    let _climSource = CloudClim.SOURCES[0].id;
+
+    // Total cloud cover at (lat, lng) for time _timeIdx. Tiles pass wrapped longitudes and hover
+    // passes world-copy ones; both are shifted to the copy nearest the grid's centre, since the
+    // grid itself may run past ±180°.
     function sampleCloud(lat, lng, useHigh) {
       if (!_grid) return 0;
       const { step, latIdx, lngIdx } = _grid;
-      // Find indices into our regular grid
+      const mid = (lngIdx[0] + lngIdx[lngIdx.length - 1]) / 2;
+      lng += 360 * Math.round((mid - lng) / 360);
+
       const xf = (lng - _grid.lng0) / step;
       const yf = (lat - _grid.lat0) / step;
       const x0 = Math.floor(xf),
@@ -70,7 +85,6 @@ const Clouds = (() => {
       return v00 * (1 - fx) * (1 - fy) + v10 * fx * (1 - fy) + v01 * (1 - fx) * fy + v11 * fx * fy;
     }
 
-    // ---- Custom Canvas GridLayer ----
     const CloudLayer = L.GridLayer.extend({
       createTile: function (coords) {
         const tile = document.createElement('canvas');
@@ -88,8 +102,7 @@ const Clouds = (() => {
         const tilePxX = coords.x * size.x;
         const tilePxY = coords.y * size.y;
 
-        // Step the inner loop in 2px blocks for ~4x speedup at high zooms.
-        // 256×256 with stride 2 = 64×64 lookups, replicated to neighbouring pixels.
+        // Sample every second pixel and replicate it into a 2×2 block.
         const STRIDE = 2;
         for (let py = 0; py < size.y; py += STRIDE) {
           for (let px = 0; px < size.x; px += STRIDE) {
@@ -97,6 +110,7 @@ const Clouds = (() => {
             const cloud = sampleCloud(ll.lat, ll.lng, false);
             const high = sampleCloud(ll.lat, ll.lng, true);
             const a = Math.max(0, Math.min(220, Math.round(cloud * 2.0)));
+
             // High cirrus → ice-blue tint
             let r = 255,
               g = 255,
@@ -107,7 +121,7 @@ const Clouds = (() => {
               g = Math.round(255 * (1 - blend * 0.2) + 210 * blend * 0.2);
               b = Math.round(255 * (1 - blend * 0.0) + 254 * blend * 0.0);
             }
-            // Replicate to STRIDE×STRIDE block
+
             for (let dy = 0; dy < STRIDE && py + dy < size.y; dy++) {
               for (let dx = 0; dx < STRIDE && px + dx < size.x; dx++) {
                 const idx = ((py + dy) * size.x + (px + dx)) * 4;
@@ -124,21 +138,92 @@ const Clouds = (() => {
       },
     });
 
-    const layer = new CloudLayer({ pane: 'clouds', tileSize: 256, opacity: 0.85 });
+    const fcstLayer = new CloudLayer({
+      pane: 'clouds-fcst',
+      tileSize: 256,
+      opacity: 0.85,
+      attribution: 'Cloud forecast: <a href="https://open-meteo.com/">Open-Meteo</a>',
+    });
 
-    // ---- Update time index and redraw on TimeState change ----
+    const satCtl = CloudSat.create(map);
+
+    // Both climatologies are built up front; only one is in the group.
+    const climCtls = {};
+    for (const s of CloudClim.SOURCES) climCtls[s.id] = CloudClim.create(map, s);
+
+    // A new satellite frame changes the data time the pin card's credit names.
+    satCtl.layer.on('load', () => {
+      if (typeof PinPopup !== 'undefined') PinPopup.sync();
+    });
+
+    // The group is what the toggle, the permalink and the layeradd handler all
+    // hold on to, so tiers can be swapped underneath without any of them
+    // knowing there is more than one source.
+    const layer = L.layerGroup();
+
+    function forecastHorizonMs() {
+      if (_grid && _grid.time && _grid.time.length) {
+        return new Date(_grid.time[_grid.time.length - 1] + ':00Z') - Date.now();
+      }
+      return NOMINAL_FORECAST_MS;
+    }
+
+    function tierFor(date) {
+      if (satCtl.covers(date)) return 'sat';
+      const ahead = date.getTime() - Date.now();
+      if (ahead > 0 && ahead <= forecastHorizonMs()) return 'fcst';
+      return 'clim';
+    }
+
+    function applyTier() {
+      if (!map.hasLayer(layer)) return;
+
+      // Both get the frame, not just the shown one: redraw is a no-op off the
+      // map, so the idle record is simply already correct when it is picked.
+      const month = TimeState.current.getUTCMonth() + 1;
+      const hour = TimeState.current.getUTCHours();
+      for (const id of Object.keys(climCtls)) climCtls[id].setFrame(month, hour);
+      const want = tierFor(TimeState.current);
+      if (want === 'sat') satCtl.setTime(TimeState.current);
+
+      // Compare the record too: switching records within the climatology must re-swap.
+      const wantKey = want === 'clim' ? 'clim:' + _climSource : want;
+      if (wantKey === _shown) return;
+      _shown = wantKey;
+      _tier = want;
+      layer.removeLayer(satCtl.layer);
+      layer.removeLayer(fcstLayer);
+      for (const id of Object.keys(climCtls)) layer.removeLayer(climCtls[id].layer);
+      if (want === 'sat') {
+        layer.addLayer(satCtl.layer);
+      } else if (want === 'fcst') {
+        layer.addLayer(fcstLayer);
+        fetchGrid();
+      } else {
+        layer.addLayer(climCtls[_climSource].layer);
+      }
+
+      // A record swap changes what the pin card's climatology charts.
+      if (typeof PinPopup !== 'undefined') PinPopup.sync();
+    }
+
+    layer.on('add', applyTier);
+    layer.on('remove', function () {
+      if (typeof PinPopup !== 'undefined') PinPopup.sync();
+    });
+
     TimeState.subscribe(function (date) {
-      if (!_grid || !map.hasLayer(layer)) return;
+      applyTier();
+      if (_tier !== 'fcst' || !_grid) return;
       if (!_grid.time || !_grid.time.length) return;
       const t0 = new Date(_grid.time[0] + ':00Z');
       const newIdx = Math.max(0, Math.min(_grid.time.length - 1, Math.floor((date - t0) / 3600000)));
       if (newIdx !== _timeIdx) {
         _timeIdx = newIdx;
-        layer.redraw();
+        fcstLayer.redraw();
       }
     });
 
-    // ---- Index a fetched grid for O(1) lookup ----
     function indexGrid(payload) {
       const lats = new Set(),
         lngs = new Set();
@@ -150,7 +235,7 @@ const Clouds = (() => {
       }
       const sortedLats = Array.from(lats).sort((a, b) => a - b);
       const sortedLngs = Array.from(lngs).sort((a, b) => a - b);
-      // Build dense lookup arrays — index 0 = lat0/lng0, index N = latN/lngN
+
       const lat0 = sortedLats[0],
         lng0 = sortedLngs[0];
       return {
@@ -165,8 +250,8 @@ const Clouds = (() => {
       };
     }
 
-    function refresh() {
-      if (!map.hasLayer(layer)) return;
+    function fetchGrid() {
+      if (!map.hasLayer(layer) || _tier !== 'fcst') return;
       const bounds = map.getBounds();
       const step = gridStep(map.getZoom());
 
@@ -182,14 +267,14 @@ const Clouds = (() => {
           _timeIdx = Math.max(0, Math.min(data.time.length - 1, Math.floor((TimeState.current - t0) / 3600000)));
         }
 
-        layer.redraw();
+        fcstLayer.redraw();
       });
     }
 
     map.on('moveend zoomend', function () {
-      if (!map.hasLayer(layer)) return;
+      if (!map.hasLayer(layer) || _tier !== 'fcst') return;
       clearTimeout(_fetchTimer);
-      _fetchTimer = setTimeout(refresh, 500);
+      _fetchTimer = setTimeout(fetchGrid, 500);
     });
 
     function destroy() {
@@ -197,8 +282,80 @@ const Clouds = (() => {
       clearTimeout(_fetchTimer);
     }
 
-    return { layer, refresh, destroy };
+    // Picked by the reader rather than following from the shown instant, so it
+    // is set here and not derived. Off the map this only records the choice;
+    // the group's own add handler swaps when the layer comes back.
+    function setClimSource(id) {
+      if (!climCtls[id] || id === _climSource) return;
+      _climSource = id;
+      applyTier();
+
+      // A swap while the layer is off fires no layeradd, so nothing else would
+      // tell the permalink that the URL is now stale.
+      if (typeof AppState !== 'undefined' && AppState.touch) AppState.touch();
+    }
+
+    // Reading from the painting tier. The unit depends on tier and record: forecast and ERA5
+    // are % of sky, MODCF is % of days, infrared is only an index.
+    function sampleAt(lat, lng) {
+      if (!map.hasLayer(layer)) return null;
+      if (_tier === 'sat') {
+        const v = satCtl.sampleAt(lat, lng);
+        return v == null ? null : { tier: 'sat', value: v };
+      }
+      if (_tier === 'fcst') {
+        if (!_grid) return null;
+        return { tier: 'fcst', value: Math.round(sampleCloud(lat, lng, false)) };
+      }
+      if (_tier === 'clim') {
+        const v = climCtls[_climSource].sampleAt(lat, lng);
+        return v == null ? null : { tier: 'clim', source: _climSource, value: v };
+      }
+      return null;
+    }
+
+    _instance = {
+      layer,
+      refresh: applyTier,
+      destroy,
+      sampleAt,
+      setClimSource,
+      isShown: function () {
+        return map.hasLayer(layer);
+      },
+      activeTier: function () {
+        return _tier;
+      },
+      climSource: function () {
+        return _climSource;
+      },
+      satFrame: function () {
+        return satCtl.frame();
+      },
+    };
+
+    return _instance;
   }
 
-  return { init };
+  function isShown() {
+    return _instance ? _instance.isShown() : false;
+  }
+
+  function activeTier() {
+    return _instance ? _instance.activeTier() : null;
+  }
+
+  function satFrame() {
+    return _instance ? _instance.satFrame() : null;
+  }
+
+  function climSource() {
+    return _instance ? _instance.climSource() : CloudClim.SOURCES[0].id;
+  }
+
+  function sampleAt(lat, lng) {
+    return _instance ? _instance.sampleAt(lat, lng) : null;
+  }
+
+  return { init, isShown, activeTier, satFrame, climSource, sampleAt };
 })();

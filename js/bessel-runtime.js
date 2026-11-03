@@ -1,20 +1,16 @@
 /**
- * Besselian-element runtime — the SAME geometry as the offline curve builder
- * (tools/lib/bessel.mjs), ported to the browser so the real-time eclipse shadow
- * (js/eclipse.js) stays tangent to the cached contact curves.
+ * bessel-runtime.js — Besselian-element runtime for the real-time eclipse shadow (js/eclipse.js).
  *
- * Two evaluators (mirroring the build's pickEvaluator):
- *   • evalBessel(poly, date) — NASA-transcribed polynomials (4 events,
- *                              data/eclipses/bessel-poly.json).
- *   • coreBesselAE(AE, date) — direct from Astronomy Engine for every other event.
- *
- * No time-derivatives — the instantaneous footprint marches azimuth and needs
- * only the static elements.
+ * The geometry MUST match the offline curve builder so live shadows stay tangent to the cached
+ * contact curves. evalBessel evaluates cached NASA polynomials; coreBesselAE computes the
+ * elements directly from Astronomy Engine. Only static elements are produced, no derivatives.
  */
+
 const BesselRT = (() => {
   const DEG2RAD = Math.PI / 180;
   const RAD2DEG = 180 / Math.PI;
-  // sqrt(1 − e²), WGS-84 — same constant the builder uses.
+
+  // sqrt(1 − e²) for WGS-84; MUST match the offline curve builder.
   const FLATTENING_FACTOR = 0.99664719;
 
   const R_EARTH_EQ_KM = 6378.137;
@@ -57,9 +53,8 @@ const BesselRT = (() => {
     return evalBesselAtT(eclipse, t);
   }
 
-  // Direct computation of the 8 elements from Astronomy Engine ephemerides.
-  // Verbatim port of _coreBesselAE (tools/lib/bessel.mjs); `AE` is the global
-  // Astronomy object. No derivatives — the ring projector doesn't need them.
+  // Direct computation of the 8 elements from Astronomy Engine ephemerides;
+  // AE is the global Astronomy object.
   function coreBesselAE(AE, utcDate) {
     const time = AE.MakeTime(utcDate);
     const sAU = AE.GeoVector(AE.Body.Sun, time, true); // aberration-corrected
@@ -133,7 +128,7 @@ const BesselRT = (() => {
   }
 
   // Fundamental plane (ξ, η) → geographic (lat, lng, ζ) on the WGS-84 ellipsoid.
-  // Sunlit-side root (ζ > 0). Returns null if (ξ, η) is off Earth. Verbatim port.
+  // Sunlit-side root (ζ > 0). Returns null if (ξ, η) is off Earth.
   function fundamentalToGeo(xi, eta, bessel) {
     const F = FLATTENING_FACTOR;
     const F2 = F * F;
@@ -161,13 +156,9 @@ const BesselRT = (() => {
     return { lat, lng, zeta };
   }
 
-  // Same ellipsoid inverse as fundamentalToGeo, but never returns null: past the
-  // ellipsoid horizon (zsq < 0) zeta clamps to 0 instead of aborting, landing the
-  // point on the ellipsoid terminator. Inside the horizon the two functions are
-  // identical (the clamp never triggers), so a contour can use this everywhere and
-  // stay pixel-identical to fundamentalToGeo wherever that one is defined — unlike
-  // fundamentalToGeoSphere, which is a different (spherical) inverse and diverges
-  // from the ellipsoid by ~O(10 km) well before the horizon. Verbatim port.
+  // Same inverse as fundamentalToGeo, but never null: past the ellipsoid horizon zeta clamps
+  // to 0, landing on the ellipsoid terminator. Identical to fundamentalToGeo wherever that is
+  // defined; fundamentalToGeoSphere is a different (spherical) inverse.
   function fundamentalToGeoClamped(xi, eta, bessel) {
     const F = FLATTENING_FACTOR;
     const F2 = F * F;
@@ -195,9 +186,8 @@ const BesselRT = (() => {
     return { lat, lng, zeta };
   }
 
-  // Geographic → fundamental plane (ξ, η, ζ). Inverse of fundamentalToGeo;
-  // verbatim port of geoToFundamental (tools/lib/bessel.mjs). ξ east-of-axis,
-  // η north-of-axis, ζ along the axis toward the Sun (ζ<0 ⇒ Sun below horizon).
+  // Geographic → fundamental plane (ξ, η, ζ), the inverse of fundamentalToGeo. ξ is east of the
+  // axis, η north of it, ζ along the axis toward the Sun (ζ<0 ⇒ Sun below horizon).
   function geoToFundamental(latDeg, lngDeg, bessel) {
     const lat = latDeg * DEG2RAD;
     const lng = lngDeg * DEG2RAD;
@@ -215,11 +205,9 @@ const BesselRT = (() => {
     return { xi, eta, zeta };
   }
 
-  // Local circumstances at a geographic point — eclipse magnitude and phase plus
-  // the intermediate (m, L1', L2', ζ) values. Verbatim port of localCircumstances
-  // (tools/lib/bessel.mjs). phase ∈ {below_horizon, no_eclipse, partial, total,
-  // annular}. magnitude is the fraction of the Sun's diameter covered (>1 inside
-  // umbra). `bessel` is whatever coreBesselAE / evalBessel returns.
+  // Local circumstances at a geographic point: magnitude, phase and the (m, L1', L2', ζ) values.
+  // phase ∈ {below_horizon, no_eclipse, partial, total, annular}; magnitude is the fraction of
+  // the Sun's diameter covered (>1 inside umbra).
   function localCircumstances(latDeg, lngDeg, bessel) {
     const { xi, eta, zeta } = geoToFundamental(latDeg, lngDeg, bessel);
     const u = bessel.x - xi;
@@ -236,13 +224,9 @@ const BesselRT = (() => {
     return { magnitude, phase, m, L1p, L2p, xi, eta, zeta, u, v };
   }
 
-  // Closed-form SPHERICAL inverse (ζ = √(max(0, 1−ρ²)), the limb/terminator at
-  // ρ≥1). Used INSTEAD of the ellipsoid fundamentalToGeo for the partial-
-  // visibility contours because it is defined and smooth EVERYWHERE on the disc
-  // (fundamentalToGeo returns null in a thin band near ρ=1), and the field is
-  // built with spherical ζ anyway, so this is self-consistent. Residual ≈20 km
-  // (sub-pixel at the low zooms that matter). Never returns null → contours stay
-  // connected. The umbra ring keeps the ellipsoid fundamentalToGeo.
+  // Closed-form SPHERICAL inverse (ζ = √(max(0, 1−ρ²))) for the partial-visibility contours.
+  // It is defined everywhere and never returns null (fundamentalToGeo does in a thin band near
+  // ρ=1), and it matches the spherical ζ that computeMagFieldFundamental uses.
   function fundamentalToGeoSphere(xi, eta, bessel) {
     const F2 = FLATTENING_FACTOR * FLATTENING_FACTOR;
     const rho2 = xi * xi + eta * eta;
@@ -258,16 +242,9 @@ const BesselRT = (() => {
     return { lat, lng, zeta };
   }
 
-  // Single-azimuth ring solver — the per-vertex primitive. Place the trial point
-  // at (ξ,η) = (b.x + r·cosθ, b.y + r·sinθ) so the axis distance m ≡ r exactly,
-  // then binary-search r to the ring boundary defined by insideTest(m,L1p,L2p,mag).
-  // Each accepted (ξ,η) is projected to (lat,lng) via fundamentalToGeo on the
-  // ellipsoid — identical to the build's offset-curve construction, hence tangent
-  // to the cached limits. Returns [lat,lng] or null (limb-clipped / no intersect).
-  //
-  // Exposed so the Mercator densifier can re-solve at arbitrary midpoint
-  // azimuths (re-solve, don't interpolate — keeps every inserted vertex exactly
-  // on the true ring, same discipline as the cached densifyRiseSet).
+  // Single-azimuth ring solver: bisect r along (ξ,η) = (b.x + r·cosθ, b.y + r·sinθ), so m ≡ r,
+  // to the boundary of insideTest(m,L1p,L2p,mag). Returns [lat,lng] or null (limb-clipped).
+  // Re-solve at new azimuths, never interpolate, so every vertex stays on the true ring.
   function projectAzimuth(b, insideTest, theta) {
     const ct = Math.cos(theta),
       st = Math.sin(theta);
@@ -293,9 +270,7 @@ const BesselRT = (() => {
     return last;
   }
 
-  // Seed-sweep: nAz+1 evenly-spaced azimuth samples (closed ring). Returns
-  // { thetas, pts } so the densifier can recurse in azimuth between adjacent
-  // seeds without re-deriving them.
+  // Seed sweep: nAz+1 evenly spaced azimuth samples (closed ring). Returns { thetas, pts }.
   function projectRing(b, insideTest, nAz) {
     nAz = nAz || 96;
     const thetas = new Array(nAz + 1);
@@ -309,11 +284,9 @@ const BesselRT = (() => {
   }
 
   // ---- Web-Mercator Helpers ----
-  // The map (js/map.js) renders in Web Mercator, so on-screen smoothness is
-  // governed by chord distance in (lng, mercatorY) space — NOT ground km. Near
-  // the poles dy/dφ = sec φ blows up, so a short polar ground segment can still
-  // be a long visible chord. The cached rise/set curves use the same metric
-  // (densifyRiseSet, in the build's tools/lib/bessel.mjs).
+
+  // The map (js/map.js) renders in Web Mercator, so smoothness is chord distance in
+  // (lng, mercatorY) space, not ground km: near the poles dy/dφ = sec φ blows up.
   function mercatorY(lat) {
     const p = Math.max(-89.9, Math.min(89.9, lat));
     return RAD2DEG * Math.log(Math.tan(Math.PI / 4 + (p * DEG2RAD) / 2));
@@ -326,13 +299,9 @@ const BesselRT = (() => {
     return Math.hypot(dLng, mercatorY(latB) - mercatorY(latA));
   }
 
-  // Adaptive ring densification on Web-Mercator. Walks adjacent seed pairs and
-  // recursively bisects in AZIMUTH wherever the on-map chord exceeds maxMercDeg,
-  // re-solving each midpoint through projectAzimuth so inserted vertices land
-  // exactly on the true ring (no chord interpolation — same discipline as the
-  // cached densifyRiseSet). Pairs with a null endpoint are limb breaks → skipped
-  // (the renderer's addPolyline/splitAtAntimeridian still cuts the segment).
-  // Mirrors cached densifyRiseSet 1:1 with time→azimuth, distance→Mercator chord.
+  // Adaptive ring densification in Web Mercator: bisect in AZIMUTH wherever the chord exceeds
+  // maxMercDeg, re-solving each midpoint through projectAzimuth. Pairs with a null endpoint
+  // are limb breaks and are skipped.
   function densifyRingMercator(b, insideTest, seedThetas, seedPts, opts) {
     opts = opts || {};
     const maxMercDeg = opts.maxMercDeg;
@@ -353,7 +322,8 @@ const BesselRT = (() => {
           const tM = 0.5 * (taA + taB);
           const pm = projectAzimuth(b, insideTest, tM);
           if (!pm) return; // midpoint off-limb: keep parent segment
-          // cusp guard: both sub-chords already sub-pixel → stop (avoids polar singularity overspend)
+
+          // Cusp guard: stop once both sub-chords are sub-pixel (polar singularity).
           if (
             mercatorChordDeg(paA[0], paA[1], pm[0], pm[1]) < minMercDeg &&
             mercatorChordDeg(pm[0], pm[1], paB[0], paB[1]) < minMercDeg
@@ -374,25 +344,15 @@ const BesselRT = (() => {
   const insidePenumbra = (m, L1p, L2p, mag) => mag > 0; // partial-visibility edge
   const insideMag = (target) => (m, L1p, L2p, mag) => mag > target;
 
-  // ---- Instantaneous Magnitude Field + Marching Squares ----
-  // The radial ring projector (projectRing) returns only the single outermost
-  // intersection per azimuth, so for partial eclipses (axis off Earth, γ>1) it
-  // captures the iso-magnitude arc but DROPS the rise/set terminator segment of
-  // the visibility lens. Instead, build the instantaneous eclipse-magnitude
-  // field on the FUNDAMENTAL PLANE (ξ,η) — naturally bounded by Earth's disc
-  // ξ²+η²≤1 — and run marching squares. This is the SAME method as the cached
-  // magContours (tools/lib/bessel.mjs: computeMagnitudeGrid + marchingSquares),
-  // so each iso level comes out as a single connected contour that already
-  // includes its terminator segment. Magnitude is purely geometric at a fixed
-  // instant → only the static Besselian elements are needed (no derivatives).
+  // ---- Magnitude Field and Marching Squares ----
 
-  // Build the (ξ,η) magnitude field. mag[i*nX + j] is the eclipse magnitude at
-  // (ξ = x0 + j·step, η = y0 + i·step). On the disc the sunlit root is ζ=√(1−ρ²);
-  // OFF the disc ζ is CLAMPED to 0, so the field is C0-continuous across the limb.
-  // This deliberately avoids a +Infinity off-disc sentinel (which would make
-  // marchingSquares skip limb cells and leave a half-cell gap); with a continuous
-  // field the contour crosses ρ=1 inside a real cell and clipChainToDisc cuts it
-  // at the exact root.
+  // The radial ring projector keeps one intersection per azimuth, so for partial eclipses it
+  // drops the rise/set terminator segment of the visibility lens. A magnitude field on the
+  // fundamental plane plus marching squares yields each iso level as one connected contour.
+
+  // Magnitude field: mag[i*nX + j] is at (ξ = x0 + j·step, η = y0 + i·step). Off the disc ζ
+  // clamps to 0 so the field stays continuous across the limb; a +Infinity sentinel would make
+  // marchingSquares skip limb cells and leave a half-cell gap.
   function computeMagFieldFundamental(b, opts) {
     opts = opts || {};
     const step = opts.step || 0.004;
@@ -416,7 +376,7 @@ const BesselRT = (() => {
       for (let j = 0; j < nX; j++) {
         const xi = x0 + j * step;
         const rho2 = xi * xi + eta2;
-        const zeta = rho2 < 1 ? Math.sqrt(1 - rho2) : 0; // clamp ζ=0 off-disc → continuous
+        const zeta = rho2 < 1 ? Math.sqrt(1 - rho2) : 0; // ζ clamps to 0 off the disc
         const du = bx - xi,
           dv = by - eta;
         const m = Math.sqrt(du * du + dv * dv);
@@ -428,15 +388,14 @@ const BesselRT = (() => {
     return { x0, y0, step, nX, nY, mag };
   }
 
-  // Clip a marching-squares chain ([ξ,η] vertices) to Earth's disc ρ²≤1, returning
-  // the visible sub-chains. Each segment crossing ρ=1 is cut at the EXACT root of
-  // |p + t·(q−p)|² = 1, so the crossing coincides with the analytic terminatorArcs
-  // endpoint — no seam, no snap. Spans wholly off-disc are dropped; a chain fully
-  // inside passes through unchanged.
+  // Clip a marching-squares chain ([ξ,η] vertices) to Earth's disc ρ²≤1, returning the visible
+  // sub-chains. Segments crossing ρ=1 are cut at the exact root of |p + t·(q−p)|² = 1, so the
+  // cut coincides with the analytic terminatorArcs endpoint.
   function clipChainToDisc(chain) {
     const subs = [];
     let cur = [];
     const inside = (p) => p[0] * p[0] + p[1] * p[1] <= 1;
+
     // Roots of |p + t(q−p)|² = 1 in (0,1), ascending.
     const rootsOnSeg = (p, q) => {
       const dx = q[0] - p[0],
@@ -460,19 +419,17 @@ const BesselRT = (() => {
           q = chain[i];
         const qIn = inside(q);
         if (pIn && qIn) {
-          cur.push(q); // stays inside
+          cur.push(q);
         } else if (pIn && !qIn) {
-          // Exiting: cut at ρ=1, close sub
           const ts = rootsOnSeg(p, q);
           cur.push(at(p, q, ts.length ? ts[0] : 1));
           if (cur.length >= 2) subs.push(cur);
           cur = [];
         } else if (!pIn && qIn) {
-          // Entering: start sub at ρ=1 cut
           const ts = rootsOnSeg(p, q);
           cur = [at(p, q, ts.length ? ts[ts.length - 1] : 0), q];
         } else {
-          // Both outside: may chord through disc
+          // Both outside: the segment may still chord through the disc.
           const ts = rootsOnSeg(p, q);
           if (ts.length === 2) subs.push([at(p, q, ts[0]), at(p, q, ts[1])]);
         }
@@ -490,11 +447,9 @@ const BesselRT = (() => {
     return (b.l1 - m) / (b.l1 + b.l2);
   }
 
-  // Boundary angles on the limb circle (ρ=1) where limbMagnitude(θ) == k — i.e.
-  // the analytic cusps where a partial-visibility lens of level k meets the rise/
-  // set horizon. Coarse scan + 30-iter bisection. Returns {theta,xi,eta} (sorted,
-  // ascending in [0,2π)). Used as terminatorArcs' DEFAULT boundaries when the
-  // caller has no interior clip angles to supply (e.g. a fully-interior level).
+  // Limb angles where limbMagnitude(θ) == k: the analytic cusps where a partial-visibility lens
+  // of level k meets the horizon. Coarse scan plus bisection. Returns {theta,xi,eta} ascending
+  // in [0,2π).
   function limbCrossings(b, k) {
     const TWO_PI = 2 * Math.PI;
     const N = 1440;
@@ -518,21 +473,15 @@ const BesselRT = (() => {
         cross.push({ theta, xi: Math.cos(theta), eta: Math.sin(theta) });
       }
     }
-    // v[0] flag lets terminatorArcs know whether the gap-free limb is wholly
-    // above or below k when there are no crossings.
+
+    // With no crossings, wholeAboveK says whether the whole limb is at or above k.
     cross.wholeAboveK = v[0] >= 0;
     return cross;
   }
 
-  // Analytic rise/set terminator arcs for magnitude level k: the portions of the
-  // limb circle (ρ=1) where limbMagnitude(θ) ≥ k that close each partial-
-  // visibility lens at the horizon. Returns [lat,lng] polylines, Web-Mercator-
-  // densified in θ (re-projecting every vertex, never interpolating) so the arc
-  // has no facets and no inverse-projection limb singularity.
-  //   `boundaryThetas` (optional): explicit limb angles to span between, instead
-  // of the analytic limbCrossings. renderSolarShadow passes the angles where the
-  // interior arc crossed ρ=1, so the terminator grows fresh from (and coincides
-  // exactly with) the interior clip point — zero seam, no snap.
+  // Analytic rise/set terminator arcs for level k: the limb (ρ=1) portions where limbMagnitude
+  // ≥ k. Returns [lat,lng] polylines, Mercator-densified in θ by re-projecting every vertex.
+  // Optional boundaryThetas replace limbCrossings, so arcs meet an interior clip point exactly.
   function terminatorArcs(b, k, maxMercDeg, boundaryThetas) {
     const TWO_PI = 2 * Math.PI;
     const proj = (th) => {
@@ -557,8 +506,7 @@ const BesselRT = (() => {
       return out;
     }
 
-    // Boundary angles: caller-supplied interior clip angles when available (so the
-    // terminator meets the interior arc with zero seam), else the analytic cusps.
+    // Boundary angles: caller-supplied when available, else the analytic cusps.
     let thetas;
     if (boundaryThetas && boundaryThetas.length >= 2) {
       thetas = boundaryThetas.map((t) => ((t % TWO_PI) + TWO_PI) % TWO_PI).sort((a, c) => a - c);
@@ -579,25 +527,15 @@ const BesselRT = (() => {
     return arcs;
   }
 
-  // Live umbra/antumbra outline as a fillable [lat,lng] ring. The shadow boundary is
-  // exactly m = |L2'| in the fundamental plane — a circle of radius |L2'| about the axis
-  // (b.x, b.y), |L2'| = |b.l2 − ζ·tan_f2| barely varying across the ~30 km shadow. We
-  // parametrise that circle by ANGLE because it is defined for every azimuth, unlike the
-  // radial boundary search projectAzimuth whose r∈[0,2] bisection assumes the shadow is
-  // the interval [0, r_edge] — true only while the axis sits on the disc. At a sunset-
-  // terminus eclipse the axis grazes just off-disc, so "inside" becomes a thin middle
-  // band [r_enter, r_edge] that the power-of-two bisection hits-or-misses per azimuth, and
-  // the ring shreds into a sawtooth. Here we instead build the analytic (ξ,η) circle, clip
-  // it to Earth's disc (clipChainToDisc, exact ρ=1 roots) and close any grazing lens along
-  // the terminator — the same disc-clip + limb-close discipline the iso-magnitude lenses
-  // use. Returns a closed ring, or null when the shadow misses Earth entirely.
+  // Live umbra/antumbra outline as a closed fillable [lat,lng] ring, or null if the shadow misses
+  // Earth. Builds the circle m = |L2'| about the axis in (ξ,η) by angle, clips it to the disc and
+  // closes it along the terminator. Never swap in projectAzimuth: it saw-tooths on grazing axes.
   function umbraLensGeo(b, nAz, maxMercDeg) {
     nAz = nAz || 256;
     const TWO_PI = 2 * Math.PI;
-    const rUmbra = Math.abs(b.l2); // shadow radius at the limb (ζ=0), and fixed-point seed
+    const rUmbra = Math.abs(b.l2); // shadow radius at the limb; fixed-point seed
 
-    // Analytic boundary circle in (ξ,η): the shadow edge is m = |L2'(ζ)|, solved by 4
-    // fixed-point passes (|L2'| moves <1% across the shadow, so it converges immediately).
+    // Boundary circle in (ξ,η): fixed-point passes on the shadow edge m = |L2'(ζ)|.
     const xy = new Array(nAz);
     let anyOn = false,
       anyOff = false,
@@ -622,18 +560,11 @@ const BesselRT = (() => {
       else anyOff = true;
       if (rho2 > maxRho2) maxRho2 = rho2;
     }
-    if (!anyOn) return null; // shadow wholly off Earth (partial phase / no landfall)
+    if (!anyOn) return null; // shadow wholly off Earth
 
-    // ONE inverse per lens, never mixed within a contour (alternating per vertex makes the
-    // boundary double back into 180° spikes near the terminator). A deep on-disc umbra (well
-    // inside ρ=0.997, where fundamentalToGeo is both defined and tangent to the cached limits
-    // to ~metres) takes the plain ellipsoid inverse; anything grazing the limb takes the
-    // CLAMPED ellipsoid inverse throughout — same WGS-84 geometry as fundamentalToGeo (so the
-    // boundary stays tangent to the cached limits into the graze, not just deep on-disc), but
-    // never null past the horizon, so it closes the lens exactly as fundamentalToGeoSphere did.
-    // fundamentalToGeoSphere is a *different* (spherical) inverse and was found to displace the
-    // totality edge by ~10 km over Spain (up to ~40 km at grazing cusps) versus the true
-    // ellipsoid boundary, where mag = 1 by definition.
+    // Use ONE inverse per lens: mixing them per vertex doubles the boundary back into spikes near
+    // the terminator. A deep on-disc umbra uses fundamentalToGeo, a grazing one the clamped one;
+    // fundamentalToGeoSphere would displace the totality edge, where mag = 1 by definition.
     const useEllipsoid = !anyOff && maxRho2 <= 0.997 * 0.997;
     const proj = useEllipsoid
       ? (p) => {
@@ -645,9 +576,8 @@ const BesselRT = (() => {
           return [g.lat, g.lng];
         };
 
-    // Mercator-adaptive densifier over an open (ξ,η) chain: bisect each segment IN (ξ,η)
-    // and re-project (never interpolate geo) until the on-map chord ≤ maxMercDeg. The
-    // boundary is locally straight in (ξ,η), so midpoints stay on the true curve.
+    // Mercator-adaptive densifier over an open (ξ,η) chain: bisect each segment IN (ξ,η) and
+    // re-project (never interpolate geo) until the on-map chord ≤ maxMercDeg.
     const densifyXY = (chain) => {
       const pj = chain.map((p) => ({ x: p, g: proj(p) }));
       const out = [pj[0].g];
@@ -656,7 +586,7 @@ const BesselRT = (() => {
           B = pj[i];
         (function rec(ax, ag, bx, bg, depth) {
           if (depth > 16) return;
-          if (Math.abs(ag[1] - bg[1]) > 180) return; // antimeridian: addPolyline splits it
+          if (Math.abs(ag[1] - bg[1]) > 180) return; // antimeridian jump
           if (mercatorChordDeg(ag[0], ag[1], bg[0], bg[1]) <= maxMercDeg) return;
           const mx = [(ax[0] + bx[0]) / 2, (ax[1] + bx[1]) / 2];
           const mg = proj(mx);
@@ -669,15 +599,15 @@ const BesselRT = (() => {
       return out;
     };
 
-    // Axis well on the disc → the circle is a closed loop on the ground; fill it directly.
+    // Axis well on the disc: the circle is a closed loop on the ground.
     if (!anyOff) {
       const closed = xy.slice();
       closed.push(xy[0]);
       return densifyXY(closed);
     }
 
-    // Grazing: rotate so the chain starts off-disc, then clip to the disc. A circle meets
-    // the limb in ≤2 points, so the on-disc part is a single arc with both ends on ρ=1.
+    // Grazing: rotate so the chain starts off-disc, then clip to the disc. A circle meets the
+    // limb in ≤2 points, so the on-disc part is one arc with both ends on ρ=1.
     let off0 = 0;
     for (let i = 0; i < nAz; i++) {
       if (xy[i][0] * xy[i][0] + xy[i][1] * xy[i][1] > 1) {
@@ -691,9 +621,8 @@ const BesselRT = (() => {
     if (!subs.length) return null;
     const arc = subs[0]; // (ξ,η) vertices, both ends exactly on ρ=1
 
-    // The two clip ends' limb angles bound the terminator that closes the lens. Walk ρ=1
-    // from the arc's end back to its start along the side INSIDE the shadow (limb point
-    // within rUmbra of the axis), so the closing curve is the true terminator, not a chord.
+    // The clip ends' limb angles bound the closing terminator. Walk ρ=1 from the arc's end back
+    // to its start on the side INSIDE the shadow (limb point within rUmbra of the axis).
     const thA = Math.atan2(arc[arc.length - 1][1], arc[arc.length - 1][0]);
     const thStart = Math.atan2(arc[0][1], arc[0][0]);
     const dccw = (((thStart - thA) % TWO_PI) + TWO_PI) % TWO_PI;
@@ -723,11 +652,9 @@ const BesselRT = (() => {
     return densifyXY(arc).concat(limb.slice(1));
   }
 
-  // Marching squares on a generic uniform grid {x0,y0,step,nX,nY}. Returns an
-  // array of [x1,y1,x2,y2] cell-edge segments at the iso `target`. Ported from
-  // tools/lib/bessel.mjs:marchingSquares (lat/lng → generic x/y). Cells with any
-  // non-finite corner are skipped (NaN guard; the −1 sentinel is finite so limb
-  // cells survive). Saddle (4-edge) cells emit two segments, naive B↔T / L↔R.
+  // Marching squares on a uniform grid {x0,y0,step,nX,nY}. Returns [x1,y1,x2,y2] cell-edge
+  // segments at the iso value target. Cells with a non-finite corner are skipped. Saddle
+  // (4-edge) cells emit two segments, naive B↔T / L↔R.
   function marchingSquares(grid, field, target) {
     const { x0, y0, step, nX, nY } = grid;
     const segs = [];
@@ -764,9 +691,8 @@ const BesselRT = (() => {
     return segs;
   }
 
-  // Stitch marching-squares segments into continuous polylines by matching
-  // endpoints. Returns an array of chains, each a list of [x,y] vertices. Ported
-  // verbatim from tools/lib/bessel.mjs:chainSegments (lat/lng → generic x/y).
+  // Stitch marching-squares segments into polylines by matching endpoints. Returns chains,
+  // each a list of [x,y] vertices.
   function chainSegments(segs) {
     const key = (x, y) => x.toFixed(5) + '|' + y.toFixed(5);
     const ends = new Map();
@@ -803,17 +729,18 @@ const BesselRT = (() => {
         }
         return false;
       }
-      while (tryExtend(1)) {} // extend tail
-      while (tryExtend(0)) {} // extend head
+      while (tryExtend(1)) {}
+      while (tryExtend(0)) {}
       chains.push(chain);
     }
     return chains;
   }
 
-  // ---- Runtime Quality Control ----
-  // Port of the offline curve-audit metrics (tools/check-limit-nesting.mjs) so the
-  // rendered shadow can be checked numerically — not just by eye in a screenshot.
-  // A sawtooth shows up as a high maxTurnDeg; a break shows up as a large maxGapKm.
+  // ---- Polyline Quality Metrics ----
+
+  // Numeric checks on a rendered shadow: a sawtooth shows as a high maxTurnDeg, a break as a
+  // large maxGapKm.
+
   function _havKm(a, b) {
     const R = 6371;
     const dLat = (b[0] - a[0]) * DEG2RAD;
@@ -836,10 +763,9 @@ const BesselRT = (() => {
     return Math.atan2(y, x) * RAD2DEG;
   }
 
-  // Max turn angle (deg) over a [lat,lng] polyline. Mirrors maxTurn in
-  // check-limit-nesting.mjs: skip the poles (|lat|>88), skip antimeridian jumps
-  // (|Δlng|>180), and ignore turns whose adjacent legs are shorter than
-  // MIN_SEG_KM (3 km) so sub-resolution wobble isn't counted as a kink.
+  // Max turn angle (deg) over a [lat,lng] polyline. Skips the poles (|lat|>88), antimeridian
+  // jumps (|Δlng|>180) and turns with a leg shorter than minSegKm (default 3), so
+  // sub-resolution wobble is not counted as a kink.
   function maxTurnDeg(poly, minSegKm) {
     const MIN_SEG_KM = minSegKm != null ? minSegKm : 3;
     let m = 0;
@@ -857,8 +783,7 @@ const BesselRT = (() => {
     return m;
   }
 
-  // Max gap (km) between consecutive non-null vertices, skipping antimeridian
-  // jumps (those are wrap artifacts handled by splitAtAntimeridian, not breaks).
+  // Max gap (km) between consecutive non-null vertices; antimeridian jumps are wrap artifacts.
   function maxGapKm(poly) {
     let m = 0;
     for (let i = 1; i < poly.length; i++) {
