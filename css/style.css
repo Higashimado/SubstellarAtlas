@@ -3682,7 +3682,8 @@ body {
 /* ---- Phone Sheet ---- */
 
 /* js/sheet.js sets .phone on the root element, moves the sidebars' content into .sheet, and gives
-   --sheet-peek (height of the tabs) and --sheet-lift (how far the map moves up). */
+   --sheet-peek (height of the grip), --sheet-head (grip and tabs) and --sheet-lift (how far the
+   map moves up). */
 .phone .sidebar,
 .phone .layer-toggle-root,
 .phone .leaflet-top .leaflet-control-layers {
@@ -3742,7 +3743,7 @@ body {
 }
 
 .phone .attr-row {
-  bottom: calc(var(--rail-h, 78px) + var(--sheet-peek, 46px));
+  bottom: calc(var(--rail-h, 78px) + var(--sheet-peek, 20px));
   z-index: 1500;
 }
 .phone .attr-row .map-attribution-sep:not(:first-of-type) {
@@ -3760,6 +3761,7 @@ body {
 
   /* clip, not hidden: scrolling a card into view must not scroll the sheet itself. */
   overflow: clip;
+  overflow-clip-margin: 12px; /* lets the grip's target reach past the edge */
 
   /* Opaque: the lifted map ends behind it. */
   background: var(--bg-rail, #242628);
@@ -3770,6 +3772,12 @@ body {
     0 0 0 1px var(--gilt-ring);
   transition: height 260ms cubic-bezier(0.2, 0, 0, 1);
 }
+
+/* Put away, the sheet and the time bar read as one bar. */
+.sheet[data-snap='peek'] + .rail {
+  box-shadow: none;
+}
+
 .sheet-drag .sheet,
 .sheet-drag #map,
 .sheet-drag .leaflet-top {
@@ -3781,9 +3789,10 @@ body {
   touch-action: none;
 }
 .sheet-grip {
+  position: relative;
   display: block;
   width: 100%;
-  height: 14px;
+  height: 20px;
   padding: 0;
   background: none;
   border: 0;
@@ -3798,6 +3807,15 @@ body {
   border-radius: 2px;
   background: var(--text-low, #8b909a);
   opacity: 0.55;
+}
+.sheet-grip::after {
+  content: '';
+  position: absolute;
+  inset: -12px 0 0;
+}
+.sheet[data-snap='peek']:has([data-fresh]) .sheet-grip::before {
+  background: var(--brass);
+  opacity: 1;
 }
 .sheet-tabs {
   display: flex;
@@ -3844,7 +3862,7 @@ body {
 .sheet-body {
   position: relative;
   flex: 1 0 auto;
-  height: calc(100% - var(--sheet-peek, 46px));
+  height: calc(100% - var(--sheet-head, 54px));
   border-top: 1px solid var(--border-soft);
 }
 .sheet-page {

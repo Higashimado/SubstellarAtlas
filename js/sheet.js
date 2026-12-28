@@ -1,9 +1,9 @@
 /**
  * sheet.js — phone layout: a full-screen map and one bottom sheet.
  *
- * The sheet has three pages (layers, chosen place, event lists) and three heights: peek shows the
- * tabs alone, half leaves the map in view above it, full reaches up to the search box. The place
- * and event pages are the sidebars' own content elements, moved here and back.
+ * The sheet has three pages (layers, chosen place, event lists) and three heights: peek leaves only
+ * the grip on the time bar, half leaves the map in view above it, full reaches the search box.
+ * The place and event pages are the sidebars' own content elements, moved here and back.
  *
  * Public API (Sheet): isOn, attach, layerHost, onSidebar, declines, setClaims, placed, onRail,
  * lower, peekHeight.
@@ -37,6 +37,7 @@ const Sheet = (() => {
 
   let _root = null;
   let _grip = null;
+  let _tabs = null;
   let _body = null;
   let _tiles = null; // the layer buttons
   let _options = null; // basemaps and overlays
@@ -47,7 +48,8 @@ const Sheet = (() => {
   // ---- Heights ----
 
   const railTop = () => $('time-bar').getBoundingClientRect().top;
-  const headHeight = () => _root.firstElementChild.offsetHeight;
+  const gripHeight = () => _grip.offsetHeight;
+  const headHeight = () => _root.firstElementChild.offsetHeight; // grip and tabs
 
   function searchBottom() {
     const box = document.querySelector('.places-search');
@@ -56,7 +58,7 @@ const Sheet = (() => {
   }
 
   function heightOf(snap) {
-    if (snap === 'peek') return headHeight();
+    if (snap === 'peek') return gripHeight();
     const room = railTop() - searchBottom() - TOP_GAP;
     return Math.round(snap === 'full' ? room : room * HALF + headHeight() / 2);
   }
@@ -65,7 +67,7 @@ const Sheet = (() => {
   // hardly any map is left to centre.
   function setHeight(h) {
     _root.style.height = h + 'px';
-    const lift = Math.round((Math.min(h, heightOf('half')) - headHeight()) / 2);
+    const lift = Math.round((Math.min(h, heightOf('half')) - gripHeight()) / 2);
     document.documentElement.style.setProperty('--sheet-lift', lift + 'px');
     document.documentElement.classList.toggle('sheet-lifted', lift > 0);
   }
@@ -74,7 +76,8 @@ const Sheet = (() => {
     // The pages keep their half-height box while the sheet is down, so a list rendered then still
     // knows how many cards it must fill.
     _body.style.minHeight = heightOf('half') - headHeight() + 'px';
-    document.documentElement.style.setProperty('--sheet-peek', headHeight() + 'px');
+    document.documentElement.style.setProperty('--sheet-head', headHeight() + 'px');
+    document.documentElement.style.setProperty('--sheet-peek', gripHeight() + 'px');
     setHeight(heightOf(_snap));
   }
 
@@ -97,7 +100,7 @@ const Sheet = (() => {
     if (_tab !== 'place' || !at || !_map || (typeof Globe !== 'undefined' && Globe.isOn())) return;
     const size = _map.getSize();
     const p = _map.latLngToContainerPoint([at.lat, at.lng]);
-    const lift = (heightOf('half') - headHeight()) / 2;
+    const lift = (heightOf('half') - gripHeight()) / 2;
     const top = searchBottom() + lift + 60;
     const bottom = railTop() - heightOf('half') + lift - 40;
     if (p.x < 0 || p.x > size.x || p.y < 0 || p.y > size.y) return;
@@ -135,6 +138,7 @@ const Sheet = (() => {
   function syncTabs() {
     if (!_on) return;
     const down = _snap === 'peek';
+    _tabs.inert = down;
     for (const tab of TABS) {
       const on = !down && tab === _tab;
       _tabEls[tab].setAttribute('aria-selected', String(on));
@@ -143,7 +147,7 @@ const Sheet = (() => {
     }
 
     // The open page has the name in its own heading.
-    const named = _placeName && (down || _tab !== 'place');
+    const named = _placeName && _tab !== 'place';
     _tabEls.place.textContent = named ? _placeName : _t('sheet.place');
   }
 
@@ -185,7 +189,7 @@ const Sheet = (() => {
     syncTabs();
   }
 
-  // The tab carries the name of the chosen place, which can then be read with the sheet down.
+  // The tab carries the name of the chosen place while another page is open.
   function placed(lat, lng) {
     const gen = ++_placeGen;
     if (!_on || typeof Places === 'undefined' || !Places.ensureLoaded) return;
@@ -199,7 +203,7 @@ const Sheet = (() => {
     );
   }
 
-  // Down to the tabs, giving the map its room back.
+  // Down to the grip, giving the map its room back.
   function lower() {
     if (!_on || _snap === 'peek') return;
     _snap = 'peek';
@@ -367,11 +371,11 @@ const Sheet = (() => {
     _grip.type = 'button';
     _grip.dataset.i18nAria = 'sheet.resize';
     _grip.setAttribute('aria-label', _t('sheet.resize'));
-    const tabs = el('div', 'sheet-tabs', head);
-    tabs.setAttribute('role', 'tablist');
+    _tabs = el('div', 'sheet-tabs', head);
+    _tabs.setAttribute('role', 'tablist');
     _body = el('div', 'sheet-body', _root);
     for (const tab of TABS) {
-      const btn = (_tabEls[tab] = el('button', 'sheet-tab', tabs));
+      const btn = (_tabEls[tab] = el('button', 'sheet-tab', _tabs));
       btn.type = 'button';
       btn.id = 'sheet-tab-' + tab;
       btn.setAttribute('role', 'tab');
@@ -487,7 +491,7 @@ const Sheet = (() => {
     placed,
     onRail,
     lower,
-    peekHeight: () => (_on ? headHeight() : 0),
+    peekHeight: () => (_on ? gripHeight() : 0),
   };
 })();
 window.Sheet = Sheet;

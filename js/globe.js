@@ -140,7 +140,7 @@ const Globe = (() => {
     return gz - secZoom(latDeg);
   }
 
-  // Height of the time bar and, on a phone, of the sheet's tabs above it.
+  // Height of the time bar and, on a phone, of the sheet's grip above it.
   function railHeight() {
     const rail = document.getElementById('time-bar');
     const tabs = typeof Sheet !== 'undefined' ? Sheet.peekHeight() : 0;
