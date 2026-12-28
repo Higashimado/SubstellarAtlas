@@ -124,7 +124,7 @@ body {
 /* ---- Map Attribution ---- */
 .attr-row {
   position: fixed;
-  right: 0;
+  right: var(--safe-right);
   bottom: var(--rail-h, 83px);
   z-index: 2900;
   display: flex;
@@ -460,7 +460,8 @@ body {
   overflow-y: hidden;
   -webkit-overflow-scrolling: touch;
   overscroll-behavior-x: contain;
-  height: 78px;
+  height: calc(78px + var(--safe-bottom));
+  padding: 0 var(--safe-right) var(--safe-bottom) var(--safe-left);
 }
 
 .rail-inner {
@@ -968,7 +969,7 @@ body {
   --sidebar-gap: 24px;
   top: calc(var(--toggle-bottom, 57px) + var(--sidebar-gap));
   bottom: calc(var(--rail-h, 71px) + var(--sidebar-gap));
-  width: 360px;
+  width: calc(360px + var(--safe-side));
   z-index: 2000;
   background: var(--bg-overlay);
   background-image: var(--surface-texture);
@@ -990,7 +991,9 @@ body {
 /* Light falls from the top-left: edges facing it take a lit lip, the others a groove.
    Rings are box-shadow, so they cause no layout shift. */
 .sidebar--left {
+  --safe-side: var(--safe-left);
   left: 0;
+  padding-left: var(--safe-side);
 
   /* No horizontal drop shadow: it would project under the protruding handle and show
      through its 0.90 fill as a seam. The left edge is pinned to the screen, so it has no ring. */
@@ -1015,7 +1018,9 @@ body {
   --event-list-floor: min(50vh, calc(100vh - 420px));
 }
 .sidebar--right {
+  --safe-side: var(--safe-right);
   right: 0;
+  padding-right: var(--safe-side);
 
   /* Mirror of .sidebar--left: no leftward drop shadow (it would bleed under the handle);
      the right edge is pinned to the screen, so it has no ring. */
@@ -2000,7 +2005,7 @@ body {
 
 #time-toast {
   position: fixed;
-  bottom: 96px;
+  bottom: calc(96px + var(--safe-bottom));
   left: 50%;
   transform: translate(-50%, 8px);
   z-index: 10000;
@@ -2308,8 +2313,9 @@ body {
 }
 
 .iso-mag-label {
-  font-family: var(--font-mono);
+  font-family: var(--font-inscription);
   font-size: 12px;
+  font-weight: 500;
   color: var(--fg-muted);
   text-shadow: 0 0 3px rgba(14, 27, 58, 0.9);
   pointer-events: none;
@@ -2320,7 +2326,7 @@ body {
 .iso-mag-curve-label {
   background: transparent !important;
   border: none !important;
-  font-family: var(--font-mono);
+  font-family: var(--font-inscription);
   font-size: 12px;
   font-weight: 600;
   color: #027585;
@@ -3025,8 +3031,8 @@ body {
 }
 
 .leaflet-top.leaflet-left {
-  top: 12px;
-  left: 12px;
+  top: calc(12px + var(--safe-top));
+  left: calc(12px + var(--safe-left));
 }
 .leaflet-top.leaflet-left .leaflet-control {
   margin: 0;
@@ -3158,8 +3164,8 @@ body {
 }
 
 .leaflet-top.leaflet-right {
-  top: 12px;
-  right: 12px;
+  top: calc(12px + var(--safe-top));
+  right: calc(12px + var(--safe-right));
   display: flex;
   flex-direction: row;
   align-items: flex-start;
@@ -3390,8 +3396,8 @@ body {
 
 #geo-toast {
   position: fixed;
-  top: 80px;
-  right: 20px;
+  top: calc(80px + var(--safe-top));
+  right: calc(20px + var(--safe-right));
   z-index: 2500; /* above sidebar (2000) and layer controls (2100) */
   background: var(--bg-overlay);
   border: 1px solid var(--border-gold);
@@ -3592,7 +3598,7 @@ body {
 @media (max-width: 768px) {
   .sidebar {
     /* Narrower than the viewport so a strip of map stays visible on the map-facing side. */
-    width: min(86vw, 312px);
+    width: calc(min(86vw, 312px) + var(--safe-side));
   }
 
   /* Both handles stay visible on mobile; at top:50% they would overlap. Staggering them ±44px gives
@@ -5508,4 +5514,3 @@ body.day-mask-active .star-glare > div {
   font-size: 12px;
   letter-spacing: 0.04em;
 }
-

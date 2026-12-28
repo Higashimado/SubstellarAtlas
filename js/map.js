@@ -4112,7 +4112,8 @@ function initMap() {
       const GUTTER = 12;
       const BTN = (btns[0] && btns[0].offsetWidth) || 40;
 
-      const avail = window.innerWidth - RIGHT_RESERVE - railLeft - GUTTER;
+      const inset = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--safe-right')) || 0;
+      const avail = window.innerWidth - inset - RIGHT_RESERVE - railLeft - GUTTER;
       const fit = Math.floor(avail / BTN);
 
       // Drop icons into the flyout one by one as the viewport narrows. With overflow active the

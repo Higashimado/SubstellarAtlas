@@ -51,7 +51,8 @@ const Sheet = (() => {
 
   function searchBottom() {
     const box = document.querySelector('.places-search');
-    return box ? box.offsetHeight + 12 : 57;
+    const row = document.querySelector('.leaflet-top.leaflet-right');
+    return box ? row.offsetTop + box.offsetHeight : 57;
   }
 
   function heightOf(snap) {

@@ -19,7 +19,7 @@ const Globe = (() => {
   const MAP_FROM = 7;
   const TILE_LEVEL_MAX = 12;
   const GZ_BELOW_FIT = 0.9; // zoom levels the globe may shrink past the whole-disc view
-  const TOP_CHROME_PX = 57; // toolbar band the globe is centred below
+  const TOOL_PX = 45; // height of the toolbar the globe is centred below
   const FIT_MARGIN_PX = 26;
 
   const FLIGHT_MS = 1100;
@@ -147,8 +147,15 @@ const Globe = (() => {
     return (rail ? rail.offsetHeight : 0) + tabs;
   }
 
+  // Read on a resize only: once per frame it would force a layout. A cutout moves the toolbar down.
+  let _toolbarEnd = 12 + TOOL_PX;
+
+  function measureToolbar() {
+    _toolbarEnd = document.querySelector('.leaflet-top.leaflet-right').offsetTop + TOOL_PX;
+  }
+
   function fitZoom() {
-    const free = Math.min(cam.W, cam.H - TOP_CHROME_PX - railHeight()) - 2 * FIT_MARGIN_PX;
+    const free = Math.min(cam.W, cam.H - _toolbarEnd - railHeight()) - 2 * FIT_MARGIN_PX;
     return Math.log2((Math.max(120, free / 2) * TWO_PI) / 256);
   }
 
@@ -166,7 +173,7 @@ const Globe = (() => {
 
   // The globe is centred between the toolbar and the time bar, the flat map in the window.
   function globeCentreY() {
-    return (TOP_CHROME_PX + cam.H - railHeight()) / 2;
+    return (_toolbarEnd + cam.H - railHeight()) / 2;
   }
 
   function updateCamera() {
@@ -2809,6 +2816,7 @@ const Globe = (() => {
   function show(fromLink, gz, size = 1) {
     if (!_map || (_on && !_closing) || !initGL()) return;
     if (!_on) {
+      measureToolbar();
       const c = _map.getCenter();
       Object.assign(cam, { lat: c.lat, lng: GeoUtils.normLng(c.lng), gz: _map.getZoom() + secZoom(c.lat), flat: 1 });
       updateCamera();
@@ -2946,6 +2954,7 @@ const Globe = (() => {
 
     map.on('move', onMapMove);
     map.on('zoomend', onMapZoomed);
+    map.on('resize', measureToolbar);
     map.on('resize layeradd layerremove', () => requestDraw(true));
     TimeState.subscribe(() => requestDraw(true));
     I18n.subscribe(() => {
