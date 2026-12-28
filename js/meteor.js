@@ -27,23 +27,19 @@ const Meteor = (() => {
   let _popupShower = null; // shower whose popup is open (for time-driven refresh)
   let _popupOffset = 0; // world-copy longitude offset of the popup, degrees
 
+  // Degrees, equinox J2000.0: the IMO tabulates every shower's solar longitudes in that equinox.
   function solarLongitude(date) {
     if (typeof Astronomy !== 'undefined') {
-      const time = Astronomy.MakeTime(date);
-      return Astronomy.SunPosition(time).elon;
+      const sun = Astronomy.GeoVector(Astronomy.Body.Sun, Astronomy.MakeTime(date), true);
+      const v = Astronomy.RotateVector(Astronomy.Rotation_EQJ_ECL(), sun);
+      return ((Math.atan2(v.y, v.x) * 180) / Math.PI + 360) % 360;
     }
 
     // Fallback when astronomy-engine is absent: mean longitude only.
     const jd = date.getTime() / 86400000 + 2440587.5;
     const T = (jd - 2451545.0) / 36525;
-    const L = (280.46646 + 36000.76983 * T + 0.0003032 * T * T) % 360;
+    const L = (280.46646 + 35999.37245 * T) % 360;
     return (L + 360) % 360;
-  }
-
-  function gmstDeg(date) {
-    const jd = date.getTime() / 86400000 + 2440587.5;
-    const T = (jd - 2451545.0) / 36525;
-    return (280.46061837 + 360.98564736629 * (jd - 2451545.0) + 0.000387933 * T * T - (T * T * T) / 38710000) % 360;
   }
 
   function isActive(shower, solLon) {
@@ -54,6 +50,12 @@ const Meteor = (() => {
       return solLon >= start || solLon <= end;
     }
     return solLon >= start && solLon <= end;
+  }
+
+  // Showers whose activity window holds the date; none until the catalogue has loaded.
+  function activeAt(date) {
+    const solLon = solarLongitude(date);
+    return _showers.filter((s) => isActive(s, solLon));
   }
 
   // Crimson ramp, dim to bright by ZHR (zenithal hourly rate); no other sky layer uses this hue.
@@ -153,7 +155,6 @@ const Meteor = (() => {
     return GeoUtils.subStellarPoint(s.ra, s.dec, date);
   }
 
-  // Opens the radiant popup at `latlng`.
   function showSearchPopup(s, date, latlng, map) {
     const m = map || _map;
     if (!m) return;
@@ -223,13 +224,11 @@ const Meteor = (() => {
     _layer.clearLayers();
 
     const solLon = solarLongitude(date);
-    const gmst = gmstDeg(date);
 
     for (const s of _showers) {
       if (!isActive(s, solLon)) continue;
 
-      const lon = ((((s.ra - gmst) % 360) + 540) % 360) - 180;
-      const lat = s.dec;
+      const { lat, lng: lon } = locate(s, date);
       const color = zhrColor(s.zhr);
 
       // Degrees of solar longitude from the peak.
@@ -344,6 +343,9 @@ const Meteor = (() => {
     _layer.addTo(map);
     if (!_showers.length) await _loadData();
     _render(TimeState.current);
+
+    // The pin card asked for its tabs when the layer came on, before the catalogue was here.
+    if (typeof PinPopup !== 'undefined') PinPopup.sync();
     if (!_unsub && typeof TimeState !== 'undefined') {
       _unsub = true;
       TimeState.subscribe(_onTimeChange);
@@ -374,5 +376,16 @@ const Meteor = (() => {
     }
   }
 
-  return { init, addTo, removeFrom, isOn, toggle, locate, showSearchPopup };
+  return {
+    init,
+    addTo,
+    removeFrom,
+    isOn,
+    toggle,
+    locate,
+    showSearchPopup,
+    solarLongitude,
+    activeAt,
+    displayName: _displayName,
+  };
 })();

@@ -722,6 +722,54 @@ const Planets = (() => {
     return buildPhasedEngravingIcon(bodyId, sizePx, 1, i, chi).html;
   }
 
+  // The Moon as it looks at this moment: phase, tilt and any eclipse shadow.
+  function buildLiveMoonDisk(date, illum, sunPos, fpPx, diskAlpha) {
+    const moon = Astronomy.Body.Moon;
+    const bodyPos = bodyPosition(date, moon);
+    const pa = deg(positionAngle(bodyPos.alpha, bodyPos.delta, sunPos.alpha, sunPos.delta));
+
+    // Lunar north-pole position angle; RotationAxis.ra is in sidereal hours.
+    let northPADeg = 0;
+    try {
+      const ax = Astronomy.RotationAxis(moon, Astronomy.MakeTime(date));
+      northPADeg = deg(positionAngle(bodyPos.alpha, bodyPos.delta, rad(ax.ra * 15), rad(ax.dec)));
+    } catch (_) {
+      /* keep texture upright if axis unavailable */
+    }
+
+    const shadow =
+      typeof EclipseGlyph !== 'undefined' && EclipseGlyph.lunarShadowAt ? EclipseGlyph.lunarShadowAt(date) : null;
+    return buildMoonDiskHtml(illum, pa, fpPx, diskAlpha, northPADeg, shadow);
+  }
+
+  // Least diameter of the engraved icons on the globe. Saturn's art is as wide as its rings.
+  const GLOBE_ICON_PX = 18;
+  const GLOBE_SATURN_PX = 32;
+  const GLOBE_MOON_PX = 32;
+
+  // The two pictures the globe view shows of the Moon or a planet, or null for any other body.
+  // icon: engraved disk for the sub-point. sky: magnitude, name and optional disk of the body seen
+  // in space, which depend on neither the zoom nor the daylight veil.
+  function globeArt(id, date, zoom, lat) {
+    const cfg = CONFIGS.find((c) => c.id === id);
+    if (!cfg) return null;
+    const illum = Astronomy.Illumination(cfg.body, date);
+    const sunPos = bodyPosition(date, Astronomy.Body.Sun);
+    const fpPx = Lum.footprintPx(zoom, bodyFootprintKm(cfg.body, id, date), lat);
+    if (id === 'moon') {
+      return {
+        icon: buildLiveMoonDisk(date, illum, sunPos, Math.max(GLOBE_MOON_PX, fpPx), 1),
+        sky: { mag: illum.mag, name: null, disk: buildLiveMoonDisk(date, illum, sunPos, GLOBE_MOON_PX, 1) },
+      };
+    }
+    const sky = { mag: illum.mag, name: cfg.name, disk: null };
+    if (id === 'saturn') return { icon: buildEngravingIconLOD(id, Math.max(GLOBE_SATURN_PX, fpPx), 1), sky };
+    const p = bodyPosition(date, cfg.body);
+    const chi = positionAngle(p.alpha, p.delta, sunPos.alpha, sunPos.delta);
+    const icon = buildPhasedEngravingIcon(id, Math.max(GLOBE_ICON_PX, fpPx), 1, rad(illum.phase_angle), chi);
+    return { icon, sky };
+  }
+
   // ---- Body Markers ----
 
   function placeLumBody(lat, lng, mag, bodyColor, glowColor, zoom, group, tooltipText, onClick, diskHtml) {
@@ -755,7 +803,6 @@ const Planets = (() => {
     placeWrappedLumBody(lat, lng, coreOpts, glowSpec, diskHtml, group, tooltipText, onClick);
   }
 
-  // Click handlers registered by init.
   let _onBodyClick = null;
   let _onBodyContextMenu = null;
 
@@ -861,23 +908,7 @@ const Planets = (() => {
       const fpPxEff = Math.max(fpPx, floor);
       const dA = Lum.smoothstep(6, 40, fpPxEff);
       let diskHtml = null;
-      if (dA > 0.01) {
-        const bodyPos = bodyPosition(date, cfg.body);
-        const pa = deg(positionAngle(bodyPos.alpha, bodyPos.delta, sunPos.alpha, sunPos.delta));
-
-        // Lunar north-pole position angle; RotationAxis.ra is in sidereal hours.
-        let northPADeg = 0;
-        try {
-          const ax = Astronomy.RotationAxis(cfg.body, Astronomy.MakeTime(date));
-          northPADeg = deg(positionAngle(bodyPos.alpha, bodyPos.delta, rad(ax.ra * 15), rad(ax.dec)));
-        } catch (_) {
-          /* keep texture upright if axis unavailable */
-        }
-
-        const shadow =
-          typeof EclipseGlyph !== 'undefined' && EclipseGlyph.lunarShadowAt ? EclipseGlyph.lunarShadowAt(date) : null;
-        diskHtml = buildMoonDiskHtml(illum, pa, fpPxEff, dA, northPADeg, shadow);
-      }
+      if (dA > 0.01) diskHtml = buildLiveMoonDisk(date, illum, sunPos, fpPxEff, dA);
       const glowRetire = 1 - 0.7 * dA;
       const scale = Lum.zoomScale(zoom);
       const sr = Lum.spriteRadii(mag, scale);
@@ -1159,7 +1190,7 @@ const Planets = (() => {
     const jm = ctx.jmAll[key];
     const vec = { x: jv.x + jm.x, y: jv.y + jm.y, z: jv.z + jm.z };
     const sp = vecSubPoint(date, vec);
-    const ra = ((deg(Math.atan2(vec.y, vec.x)) % 360) + 360) % 360;
+    const { ra, dec } = _vecRaDec(vec);
 
     const along = (jm.x * jv.x + jm.y * jv.y + jm.z * jv.z) / ctx.dJup;
     const perp = Math.hypot(
@@ -1167,20 +1198,34 @@ const Planets = (() => {
       jm.y - (along * jv.y) / ctx.dJup,
       jm.z - (along * jv.z) / ctx.dJup
     );
-    return { vec, sp, ra, rHelio: ctx.rHelio, along, perp };
+    return { vec, sp, ra, dec, rHelio: ctx.rHelio, along, perp };
+  }
+
+  // J2000 RA/Dec of an EQJ vector, degrees.
+  function _vecRaDec(vec) {
+    return {
+      ra: ((deg(Math.atan2(vec.y, vec.x)) % 360) + 360) % 360,
+      dec: deg(Math.asin(vec.z / Math.hypot(vec.x, vec.y, vec.z))),
+    };
+  }
+
+  // When the light arriving at time t left a body `distAU` away.
+  function _emissionTime(t, distAU) {
+    return t.AddDays(-distAU / Astronomy.C_AUDAY);
   }
 
   // The moon-independent half of jupiterMoonGeo, built once per updateMarkers and shared
-  // by all four moons.
+  // by all four moons. GeoVector is already light-time corrected; JupiterMoons is not.
   function jupiterMoonGeoCtx(date) {
     const t = Astronomy.MakeTime(date);
     const jv = Astronomy.GeoVector(Astronomy.Body.Jupiter, t, true);
     const hv = Astronomy.HelioVector(Astronomy.Body.Jupiter, t);
+    const dJup = Math.hypot(jv.x, jv.y, jv.z);
     return {
       jv,
-      jmAll: Astronomy.JupiterMoons(t),
+      jmAll: Astronomy.JupiterMoons(_emissionTime(t, dJup)),
       rHelio: Math.hypot(hv.x, hv.y, hv.z),
-      dJup: Math.hypot(jv.x, jv.y, jv.z),
+      dJup,
     };
   }
 
@@ -1196,7 +1241,7 @@ const Planets = (() => {
     const sv = ctx.sv;
     const vec = { x: sv.x + sm.x, y: sv.y + sm.y, z: sv.z + sm.z };
     const sp = vecSubPoint(date, vec);
-    const ra = ((deg(Math.atan2(vec.y, vec.x)) % 360) + 360) % 360;
+    const { ra, dec } = _vecRaDec(vec);
 
     const along = (sm.x * sv.x + sm.y * sv.y + sm.z * sv.z) / ctx.dSat;
     const perp = Math.hypot(
@@ -1204,15 +1249,16 @@ const Planets = (() => {
       sm.y - (along * sv.y) / ctx.dSat,
       sm.z - (along * sv.z) / ctx.dSat
     );
-    return { vec, sp, ra, rHelio: ctx.rHelio, along, perp };
+    return { vec, sp, ra, dec, rHelio: ctx.rHelio, along, perp };
   }
 
-  // The moon-independent half of saturnMoonGeo: the TASS state table, Saturn's geo/helio
-  // vectors, and the constant ECL→EQJ rotation.
+  // The moon-independent half of saturnMoonGeo: the TASS state table at the light's emission
+  // time, Saturn's geo/helio vectors, and the constant ECL→EQJ rotation.
   function saturnMoonGeoCtx(date) {
     const t = Astronomy.MakeTime(date);
-    const stAll = typeof SaturnMoons !== 'undefined' ? SaturnMoons.state(t) : null;
     const sv = Astronomy.GeoVector(Astronomy.Body.Saturn, t, true);
+    const dSat = Math.hypot(sv.x, sv.y, sv.z);
+    const stAll = typeof SaturnMoons !== 'undefined' ? SaturnMoons.state(_emissionTime(t, dSat)) : null;
     const hv = Astronomy.HelioVector(Astronomy.Body.Saturn, t);
     return {
       t,
@@ -1220,7 +1266,7 @@ const Planets = (() => {
       sv,
       rotEclEqj: Astronomy.Rotation_ECL_EQJ(),
       rHelio: Math.hypot(hv.x, hv.y, hv.z),
-      dSat: Math.hypot(sv.x, sv.y, sv.z),
+      dSat,
     };
   }
 
@@ -1522,15 +1568,15 @@ const Planets = (() => {
     return { lat: sp.lat, lng: GeoUtils.normLng(sp.lng) };
   }
 
-  // Instantaneous geocentric RA/Dec in degrees for the Sun, Moon, planets, and their moons.
+  // Geocentric J2000 RA/Dec in degrees for the Sun, Moon, planets, and their moons.
   function getBodyRaDec(id, date) {
     if (_JMOON_BY_ID[id]) {
       const g = jupiterMoonGeo(date, _JMOON_BY_ID[id].key);
-      return { ra: g.ra, dec: g.sp.lat };
+      return { ra: g.ra, dec: g.dec };
     }
     if (_SMOON_BY_ID[id]) {
       const g = saturnMoonGeo(date, _SMOON_BY_ID[id].key);
-      return g ? { ra: g.ra, dec: g.sp.lat } : null;
+      return g ? { ra: g.ra, dec: g.dec } : null;
     }
     const body = _BODY_BY_ID[id];
     if (!body) return null;
@@ -1558,7 +1604,7 @@ const Planets = (() => {
     const m = _JMOON_BY_ID[id];
     const g = jupiterMoonGeo(date, m.key);
     const raDeg = g.ra;
-    const decDeg = g.sp.lat;
+    const decDeg = g.dec;
     const mag = m.v10 + 5 * Math.log10(g.rHelio * g.sp.distAU);
 
     const magRow =
@@ -1639,7 +1685,7 @@ const Planets = (() => {
     const g = saturnMoonGeo(date, m.key);
     if (!g) return '<div class="star-panel"></div>';
     const raDeg = g.ra;
-    const decDeg = g.sp.lat;
+    const decDeg = g.dec;
     const mag = m.v10 + 5 * Math.log10(g.rHelio * g.sp.distAU);
 
     const magRow =
@@ -1991,6 +2037,7 @@ const Planets = (() => {
     bodyAngularDiamArcsec,
     buildEventDiskIcon,
     buildEngravingIconLOD,
+    globeArt,
     getSearchLatLng,
     getBodyRaDec,
     getMoonIds,

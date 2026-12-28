@@ -3,7 +3,7 @@
 [简体中文](../zh-Hans/README.md) · [繁體中文](../zh-Hant/README.md) · [English](../en/README.md) · **Français** · [Español](../es/README.md) · [Italiano](../it/README.md) · [日本語](../ja/README.md)
 
 <p align="center">
-  <img src="../docs/demo/constellation.png" width="100%">
+  <img src="../docs/demo/constellation_globe.png" width="100%">
 </p>
 
 **Site web** : https://higashimado.github.io/SubstellarAtlas/
@@ -30,19 +30,26 @@ La géodésie moderne donne à ce lien une forme rigoureuse : ```lat = Dec, lon 
 
 ## Fonctionnalités
 
-### Couches
+### Couches et vues
 
-La carte de fond utilise un thème sombre : [CARTO Dark Matter](https://github.com/cartodb/basemap-styles) par défaut, avec la possibilité de passer à [Stadia Alidade Smooth Dark](https://docs.stadiamaps.com/map-styles/alidade-smooth-dark/) depuis le sélecteur de couches en haut à droite. Le sélecteur de couches en haut à gauche active les couches de données développées et intégrées par le site :
+Le sélecteur de couches de données se trouve en haut à gauche de la page. En haut à droite figurent, dans l'ordre, la barre de recherche, le bouton de localisation, le sélecteur de couches de la carte et le bouton de vue.
+
+Le sélecteur de couches de données active les couches développées et intégrées par le site :
 
 | Catégorie | Couches |
 |---|---|
 | Étoiles / Constellations / Xingguan | Étoiles, objets du ciel profond, la Voie lactée, pluies de météores, constellations / xingguan / astérismes, étiquettes multilingues, lignes de référence des coordonnées |
 | Soleil / Lune | Rendu des disques, rendu des phases, voiles de lumière solaire / lunaire |
 | Planètes / Comètes | Rendu des disques, rendu des phases, lunes joviennes / saturniennes, astéroïdes, comètes, liste d'événements |
-| Éclipses | Liste des événements, zone de visibilité, circonstances locales et diagrammes |
+| Éclipses | Liste des événements, zone de visibilité, ombre en temps réel, circonstances locales et diagrammes |
 | Pollution lumineuse | Rendu des données (D. J. Lorenz) |
-| Ovale auroral | Rendu des données (NOAA SWPC OVATION) |
+| Couverture nuageuse | Rendu des données (EUMETSAT, Open-Meteo, EarthEnv MODCF, ECMWF ERA5) |
+| Aurore | Rendu des données (NOAA SWPC OVATION) |
 | Satellites | Rendu des données (CelesTrak) |
+
+Le sélecteur de couches de la carte change le fond de carte et active ou désactive les grilles de coordonnées et les voiles de lumière. Le fond de carte utilise un thème sombre : [CARTO Dark Matter](https://github.com/cartodb/basemap-styles) par défaut, avec d'autres thèmes au choix, dont [Stadia Alidade Smooth Dark](https://docs.stadiamaps.com/map-styles/alidade-smooth-dark/), [Esri Dark Gray Canvas](https://www.esri.com/) et [OpenFreeMap Dark](https://openfreemap.org/).
+
+Le bouton de vue permet de passer de la carte plane à la vue en globe. Dans la vue en globe, la Terre flotte au milieu du véritable ciel étoilé : les corps situés du côté visible apparaissent en icônes gravées à leur point substellaire, tandis que ceux du côté opposé figurent dans le ciel nocturne derrière la Terre. Faire glisser le globe le fait tourner ; un zoom suffisant ramène à la carte plane.
 
 ### Boussole de l'observateur
 
@@ -60,10 +67,10 @@ Un clic sur une icône ou une étiquette de la boussole étend son **rayon d'azi
 
 ### Voiles de lumière solaire et lunaire
 
-L'activation de la couche du Soleil ou de la Lune fait également apparaître son voile de lumière. Le voile solaire est constitué de quatre bandes de luminosité constante, correspondant respectivement au plein jour et aux crépuscules civil, nautique et astronomique. Le voile lunaire varie en luminosité selon l'éclat de la Lune : le plus brillant à la pleine Lune, presque invisible près de la nouvelle Lune. Pendant une éclipse de Lune, il prend une teinte rouge rouille qui s'accentue avec la magnitude de l'ombre. Le sélecteur de couches en haut à droite active ou désactive les voiles de lumière.
+L'activation de la couche du Soleil ou de la Lune fait également apparaître son voile de lumière. Le voile solaire est constitué de quatre bandes de luminosité constante, correspondant respectivement au plein jour et aux crépuscules civil, nautique et astronomique. Le voile lunaire varie en luminosité selon l'éclat de la Lune : le plus brillant à la pleine Lune, presque invisible près de la nouvelle Lune. Pendant une éclipse de Lune, il prend une teinte rouge rouille qui s'accentue avec la magnitude de l'ombre. Le sélecteur de couches de la carte active ou désactive les voiles de lumière.
 
 <p align="center">
-  <img src="../docs/demo/moonlight.png" width="100%">
+  <img src="../docs/demo/lunar_eclipse_globe.png" width="100%">
 </p>
 
 ### Gravures célestes
@@ -71,8 +78,8 @@ L'activation de la couche du Soleil ou de la Lune fait également apparaître so
 Le Soleil, la Lune, les planètes et certaines comètes (les corps qui présentent un disque visible) apparaissent sur la carte sous forme d'icônes façon gravure, dans le style des planches gravées que le fabricant d'instruments d'optique et cartographe britannique [John Browning](https://en.wikipedia.org/wiki/John_Browning_(scientific_instrument_maker)) a publiées dans les *Monthly Notices of the Royal Astronomical Society* en 1870. Chaque disque sous-tend exactement son diamètre apparent sur la carte et varie donc avec la distance du corps à la Terre ; l'ombre portée sur le disque est rendue à partir de son angle de phase. Pour les corps du Système solaire, la taille de rendu sur la carte correspond au diamètre apparent comme suit :
 
 - le Soleil et la Lune s'étendent au plus sur environ 0,53°, soit environ 60 km projetés sur la surface de la Terre, la taille d'une ville géante ;
-- Jupiter s'étend au plus sur environ 50″, soit environ 1 km à la surface, la taille d'un grand quartier ;
-- Uranus s'étend au plus sur environ 4″, soit environ 80 m à la surface, la taille d'un terrain de football réglementaire.
+- Jupiter s'étend au plus sur environ 50″, soit environ 1,5 km à la surface, la taille d'un grand quartier ;
+- Uranus s'étend au plus sur environ 4″, soit environ 120 m à la surface, la taille d'un terrain de football réglementaire.
 
 
 <p align="center">
@@ -81,18 +88,20 @@ Le Soleil, la Lune, les planètes et certaines comètes (les corps qui présente
 
 ### Trajectoires des corps
 
-La couche Planètes et Comètes propose une liste d'événements liés aux conjonctions et aux oppositions, avec des filtres associés à des corps particuliers ; un clic sur un événement mène à l'endroit où se trouve le corps à l'instant où il se produit. À l'arrivée, la trajectoire de la planète ou de la comète au fil des jours entourant l'événement s'ouvre automatiquement, marquant sa position aux dates successives à un intervalle donné. Un clic sur une étiquette temporelle le long de la trajectoire mène à cet instant. Au-delà de la Lune et des planètes, la liste d'événements couvre actuellement trois des plus grands astéroïdes (Cérès, Pallas, Vesta) ainsi que les comètes brillantes découvertes entre 2000 et 2025 qui atteignent la magnitude apparente 6 ou davantage (telles que [Tsuchinshan–ATLAS](https://fr.wikipedia.org/wiki/Com%C3%A8te_Tsuchinshan-ATLAS)).
+La couche Planètes et Comètes propose une liste d'événements liés aux conjonctions et aux oppositions, avec des filtres associés à des corps particuliers ; un clic sur un événement mène à l'endroit où se trouve le corps à l'instant où il se produit. À l'arrivée, la trajectoire de la planète ou de la comète au fil des jours entourant l'événement s'ouvre automatiquement, marquant sa position aux dates successives à un intervalle donné. Un clic sur une étiquette temporelle le long de la trajectoire mène à cet instant. Au-delà de la Lune et des planètes, la liste d'événements couvre actuellement trois des plus grands astéroïdes (Cérès, Pallas, Vesta) et une sélection de comètes. Celle-ci comprend les comètes brillantes découvertes entre 2000 et 2026 qui atteignent la magnitude apparente 6 ou davantage (telles que [Tsuchinshan–ATLAS](https://fr.wikipedia.org/wiki/Com%C3%A8te_Tsuchinshan-ATLAS)), ainsi que des comètes périodiques comme Encke et Pons-Brooks.
 
 <p align="center">
-  <img src="../docs/demo/planet_trajectories.png" width="100%">
+  <img src="../docs/demo/planet_trajectories_perseids.png" width="100%">
 </p>
 
 ### Interaction avec les éclipses
 
 Pendant une éclipse, la carte affiche les courbes enveloppes préchargées de sa zone de visibilité ainsi que l'anneau enveloppe calculé en temps réel pour la zone de visibilité instantanée. Le panneau de gauche présente la liste des éclipses de 2000 à 2099 ; le panneau de droite présente la prochaine éclipse visible depuis le lieu sélectionné, ainsi que les circonstances locales de toute éclipse en cours.
 
+L'ombre en temps réel d'une éclipse de Soleil est remplie de hachures façon gravure. La pénombre est divisée en paliers de 0,2 de magnitude : plus la magnitude est grande, plus les traits sont serrés, avec des hachures croisées dans la zone la plus profonde, et l'ombre est marquée en or. Des clics successifs sur le bouton de la couche des éclipses n'affichent plus que les lignes d'égale magnitude, puis masquent l'ombre en temps réel.
+
 <p align="center">
-  <img src="../docs/demo/total_solar_eclipse_envelope.png" width="100%">
+  <img src="../docs/demo/solar_eclipse_globe.png" width="100%">
 </p>
 
 Le diagramme d'éclipse de Lune se présente sur un fond de **carte de l'ombre** de la pénombre et de l'ombre de la Terre, montrant le passage de la Lune à travers elles. Le diagramme d'éclipse de Soleil est un **tracé céleste** du Soleil au cours de l'événement. Sous chaque diagramme figurent la hauteur et l'azimut de la Lune ou du Soleil au maximum de l'éclipse et à chaque contact.
@@ -104,12 +113,41 @@ Le diagramme d'éclipse de Lune se présente sur un fond de **carte de l'ombre**
   <br>
 </p>
 
-### Ovale auroral, pollution lumineuse et satellites
+### Épingle et fiches de données
 
-Outre les couches astronomiques, le projet intègre les données de pollution lumineuse, d'ovale auroral et de satellites, qui peuvent toutes être superposées à la fois. Pour éviter que les informations ne se brouillent, un mécanisme de conflit de couches ferme automatiquement les couches incompatibles. Les couches de constellations et de pollution lumineuse, par exemple, ne peuvent pas être ouvertes ensemble. Les couches de pollution lumineuse et d'ovale auroral suivent les conventions de couleur de leurs sites sources. La couche de satellites dessine les traces au sol en vert bronze, les segments dorés marquant les endroits où l'éclat d'un satellite peut être observé depuis le sol. Les sections pollution lumineuse, aurore et satellites du panneau d'information à droite fournissent des renseignements d'observation détaillés. Les données d'ovale auroral et de satellites sont des prévisions en quasi-temps réel : une fois les données périmées, la couche est verrouillée et grisée.
+Un clic n'importe où sur la carte y place une épingle. Lorsque les couches concernées sont activées, une fiche de données du lieu s'ouvre à côté de l'épingle, avec un onglet par couche si plusieurs sont actives. Une fiche fermée se rouvre avec le bouton situé en bas à droite de l'épingle. Les fiches disponibles sont :
+
+| Fiche | Contenu |
+|---|---|
+| Éclipses | Diagramme et horaires de l'éclipse, prochaine éclipse visible depuis le lieu |
+| Couverture nuageuse | Couverture nuageuse horaire de trois jours en arrière à sept jours en avant, climatologie mensuelle et horaire |
+| Pollution lumineuse | Luminosité du zénith année par année |
+| Aurore | Indice Kp de la semaine écoulée et des trois prochains jours, perspectives à 27 jours, seuil de visibilité du lieu |
+| Pluies de météores | Courbe du ZHR mesuré, hauteur du radiant |
+
+<p align="center">
+  <img src="../docs/demo/clouds_card.png" width="100%">
+</p>
+
+### Environnement proche de la Terre
+
+Outre les couches astronomiques, le projet intègre des données de pollution lumineuse, de couverture nuageuse, d'aurore et de satellites, qui peuvent être superposées. Pour éviter que les informations ne se brouillent, un mécanisme de conflit de couches ferme automatiquement les couches incompatibles. Les couches de constellations, de pollution lumineuse et de nuages, par exemple, s'excluent mutuellement. Les couches de pollution lumineuse et d'aurore suivent les conventions de couleur de leurs sites sources. La couche de satellites dessine les traces au sol en vert bronze, les segments dorés marquant les endroits où l'éclat d'un satellite peut être observé depuis le sol. La section satellites du panneau d'information à droite présente les passages du jour, tandis que les fiches de données à côté de l'épingle fournissent les renseignements d'observation sur la pollution lumineuse, les nuages et l'aurore. Les données d'aurore et de satellites sont des prévisions en quasi-temps réel : une fois les données périmées, la couche est verrouillée et grisée.
 
 <p align="center">
   <img src="../docs/demo/multi_layers.png" width="100%">
+</p>
+
+La couche de nuages choisit sa source de données selon l'instant sélectionné : images de satellites géostationnaires de juin 2021 à aujourd'hui, prévision nuageuse pour les trois prochains jours, et climatologie nuageuse moyennée sur plusieurs années pour tout autre instant. Deux climatologies sont proposées, MODCF et ERA5 : la première est donnée par mois, la seconde est en outre détaillée selon l'heure du jour.
+
+### Disposition sur téléphone
+
+Sur téléphone, le site s'ouvre dans la vue en globe et la carte occupe tout l'écran. Les deux sélecteurs de couches et les panneaux latéraux se réunissent dans un tiroir en bas de l'écran, réparti en trois pages : calques, lieu et événements. Faire glisser le tiroir vers le haut ou vers le bas permet de passer entre trois hauteurs. Toucher la carte pour y placer une épingle le fait monter automatiquement et affiche les informations du lieu.
+
+<p align="center">
+  <img src="../docs/demo/phone_globe.png" width="36%">
+  &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
+  <img src="../docs/demo/phone_layers.png" width="36%">
+  <br>
 </p>
 
 ## Jeux de données
@@ -170,7 +208,13 @@ Le code propre au projet est publié sous [**GNU General Public License v3.0**](
 | Usage | Composant (version) | Auteur / Source | Licence |
 |---|---|---|---|
 | Moteur cartographique | [Leaflet](https://leafletjs.com/) 1.9.4 | Volodymyr Agafonkin | BSD-2-Clause |
-| Tuiles cartographiques | [OpenStreetMap](https://www.openstreetmap.org/copyright) | communauté OpenStreetMap | ODbL |
+| Rendu vectoriel du fond de carte | [MapLibre GL JS](https://maplibre.org/) 5.9.0 | MapLibre | BSD-3-Clause |
+| Rendu vectoriel du fond de carte | [MapLibre GL Leaflet](https://github.com/maplibre/maplibre-gl-leaflet) 0.1.4 | MapLibre | ISC |
+| Données cartographiques | [OpenStreetMap](https://www.openstreetmap.org/copyright) | communauté OpenStreetMap | ODbL |
+| Tuiles cartographiques | [CARTO Dark Matter](https://carto.com/basemaps) | CARTO | © CARTO |
+| Tuiles cartographiques | [Stadia Alidade Smooth Dark](https://stadiamaps.com/) | Stadia Maps / OpenMapTiles | © Stadia Maps © OpenMapTiles |
+| Tuiles cartographiques | [Esri Dark Gray Canvas](https://www.esri.com/) | Esri | © Esri |
+| Tuiles cartographiques | [OpenFreeMap Dark](https://openfreemap.org/) | OpenFreeMap / OpenMapTiles | © OpenFreeMap © OpenMapTiles |
 | Terminateur jour/nuit | [Leaflet.Terminator](https://github.com/joergdietrich/Leaflet.Terminator) 1.1.0 | Jörg Dietrich | MIT |
 | Astronomie | [Astronomy Engine](https://github.com/cosinekitty/astronomy) 2.1.19 | Don Cross | MIT |
 | Position du Soleil | [SunCalc](https://github.com/mourner/suncalc) 1.9.0 | Volodymyr Agafonkin | BSD-2-Clause |
@@ -185,7 +229,12 @@ Le code propre au projet est publié sous [**GNU General Public License v3.0**](
 | Objets du ciel profond | [OpenNGC](https://github.com/mattiaverga/OpenNGC) | Mattia Verga | CC BY-SA 4.0 |
 | Éclipses | [EclipseWise](https://www.eclipsewise.com/) | Fred Espenak | © Espenak |
 | Pollution lumineuse | [Atlas de pollution lumineuse](https://djlorenz.github.io/astronomy/lp/) | David J. Lorenz | © Lorenz |
+| Climatologie nuageuse | [EarthEnv MODCF](https://www.earthenv.org/cloud) | Wilson & Jetz 2016 | CC BY-NC 4.0 |
+| Climatologie nuageuse | [Moyennes mensuelles ERA5](https://cds.climate.copernicus.eu/) | Copernicus Climate Change Service | Licence Copernicus |
+| Imagerie satellite des nuages | [EUMETSAT](https://view.eumetsat.int/) | EUMETSAT | © EUMETSAT |
+| Prévision de nébulosité | [Open-Meteo](https://open-meteo.com/) | Open-Meteo | CC BY 4.0 |
 | Prévision d'aurores | [NOAA SWPC](https://www.swpc.noaa.gov/) | NOAA | Domaine public |
+| Flux des pluies de météores | [Global Meteor Network](https://globalmeteornetwork.org/flux/) | Global Meteor Network | CC BY 4.0 |
 | Propagation de satellites | [satellite.js](https://github.com/shashwatak/satellite-js) 5.0.0 | Shashwat Kandadai | MIT |
 | Éléments orbitaux de satellites (TLE) | [CelesTrak](https://celestrak.org/) | T. S. Kelso | Domaine public |
 | Recherche de noms de lieux | [GeoNames](https://www.geonames.org/) | GeoNames | CC BY 4.0 |
@@ -193,4 +242,5 @@ Le code propre au projet est publié sous [**GNU General Public License v3.0**](
 | Polices latines | [Spectral](https://fonts.google.com/specimen/Spectral) | Production Type | OFL |
 | Polices CJC | [Source Han Serif](https://github.com/adobe-fonts/source-han-serif) | Adobe | OFL |
 | Police d'inscription | [Cinzel](https://fonts.google.com/specimen/Cinzel) | Natanael Gama | OFL |
+| Lecture d'archives de tuiles | [PMTiles](https://github.com/protomaps/PMTiles) 4.5.0 | Protomaps | BSD-3-Clause |
 | Décompression | [Pako](https://github.com/nodeca/pako) 2.1.0 | Nodeca | MIT |

@@ -2,11 +2,13 @@
  * pin-popup.js — Card that expands from the observer pin, with a tab of charts per data layer on.
  *
  * A provider is { id, tab, label(), active(), load(at), head(at, data), render(data, at),
- * credit(data), failed, and optionally dataKey(), frameKey() and placed(el) }. dataKey names what
+ * credit(data), failed, and optionally quiet, dataKey(), frameKey(), placed(el) and act(what) }. A
+ * click on an element with data-pp-act calls act and draws the card again. dataKey names what
  * load reads beyond the pin; frameKey what render reads from the clock; placed runs once the card
- * is laid out. head returns { title, sub }, sub as HTML.
+ * is laid out. head returns { title, sub }, sub as HTML. A quiet provider does not open the card by
+ * itself; a button beside the pin opens it, as it does a card that was closed.
  *
- * Public API (PinPopup): register, init, place, sync, layerOn, ui
+ * Public API (PinPopup): register, init, place, open, hasCard, sync, layerOn, ui
  */
 
 const PinPopup = (() => {
@@ -295,12 +297,19 @@ const PinPopup = (() => {
 
   // Providers sharing a tab (the two cloud views) are never active together.
   function pick(active) {
-    return active.find((p) => p.tab === _tab) || active[0] || null;
+    return active.find((p) => p.tab === _tab) || active.find((p) => !p.quiet) || active[0] || null;
   }
 
-  // Whether placing a pin now opens a card: some data layer with a card is on.
+  // Whether placing a pin now opens a card: some data layer whose card opens by itself is on.
   function hasCard() {
-    return !!_map && !!pick(activeProviders());
+    return !!_map && activeProviders().some((p) => !p.quiet);
+  }
+
+  // The button beside the pin stands wherever there is a card to open and none is open or opening.
+  function offer() {
+    if (typeof Observer === 'undefined') return;
+    const can = !_at && !!window.currentObserverLatLng && activeProviders().length > 0;
+    Observer.offerCard(can ? open : null);
   }
 
   function keyOf(p) {
@@ -413,6 +422,7 @@ const PinPopup = (() => {
     _at = null;
     _data.clear();
     _loading.clear();
+    offer();
   }
 
   function close() {
@@ -424,10 +434,24 @@ const PinPopup = (() => {
     // The old card goes at once; leaving it up while the new pin's data loads would show the old
     // charts at the old pin.
     close();
-    if (!_map) return;
+    if (hasCard()) openAt(lat, lng);
+  }
+
+  function open() {
+    const obs = window.currentObserverLatLng;
+    if (!obs || !_map) return;
+    close();
+
+    // On a phone the raised sheet leaves too little room for the charts.
+    if (typeof Sheet !== 'undefined') Sheet.lower();
+    openAt(obs.lat, obs.lng);
+  }
+
+  function openAt(lat, lng) {
     const p = pick(activeProviders());
     if (!p) return;
     _at = { lat, lng, wlng: wrapLng(lng) };
+    offer();
     _popup.options.offset = pinOffset();
     _popup.setLatLng([lat, lng]);
     load(p);
@@ -446,9 +470,12 @@ const PinPopup = (() => {
   }
 
   // Called when a layer turns on or off and when the clock moves. Turning a layer on does not open
-  // a card; it adds a tab to one that is open.
+  // a card; it adds a tab to one that is open, or brings up the button that opens one.
   function sync() {
-    if (!_at) return;
+    if (!_at) {
+      offer();
+      return;
+    }
     const active = activeProviders();
     const p = pick(active);
     if (!p) {
@@ -488,7 +515,19 @@ const PinPopup = (() => {
       const tab = e.target.closest('[data-pp-tab]');
       const jump = e.target.closest('[data-jump]');
       const time = e.target.closest('[data-time]');
-      if (tab || jump || time) e.stopPropagation();
+      const act = e.target.closest('[data-pp-act]');
+      if (tab || jump || time || act) e.stopPropagation();
+      if (act) {
+        const what = act.dataset.ppAct;
+        const p = pick(activeProviders());
+        if (p && p.act) p.act(what);
+        show();
+
+        // The button pressed was replaced; its successor takes the keyboard focus over.
+        const again = _body.querySelector(`[data-pp-act="${what}"]`);
+        if (again) again.focus({ preventScroll: true });
+        return;
+      }
       if (tab) {
         _tab = tab.dataset.ppTab;
         const p = pick(activeProviders());
@@ -508,8 +547,7 @@ const PinPopup = (() => {
     });
 
     TimeState.subscribe(() => {
-      if (!_at) return;
-      if (!window.currentObserverLatLng) {
+      if (_at && !window.currentObserverLatLng) {
         close();
         return;
       }
@@ -532,6 +570,7 @@ const PinPopup = (() => {
     register,
     init,
     place,
+    open,
     hasCard,
     sync,
     layerOn,

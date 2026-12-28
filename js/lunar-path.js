@@ -10,6 +10,7 @@ const LunarPath = (() => {
   const DEG = 180 / Math.PI;
   const SAMPLES = 721;
 
+  // Orbital pole {ra, dec} in degrees, on the equator of date.
   function _computeOrbitalPole(date) {
     const t0 = Astronomy.MakeTime(date);
     const dt = 60;
@@ -23,8 +24,7 @@ const LunarPath = (() => {
     const ny = r0.z * vx - r0.x * vz;
     const nz = r0.x * vy - r0.y * vx;
     const norm = Math.sqrt(nx * nx + ny * ny + nz * nz);
-    const ra = (((Math.atan2(ny, nx) * DEG) % 360) + 360) % 360;
-    const dec = Math.asin(nz / norm) * DEG;
+    const [ra, dec] = GeoUtils.ofDate(Math.atan2(ny, nx) * DEG, Math.asin(nz / norm) * DEG, GeoUtils.skyFrame(date));
     return { ra, dec };
   }
 

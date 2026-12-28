@@ -29,6 +29,8 @@ const Aurora = (() => {
   // Cells below this probability (%) are model noise and are not painted.
   const AURORA_MIN = 3;
 
+  const OPACITY = 0.85;
+
   // Beyond this distance from the observation time the overlay desaturates.
   const AURORA_VALID_MS = 60 * 60 * 1000;
 
@@ -148,7 +150,33 @@ const Aurora = (() => {
     });
 
     // Tiles repeat across the wrapped world (−200°…+520°).
-    return new AuroraGrid({ pane: 'aurora', tileSize: 256, opacity: 0.85 });
+    return new AuroraGrid({ pane: 'aurora', tileSize: 256, opacity: OPACITY });
+  }
+
+  // The whole oval as one latitude-longitude picture for the globe, from Greenwich eastwards and
+  // from the north pole down; null while the layer is off or its data is still on the way.
+  const PICTURE_PER_DEG = 2;
+  let _picture = { grid: null, valid: null, canvas: null };
+
+  function globePicture() {
+    if (!isOn() || !_grid) return null;
+    if (_picture.grid !== _grid || _picture.valid !== _valid) {
+      const canvas = document.createElement('canvas');
+      canvas.width = 360 * PICTURE_PER_DEG;
+      canvas.height = 180 * PICTURE_PER_DEG;
+      const ctx = canvas.getContext('2d');
+      const img = ctx.createImageData(canvas.width, canvas.height);
+      for (let y = 0, o = 0; y < canvas.height; y++) {
+        const lat = 90 - (y + 0.5) / PICTURE_PER_DEG;
+        for (let x = 0; x < canvas.width; x++, o += 4) {
+          const col = _color(_sampleAt(lat, (x + 0.5) / PICTURE_PER_DEG), _valid);
+          if (col) img.data.set(col, o);
+        }
+      }
+      ctx.putImageData(img, 0, 0);
+      _picture = { grid: _grid, valid: _valid, canvas };
+    }
+    return { picture: _picture.canvas, opacity: OPACITY };
   }
 
   function _redraw() {
@@ -261,6 +289,7 @@ const Aurora = (() => {
     removeFrom,
     isOn,
     toggle,
+    globePicture,
     sampleAt,
     getObservationTime,
     colorFor,

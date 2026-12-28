@@ -206,8 +206,8 @@ const DsoCanvasLayer =
 
           const C = this.options.getContext ? this.options.getContext() : null;
           if (!C) return;
-          const { gmst, zoom } = C;
-          if (!Number.isFinite(gmst) || !Number.isFinite(zoom)) return;
+          const { gmst, frame, zoom } = C;
+          if (!frame || !Number.isFinite(gmst) || !Number.isFinite(zoom)) return;
 
           const w = this._w;
           const h = this._h;
@@ -230,9 +230,9 @@ const DsoCanvasLayer =
           iterFn((d) => {
             const opts = DsoRender.drawOpts(map, d, zoom);
             const col = DsoRender.color(d.type);
-            const raDeg = d.ra * 15;
-            const lon0 = ((((raDeg - gmst) % 360) + 540) % 360) - 180;
-            const lat0 = d.dec;
+            GeoUtils.entryOfDate(d, d.ra * 15, d.dec, frame);
+            const lon0 = ((((d._raD - gmst) % 360) + 540) % 360) - 180;
+            const lat0 = d._decD;
             const margin = opts.r + 8;
 
             for (let k = 0; k < wraps.length; k++) {

@@ -235,8 +235,8 @@ const SkyCanvasLayer =
 
           const C = this.options.getContext ? this.options.getContext() : null;
           if (!C) return;
-          const { gmst, cutoff, scale, clickMagCutoff } = C;
-          if (!Number.isFinite(gmst) || !Number.isFinite(cutoff) || !Number.isFinite(scale)) return;
+          const { gmst, frame, cutoff, scale, clickMagCutoff } = C;
+          if (!frame || !Number.isFinite(gmst) || !Number.isFinite(cutoff) || !Number.isFinite(scale)) return;
 
           // Stars dimmer than clickMagCutoff are drawn but not clickable; defaults to cutoff.
           const _clickMagCutoff = clickMagCutoff != null && Number.isFinite(clickMagCutoff) ? clickMagCutoff : cutoff;
@@ -322,8 +322,9 @@ const SkyCanvasLayer =
             const baseOp = Lum.coreOpacity(ln) * adaptF * cr.alphaK * magFade;
 
             // Substellar point: where this star is at zenith. lon0 is east-positive degrees.
-            let lon0 = ((((s.ra - gmst) % 360) + 540) % 360) - 180;
-            const lat0 = s.dec;
+            GeoUtils.entryOfDate(s, s.ra, s.dec, frame);
+            const lon0 = ((((s._raD - gmst) % 360) + 540) % 360) - 180;
+            const lat0 = s._decD;
 
             const margin = Math.max(glowR, glareR, coreR, spikeR) + 8;
 

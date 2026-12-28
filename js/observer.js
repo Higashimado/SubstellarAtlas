@@ -1,11 +1,12 @@
 /**
  * observer.js — Observer pin and azimuthal compass at the observer location.
  *
- * Compass: screen-fixed azimuthal equidistant disc, r = (1 − alt/90) × R; alt 0 = rim, 90 = centre.
+ * Compass: azimuthal equidistant disc of fixed pixel size, r = (1 − alt/90) × R; alt 0 = rim,
+ * 90 = centre. On the globe it lies in the observer's horizon plane and tilts with the ground.
  *
- * Public API:  Observer.init(map, opts), place(lat, lng), clear(), lock(), unlock(), isLocked()
+ * Public API (Observer): init(map, opts), place(lat, lng), clear(), lock(), unlock(), isLocked(),
+ * offerCard(open); for the globe view refresh(), follow(), clickPin(pt), menuAt(pt), footprint().
  * opts.onPlace(lat, lng) is called each time place() runs.
- * Depends on: L (Leaflet), TimeState, I18n (optional), Planets, Astronomy, showCtxMenu (global).
  */
 
 const Observer = (() => {
@@ -14,6 +15,8 @@ const Observer = (() => {
   let _map = null;
   let _onPlace = null;
   let _marker = null;
+  let _cardBtn = null; // button at the pin's lower right that opens its card
+  let _openCard = null;
   let _locked = false;
   let _skipNextDblClick = false;
 
@@ -68,6 +71,14 @@ const Observer = (() => {
   let _lockedBodies = {};
   let _lockedGroup = null;
   let _R = 0; // current horizon radius (px), set each sync
+
+  // The locked line as drawn on the globe: { svg, paths, pts, dot, tag }, re-projected by follow().
+  let _globeLine = null;
+
+  // On the globe, the direction rays' layer and the mask that dims them under text.
+  let _raysHost = null;
+  let _rootRays = null;
+  let _textMask = null; // { el, lit, names, plate }
 
   // Envelope cache, keyed by `lat_0.1|year`.
   let _envCache = { key: '', summer: null, winter: null };
@@ -171,6 +182,46 @@ const Observer = (() => {
     return HORIZON_RADIUS_PX_BASE + (rMax - HORIZON_RADIUS_PX_BASE) * t;
   }
 
+  // ---- Placement on the Map and the Globe ----
+
+  function _onGlobe() {
+    return typeof Globe !== 'undefined' && Globe.isOn();
+  }
+
+  // Where the compass lies on screen: its centre in container px and the matrix [a, b, c, d] taking
+  // its local x (east) and y (south) to the screen. `depth` ≤ 0 is the far side of the globe.
+  function _pose() {
+    const obs = window.currentObserverLatLng;
+    if (_onGlobe()) return Globe.horizonPose(obs.lat, obs.lng);
+    const c = _map.latLngToContainerPoint(L.latLng(obs.lat, obs.lng));
+    return { x: c.x, y: c.y, m: [1, 0, 0, 1], depth: 1 };
+  }
+
+  // Screen image of a compass-local direction.
+  function _screenDir(m, x, y) {
+    return { x: m[0] * x + m[2] * y, y: m[1] * x + m[3] * y };
+  }
+
+  // The globe zooms continuously; its hidden flat map only holds the nearest whole zoom.
+  function _currentRadiusPx() {
+    const obs = window.currentObserverLatLng;
+    return horizonRadiusPx(_onGlobe() ? Globe.mapZoomAt(obs.lat) : _map.getZoom());
+  }
+
+  // Transform of every compass root. The globe hosts the compass panes at its own origin, so there
+  // it takes container px; between rebuilds the drawing scales to the radius the zoom calls for.
+  function _rootTransform() {
+    if (_onGlobe()) {
+      const p = _pose();
+      const k = _R ? _currentRadiusPx() / _R : 1;
+      const m = p.m.map((v) => (v * k).toFixed(5));
+      return 'matrix(' + m.join(' ') + ' ' + p.x.toFixed(2) + ' ' + p.y.toFixed(2) + ')';
+    }
+    const obs = window.currentObserverLatLng;
+    const cp = _map.latLngToLayerPoint(L.latLng(obs.lat, obs.lng));
+    return 'translate(' + cp.x.toFixed(1) + ',' + cp.y.toFixed(1) + ')';
+  }
+
   // ---- Marker and Lifecycle ----
 
   // Unlocked pin: plumb bob anchored at its tip.
@@ -216,6 +267,58 @@ const Observer = (() => {
   function _updateMarkerIcon() {
     if (!_marker) return;
     _marker.setIcon(_locked ? _makeLockedIcon() : _makeUnlockedIcon());
+    _updateCardButton();
+  }
+
+  // The lower right of the pin: beside the plumb bob's tip, or outside the locked star and the
+  // compass-centre target around it.
+  function _makeCardIcon() {
+    return L.divIcon({
+      className: 'pin-card-btn' + (_locked ? ' is-locked' : ''),
+      html:
+        '<button type="button"><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true">' +
+        '<path d="M 7,1.5 H 10.5 V 5 M 10.5,1.5 L 7,5 M 5,10.5 H 1.5 V 7 M 1.5,10.5 L 5,7"/></svg></button>',
+      iconSize: [0, 0],
+      iconAnchor: [0, 0],
+    });
+  }
+
+  // Draws the button afresh for the pin's present place and form, or takes it away.
+  function _updateCardButton() {
+    if (_cardBtn) _map.removeLayer(_cardBtn);
+    _cardBtn = null;
+    if (!_marker || !_openCard) return;
+    _cardBtn = L.marker(_marker.getLatLng(), {
+      icon: _makeCardIcon(),
+      interactive: false,
+      keyboard: false,
+      pane: 'observer-card',
+    }).addTo(_map);
+
+    // The map would take a click or double click here for a new place.
+    const btn = _cardBtn.getElement().firstElementChild;
+    L.DomEvent.disableClickPropagation(btn);
+    btn.addEventListener('click', () => {
+      btn.blur(); // takes its tooltip down before the button goes
+      if (_openCard) _openCard();
+    });
+    _labelCardButton();
+    if (_onGlobe()) L.DomUtil.setPosition(_cardBtn.getElement(), L.point(_pose().x, _pose().y));
+  }
+
+  function _labelCardButton() {
+    if (!_cardBtn) return;
+    const btn = _cardBtn.getElement().firstElementChild;
+    btn.setAttribute('aria-label', _t('popup.open'));
+    btn.setAttribute('data-tip', _t('popup.open'));
+  }
+
+  // Shows the card button, which calls `open`; null hides it.
+  function offerCard(open) {
+    // Drawing the button adds a map layer, whose event leads back here with nothing changed.
+    if (open === _openCard) return;
+    _openCard = open;
+    _updateCardButton();
   }
 
   // Move or create the observer marker and update the global latlng.
@@ -234,6 +337,7 @@ const Observer = (() => {
     _pinnedBodyIds.clear();
     if (_marker) {
       _marker.setLatLng([lat, lng]);
+      if (_cardBtn) _cardBtn.setLatLng([lat, lng]);
     } else {
       // bubblingMouseEvents: false keeps the click from reaching the map's click handler,
       // which would pick an offset latlng from the icon hit area and jump the observer.
@@ -266,12 +370,12 @@ const Observer = (() => {
     if (typeof _onPlace === 'function') _onPlace(lat, lng);
   }
 
-  // Remove the marker and reset all state.
   function clear() {
     if (_marker) {
       _map.removeLayer(_marker);
       _marker = null;
     }
+    offerCard(null);
     _locked = false;
     window.currentObserverLatLng = null;
     if (typeof TimeState !== 'undefined') TimeState.setTime(TimeState.current);
@@ -337,7 +441,15 @@ const Observer = (() => {
     return items;
   }
 
-  // Wire map events and initialise the compass.
+  // Opens the marker menu when container point `pt` is near the pin; false when it is not.
+  function menuAt(pt) {
+    if (!_marker || !window.currentObserverLatLng) return false;
+    const p = _pose();
+    if (p.depth <= 0 || Math.hypot(p.x - pt.x, p.y - pt.y) > 40) return false;
+    if (typeof window.showCtxMenu === 'function') window.showCtxMenu(pt, _markerMenuItems());
+    return true;
+  }
+
   function init(map, opts) {
     if (_map) return;
     _map = map;
@@ -368,6 +480,14 @@ const Observer = (() => {
       map.createPane('observer-pin');
       map.getPane('observer-pin').style.zIndex = '943';
     }
+
+    // Above the compass hit-targets, so a ray under the card button does not take its click. Like
+    // the pin's pane, the name must not contain "compass".
+    if (!map.getPane('observer-card')) {
+      map.createPane('observer-card');
+      map.getPane('observer-card').style.zIndex = '951';
+    }
+    if (typeof I18n !== 'undefined' && I18n.subscribe) I18n.subscribe(_labelCardButton);
 
     // Locked great-circle lines sit in the reference-line band (z=627: above the twilight
     // mask 612, meteor labels 626 and coordinate grids; below eclipse curves 629).
@@ -400,7 +520,6 @@ const Observer = (() => {
       });
     });
 
-    // Double click — lock and show compass.
     map.on('dblclick', (e) => {
       if (_skipNextDblClick) {
         _skipNextDblClick = false;
@@ -412,14 +531,8 @@ const Observer = (() => {
       _compassShow();
     });
 
-    // Right-click near the marker — lock/unlock/remove context menu.
     map.on('contextmenu', (e) => {
-      if (!_marker) return;
-      const markerPx = map.latLngToContainerPoint(_marker.getLatLng());
-      const clickPx = map.latLngToContainerPoint(e.latlng);
-      if (Math.hypot(markerPx.x - clickPx.x, markerPx.y - clickPx.y) > 40) return;
-      L.DomEvent.preventDefault(e.originalEvent);
-      if (typeof window.showCtxMenu === 'function') window.showCtxMenu(clickPx, _markerMenuItems());
+      if (menuAt(map.latLngToContainerPoint(e.latlng))) L.DomEvent.preventDefault(e.originalEvent);
     });
 
     // Global alias of place() for callers outside this file.
@@ -694,7 +807,6 @@ const Observer = (() => {
         pts.push(projectAltAz(first.az, 0));
       }
 
-      // Above-horizon points.
       seg.forEach((s) => pts.push(projectAltAz(s.az, s.alt)));
 
       // Rim end: interpolate to alt=0 after the last above-horizon sample.
@@ -923,7 +1035,7 @@ const Observer = (() => {
         'stroke-dasharray': DIR_DASH,
         'stroke-linecap': 'round',
       },
-      _labelQuads(2, 0),
+      _rayTextQuads(),
       barbQuads.concat(_glyphQuads())
     );
 
@@ -1163,17 +1275,17 @@ const Observer = (() => {
   // topInset / botInset (default 0) pull the top / bottom edge inward so the azimuth tag clears
   // the top control strip and bottom time rail; the ray itself uses the true edge.
   function _edgeDistance(ux, uy, topInset, botInset) {
-    const obs = window.currentObserverLatLng;
-    if (!_map || !obs) return _R * 3;
-    const c = _map.latLngToContainerPoint(L.latLng(obs.lat, obs.lng));
+    if (!_map || !window.currentObserverLatLng) return _R * 3;
+    const c = _pose();
+    const d = _screenDir(c.m, ux, uy);
     const size = _map.getSize();
     const top = topInset || 0,
       bot = botInset || 0;
     let t = Infinity;
-    if (ux > 1e-6) t = Math.min(t, (size.x - c.x) / ux);
-    else if (ux < -1e-6) t = Math.min(t, (0 - c.x) / ux);
-    if (uy > 1e-6) t = Math.min(t, (size.y - bot - c.y) / uy);
-    else if (uy < -1e-6) t = Math.min(t, (top - c.y) / uy);
+    if (d.x > 1e-6) t = Math.min(t, (size.x - c.x) / d.x);
+    else if (d.x < -1e-6) t = Math.min(t, (0 - c.x) / d.x);
+    if (d.y > 1e-6) t = Math.min(t, (size.y - bot - c.y) / d.y);
+    else if (d.y < -1e-6) t = Math.min(t, (top - c.y) / d.y);
     if (!isFinite(t) || t < _R) t = _R * 3;
     return t;
   }
@@ -1196,6 +1308,7 @@ const Observer = (() => {
       ]);
     };
     add('#time-bar');
+    add('.sheet');
     add('.map-attribution');
     return quads;
   }
@@ -1207,17 +1320,18 @@ const Observer = (() => {
       bot = 0;
     if (!_map) return { top, bot };
     const box = _map.getContainer().getBoundingClientRect();
-    const rail = document.querySelector('#time-bar');
+    const rail = document.querySelector('.sheet') || document.querySelector('#time-bar');
     if (rail) bot = Math.max(0, box.bottom - rail.getBoundingClientRect().top);
-    const ctrl = document.querySelector('.layer-toggle-control');
+    const ctrl = document.querySelector('.places-search');
     if (ctrl) top = Math.max(0, ctrl.getBoundingClientRect().bottom - box.top);
     return { top, bot };
   }
 
   // ---- Label-Collision Dimming for Compass/Great-Circle Lines ----
 
-  // Lines passing under one of our own labels (collider sources and compass rim text) are dimmed
-  // there. Basemap place-names are raster and cannot be detected.
+  // Lines are dimmed where they pass under a label of the page (collider sources and compass rim
+  // text); basemap place names are raster and cannot be detected. On the flat map a line is cut
+  // into bright and dim runs once per sync; on the globe a mask does it.
 
   // Keep-out polygons of the visible labels in client px, MUST be the same space as the ray samples
   // (_localToViewport), so quads use getScreenCTM, NOT getCTM. Rotated rim text keeps its oriented
@@ -1229,16 +1343,24 @@ const Observer = (() => {
 
     // External labels (constellations, stars, ecliptic ticks); compass text is added below as
     // oriented quads.
-    if (window.LabelCollider && LabelCollider.collectRects) {
-      LabelCollider.collectRects(null, padX).forEach((r) =>
-        quads.push([
-          { x: r.left, y: r.top },
-          { x: r.right, y: r.top },
-          { x: r.right, y: r.bottom },
-          { x: r.left, y: r.bottom },
-        ])
-      );
-    }
+    let rects = [];
+    if (_onGlobe()) {
+      const box = _map.getContainer().getBoundingClientRect();
+      rects = Globe.labelBoxes().map((b) => ({
+        left: box.left + b.x - padX,
+        top: box.top + b.y - padX,
+        right: box.left + b.x + b.w + padX,
+        bottom: box.top + b.y + b.h + padX,
+      }));
+    } else if (window.LabelCollider && LabelCollider.collectRects) rects = LabelCollider.collectRects(null, padX);
+    rects.forEach((r) =>
+      quads.push([
+        { x: r.left, y: r.top },
+        { x: r.right, y: r.top },
+        { x: r.right, y: r.bottom },
+        { x: r.left, y: r.bottom },
+      ])
+    );
 
     // Compass rim labels + cardinals — oriented quads matching the visible glyphs.
     // padX extends along the text baseline (local x), padY perpendicular to it.
@@ -1268,12 +1390,17 @@ const Observer = (() => {
     return quads;
   }
 
+  // Text that cuts a ray into runs: none on the globe, where the mask dims it.
+  function _rayTextQuads() {
+    return _onGlobe() ? [] : _labelQuads(2, 0).concat(_nameLabelQuads());
+  }
+
   // Compass-local (x,y) → viewport pixel point (same space as getBoundingClientRect).
   function _localToViewport(x, y) {
-    const obs = window.currentObserverLatLng;
-    const c = _map.latLngToContainerPoint(L.latLng(obs.lat, obs.lng));
+    const p = _pose();
+    const d = _screenDir(p.m, x, y);
     const box = _map.getContainer().getBoundingClientRect();
-    return { x: box.left + c.x + x, y: box.top + c.y + y };
+    return { x: box.left + p.x + d.x, y: box.top + p.y + d.y };
   }
 
   // Point inside a single convex keep-out polygon (winding-agnostic edge-sign test).
@@ -1418,32 +1545,21 @@ const Observer = (() => {
   function _barbQuads(events, R) {
     const quads = [];
     if (!events) return quads;
-    const halfW = 5; // perpendicular half-thickness, viewport px
+    const halfW = 5; // perpendicular half-thickness
     events.forEach((e) => {
       if (e.az == null || isNaN(e.az)) return;
       const rad = (e.az * Math.PI) / 180;
       const sinA = Math.sin(rad),
         cosA = Math.cos(rad);
-      const i0 = _localToViewport(sinA * (R - 5), -cosA * (R - 5));
-      const i1 = _localToViewport(sinA * (R + 24), -cosA * (R + 24));
-      const dx = i1.x - i0.x,
-        dy = i1.y - i0.y;
-      const len = Math.hypot(dx, dy) || 1;
-      const nx = (-dy / len) * halfW,
-        ny = (dx / len) * halfW;
-      quads.push([
-        { x: i0.x + nx, y: i0.y + ny },
-        { x: i1.x + nx, y: i1.y + ny },
-        { x: i1.x - nx, y: i1.y - ny },
-        { x: i0.x - nx, y: i0.y - ny },
-      ]);
+      const corner = (r, side) => _localToViewport(sinA * r + cosA * side, -cosA * r + sinA * side);
+      quads.push([corner(R - 5, halfW), corner(R + 24, halfW), corner(R + 24, -halfW), corner(R - 5, -halfW)]);
     });
     return quads;
   }
 
-  // Keep-out quads for the body glyph icons, so a ray under another body's icon fades there. The
-  // compass overlay is translate-only, so a square around each local point maps 1:1 to viewport
-  // px. Event pseudo-bodies (rise/set rim points) have no icon and are skipped.
+  // Keep-out quads for the body glyph icons, so a ray under another body's icon fades there: the
+  // screen image of a square around each local point. Event pseudo-bodies (rise/set rim points)
+  // have no icon and are skipped.
   function _glyphQuads() {
     const quads = [];
     const half = MOON_GLYPH_R + 2; // ≈ widest glyph half-extent + a little air
@@ -1472,19 +1588,84 @@ const Observer = (() => {
     return quads;
   }
 
+  // ---- Text Mask on the Globe ----
+
+  // On the turning globe, names move with the ground while the rays tilt with the compass. Draw the
+  // rays and the locked line whole, under a mask darker over each piece of text, placed anew for
+  // each frame.
+  const TEXT_MASK_ID = 'observer-text-mask';
+
+  function _buildTextMask(svg) {
+    const el = svgEl('mask', { id: TEXT_MASK_ID, maskUnits: 'userSpaceOnUse', x: 0, y: 0 });
+    const lit = svgEl('rect', { fill: '#fff' });
+    const names = svgEl('g', {});
+    const plate = svgEl('g', { 'fill-opacity': 1 - DIR_DIM_FACTOR, style: 'opacity:var(--lettering,1)' });
+    [lit, names, plate].forEach((node) => el.appendChild(node));
+    svg.appendChild(el);
+    _textMask = { el, lit, names, plate };
+  }
+
+  // Outlines the compass's own text in compass-local px; it moves with the plate.
+  function _maskPlateText() {
+    if (!_textMask) return;
+    if (!_onGlobe()) {
+      _raysHost.removeAttribute('mask');
+      return;
+    }
+    _raysHost.setAttribute('mask', 'url(#' + TEXT_MASK_ID + ')');
+    let d = '';
+    document.querySelectorAll(COMPASS_TEXT_SEL + ', .compass-name-label').forEach((t) => {
+      const bb = t.getBBox();
+      if (!bb.width) return;
+      let m = _textMask.el.ownerSVGElement.createSVGMatrix();
+      for (let n = t; n && !n.classList.contains('compass-root'); n = n.parentNode) {
+        const own = n.transform.baseVal.consolidate();
+        if (own) m = own.matrix.multiply(m);
+      }
+      const corners = [
+        [bb.x - 2, bb.y],
+        [bb.x + bb.width + 2, bb.y],
+        [bb.x + bb.width + 2, bb.y + bb.height],
+        [bb.x - 2, bb.y + bb.height],
+      ];
+      const at = ([x, y]) => (m.a * x + m.c * y + m.e).toFixed(1) + ',' + (m.b * x + m.d * y + m.f).toFixed(1);
+      d += '<path d="M' + corners.map(at).join('L') + 'Z"/>';
+    });
+    _textMask.plate.innerHTML = d;
+  }
+
+  function _placeTextMask(rootTransform) {
+    if (!_textMask || _hidden || !_locked) return;
+    const size = _map.getSize();
+    _textMask.el.setAttribute('width', size.x);
+    _textMask.el.setAttribute('height', size.y);
+    _textMask.lit.setAttribute('width', size.x);
+    _textMask.lit.setAttribute('height', size.y);
+    _textMask.names.innerHTML = Globe.labelBoxes()
+      .map((b) => {
+        const box = 'x="' + (b.x - 2).toFixed(1) + '" y="' + b.y.toFixed(1) + '" width="' + (b.w + 4).toFixed(1);
+        const dark = ((1 - DIR_DIM_FACTOR) * b.opacity).toFixed(3);
+        return '<rect ' + box + '" height="' + b.h.toFixed(1) + '" fill-opacity="' + dark + '"/>';
+      })
+      .join('');
+    _textMask.plate.setAttribute('transform', rootTransform);
+  }
+
   // Azimuth/elevation tag (e.g. "Az 330° · El 12°") hung below an extended ray, AZ_EDGE_INSET px in
   // from where the ray exits the screen, rotated with the ray but kept upright, and never inside
   // the disc. It is removed when no placement clears the obstacles.
   function _drawAzimuthLabel(parent, ux, uy, edge, az, alt, color) {
-    // Perpendicular pointing screen-down (local +y).
+    const m = _pose().m;
+
+    // Perpendicular pointing screen-down.
     let nx = -uy,
       ny = ux;
-    if (ny < 0) {
+    if (_screenDir(m, nx, ny).y < 0) {
       nx = -nx;
       ny = -ny;
     }
     let deg = (Math.atan2(uy, ux) * 180) / Math.PI;
-    if (ux < 0) deg += 180; // keep glyphs upright when the ray points left
+    if (_screenDir(m, ux, uy).x < 0) deg += 180; // keep glyphs upright when the ray points left
     const t = svgEl('text', {
       fill: color,
       'fill-opacity': 0.95,
@@ -1696,22 +1877,32 @@ const Observer = (() => {
     if (!nameDrawn) _drawNameLabel(labelGroup, pos);
     const ray = _rayGeom({ x: pos.x, y: pos.y });
     const edge = _edgeDistance(ray.ux, ray.uy);
+    const stroke = {
+      stroke: pos.tint,
+      'stroke-width': DIR_HOVER_WIDTH,
+      'stroke-opacity': DIR_HOVER_OPACITY,
+      'stroke-dasharray': DIR_DASH,
+      'stroke-linecap': 'round',
+    };
     _drawDimmedRay(
       rayGroup,
       ray.sx,
       ray.sy,
       ray.ux * edge,
       ray.uy * edge,
-      {
-        stroke: pos.tint,
-        'stroke-width': DIR_HOVER_WIDTH,
-        'stroke-opacity': DIR_HOVER_OPACITY,
-        'stroke-dasharray': DIR_DASH,
-        'stroke-linecap': 'round',
-      },
-      _labelQuads(2, 0).concat(_nameLabelQuads()),
+      stroke,
+      _rayTextQuads(),
       _barbQuadsCache.concat(_glyphQuads())
     );
+
+    // The turning globe carries the ray along until the next sync; run it on past the screen edge,
+    // or its end would be drawn into view.
+    if (_onGlobe()) {
+      const size = _map.getSize();
+      const far = edge + 3 * Math.hypot(size.x, size.y);
+      const at = { x1: ray.ux * edge, y1: ray.uy * edge, x2: ray.ux * far, y2: ray.uy * far };
+      rayGroup.appendChild(svgEl('line', Object.assign({}, stroke, at)));
+    }
 
     // Azimuth + elevation tag below the extended ray. Uses the bar-inset edge so
     // it stays clear of the top control strip / bottom time rail.
@@ -1734,6 +1925,7 @@ const Observer = (() => {
     });
     live.forEach((pos) => _drawNameLabel(_pinLabelGroup, pos));
     live.forEach((pos) => _drawExtendedRay(_pinRayGroup, _pinLabelGroup, pos, true));
+    _maskPlateText();
   }
 
   // Hover emphasis: brighten and extend the ray to the screen edge and label the body. Pinned
@@ -1745,6 +1937,7 @@ const Observer = (() => {
     const pos = _bodyPositions[_hoveredBodyId];
     if (!pos) return;
     _drawExtendedRay(_hoverRayGroup, _hoverNameGroup, pos);
+    _maskPlateText();
   }
 
   function _clearHover() {
@@ -1786,7 +1979,15 @@ const Observer = (() => {
 
   function _clearLockedLines() {
     _lockedBodies = {};
+    _eraseLockedLines();
+  }
+
+  function _eraseLockedLines() {
     if (_lockedGroup) _lockedGroup.clearLayers();
+    if (!_globeLine) return;
+    _globeLine.svg.remove();
+    if (_globeLine.tag) _globeLine.tag.el.remove();
+    _globeLine = null;
   }
 
   function _lockedColor(spec) {
@@ -1913,7 +2114,7 @@ const Observer = (() => {
 
   function _rebuildLockedLines() {
     if (!_lockedGroup) return;
-    _lockedGroup.clearLayers();
+    _eraseLockedLines();
     const obs = window.currentObserverLatLng;
     if (!obs || _hidden) return;
     if (typeof GeoUtils === 'undefined') return;
@@ -1965,9 +2166,16 @@ const Observer = (() => {
 
       const gcToText = _joinLocalizedName(_t('rays.to_body'), gcName);
       const gcSize = _map.getSize();
-      const gcObsC = _map.latLngToContainerPoint(L.latLng(obs.lat, obs.lng));
+      const gcObsC = _pose();
       const gcInsets = _barInsets(); // opaque top strip / bottom rail
       const gcObstacles = quads.concat(_bottomFurnitureQuads()); // same set the compass tag avoids
+
+      if (_onGlobe()) {
+        const samples = _drawGlobeLine(base, box, color, lineCol, casingCol, elFactor);
+        _drawGcEndLabel(samples, gcSize, gcInsets, gcObsC, box, lineCol, gcToText, azR, gcAlt, gcObstacles);
+        _placeGlobeLine();
+        return;
+      }
 
       // Zero-length dashes with a round linecap render as circles (diameter = weight). Each wrap
       // copy is split into runs so the dots dim under labels.
@@ -2022,9 +2230,117 @@ const Observer = (() => {
     });
   }
 
+  // Builds the locked line for the globe and returns its samples for the end tag. The elements keep
+  // ground points, so follow() can move them cheaply.
+  function _drawGlobeLine(base, box, color, lineCol, casingCol, elFactor) {
+    const samples = base.map((ll) => {
+      const p = Globe.project(ll[0], ll[1]);
+      return { v: { x: box.left + p.x, y: box.top + p.y }, c: { x: p.x, y: p.y, behind: p.z <= 0 }, e: ll };
+    });
+    const svg = svgEl('svg', { class: 'rays-overlay-svg', style: 'position:absolute;left:0;top:0;overflow:visible' });
+    _map.getPane('observer-greatcircle').appendChild(svg);
+    const g = svg.appendChild(svgEl('g', { mask: 'url(#' + TEXT_MASK_ID + ')', opacity: elFactor }));
+    const paths = [
+      [casingCol, 5.4, 0.55],
+      [lineCol, 3.6, 0.95],
+    ].map(([stroke, width, opacity]) =>
+      g.appendChild(
+        svgEl('path', {
+          fill: 'none',
+          stroke,
+          'stroke-width': width,
+          'stroke-opacity': opacity,
+          'stroke-dasharray': '0 11',
+          'stroke-linecap': 'round',
+        })
+      )
+    );
+    const dot = g.appendChild(
+      svgEl('circle', {
+        r: 3,
+        stroke: color,
+        'stroke-width': 1.4,
+        'stroke-opacity': 0.95,
+        fill: color,
+        'fill-opacity': 0.5,
+      })
+    );
+    _globeLine = { svg, paths, pts: base, dot, tag: null };
+    return samples;
+  }
+
+  // Re-projects the locked line on the globe. The part behind the limb is left out, and the line
+  // breaks where the map is cut open opposite the viewer.
+  function _placeGlobeLine() {
+    if (!_globeLine) return;
+    const { paths, pts, dot } = _globeLine;
+    let d = '';
+    let last = null;
+    for (const [lat, lng] of pts) {
+      const p = Globe.project(lat, lng);
+      const joined = last && last.z > 0 && Math.abs(p.turn - last.turn) < Math.PI;
+      if (p.z > 0) d += (joined ? 'L' : 'M') + p.x.toFixed(1) + ',' + p.y.toFixed(1);
+      last = p;
+    }
+    paths.forEach((el) => el.setAttribute('d', d));
+    dot.setAttribute('cx', last.x.toFixed(1));
+    dot.setAttribute('cy', last.y.toFixed(1));
+    dot.style.display = last.z > 0 ? '' : 'none';
+
+    const tag = _globeLine.tag;
+    if (!tag || !tag.at) return;
+    const g = Globe.project(tag.at.lat, tag.at.lng);
+    tag.el.style.transform = 'translate(' + (g.x + tag.dx).toFixed(1) + 'px,' + (g.y + tag.dy).toFixed(1) + 'px)';
+    tag.el.style.display = g.z > 0 ? '' : 'none';
+  }
+
+  // The end tag of a locked line, set by container px. On the flat map it is a marker, which pans
+  // and zooms with the map; on the globe an element tied to the point of the line it hangs from.
+  function _makeGcTag(html, x, y) {
+    if (_onGlobe()) {
+      const el = document.createElement('div');
+      el.className = 'gc-end-label';
+      el.style.cssText = 'position:absolute;left:0;top:0';
+      el.innerHTML = html;
+      _map.getPane('observer-greatcircle').appendChild(el);
+      const tag = (_globeLine.tag = { el, at: null, dx: 0, dy: 0 });
+      return {
+        el,
+        move: (next, cx, cy, from) => {
+          el.innerHTML = next;
+          tag.at = Globe.unproject(from.x, from.y);
+          tag.dx = cx - from.x;
+          tag.dy = cy - from.y;
+        },
+        remove: () => {
+          el.remove();
+          _globeLine.tag = null;
+        },
+      };
+    }
+    const icon = (content) =>
+      L.divIcon({ className: 'gc-end-label', html: content, iconSize: null, iconAnchor: [0, 0] });
+    const marker = L.marker(_map.containerPointToLatLng(L.point(x, y)), {
+      icon: icon(html),
+      pane: 'observer-greatcircle',
+      interactive: false,
+      keyboard: false,
+      bubblingMouseEvents: false,
+    }).addTo(_lockedGroup);
+    return {
+      el: marker.getElement(),
+      move: (next, cx, cy) => {
+        marker.setIcon(icon(next));
+        marker.setLatLng(_map.containerPointToLatLng(L.point(cx, cy)));
+      },
+      remove: () => marker.remove(),
+    };
+  }
+
   // Client-px radius of the largest `body-*` pane element centred near container point (px, py),
   // or 0 if none. Measured live because glyphs and halos grow with zoom.
   function _bodyRadiusAt(px, py, box) {
+    if (_onGlobe()) return Globe.bodyReachAt(px, py);
     const cx = box.left + px,
       cy = box.top + py;
     let R = 0;
@@ -2053,6 +2369,7 @@ const Observer = (() => {
     let remaining = dist;
     for (let i = startIdx; i >= 0; i--) {
       const nx = samples[i].c;
+      if (nx.behind) return null;
       const sx = nx.x - cur.x,
         sy = nx.y - cur.y;
       const segLen = Math.hypot(sx, sy);
@@ -2078,7 +2395,7 @@ const Observer = (() => {
     if (N < 2) return;
     const top = insets.top || 0,
       bot = insets.bot || 0;
-    const inRect = (p) => p.x >= 0 && p.x <= sz.x && p.y >= top && p.y <= sz.y - bot;
+    const inRect = (p) => !p.behind && p.x >= 0 && p.x <= sz.x && p.y >= top && p.y <= sz.y - bot;
 
     let fi = -1;
     for (let i = N - 1; i >= 0; i--) {
@@ -2091,6 +2408,9 @@ const Observer = (() => {
     let P, terminalIsEdge;
     if (fi === N - 1) {
       P = { x: samples[N - 1].c.x, y: samples[N - 1].c.y }; // body sub-point in view
+      terminalIsEdge = false;
+    } else if (samples[fi + 1].c.behind) {
+      P = { x: samples[fi].c.x, y: samples[fi].c.y }; // the line passes behind the globe here
       terminalIsEdge = false;
     } else {
       const a = samples[fi].c,
@@ -2123,24 +2443,12 @@ const Observer = (() => {
       '</div>';
 
     // Created at P first to measure the tag's along-line length (offsetWidth ignores rotation).
-    const marker = L.marker(_map.containerPointToLatLng(L.point(P.x, P.y)), {
-      icon: L.divIcon({
-        className: 'gc-end-label',
-        html: mk(azElStr + ' · ' + toStr, 0),
-        iconSize: null,
-        iconAnchor: [0, 0],
-      }),
-      pane: 'observer-greatcircle',
-      interactive: false,
-      keyboard: false,
-      bubblingMouseEvents: false,
-    }).addTo(_lockedGroup);
-    const el = marker.getElement();
-    const innerEl = el && el.querySelector('.gc-end-inner');
+    const tag = _makeGcTag(mk(azElStr + ' · ' + toStr, 0), P.x, P.y);
+    const innerEl = tag.el && tag.el.querySelector('.gc-end-inner');
     const W = innerEl ? innerEl.offsetWidth : 0,
       H = innerEl ? innerEl.offsetHeight : 0;
     if (!W) {
-      marker.remove();
+      tag.remove();
       return;
     }
 
@@ -2194,22 +2502,18 @@ const Observer = (() => {
             break;
           }
         if (!hit) {
-          chosen = { ctr: { x: ctrX, y: ctrY }, deg: deg, reverse: reverse };
+          chosen = { ctr: { x: ctrX, y: ctrY }, from: w, deg: deg, reverse: reverse };
           break;
         }
       }
       if (chosen) break;
     }
     if (!chosen) {
-      marker.remove();
+      tag.remove();
       return;
     } // collide everywhere → don't show
 
-    const orderHtml = azElStr + ' · ' + toStr;
-    marker.setIcon(
-      L.divIcon({ className: 'gc-end-label', html: mk(orderHtml, chosen.deg), iconSize: null, iconAnchor: [0, 0] })
-    );
-    marker.setLatLng(_map.containerPointToLatLng(L.point(chosen.ctr.x, chosen.ctr.y)));
+    tag.move(mk(azElStr + ' · ' + toStr, chosen.deg), chosen.ctr.x, chosen.ctr.y, chosen.from);
   }
 
   function drawRimLabel(g, R, az, label, timeStr, cssColor) {
@@ -2261,7 +2565,6 @@ const Observer = (() => {
       transform: 'translate(' + pivotX.toFixed(1) + ',' + pivotY.toFixed(1) + ') ' + 'rotate(' + deg.toFixed(1) + ')',
     });
 
-    // First label row (name).
     const t1 = svgEl('text', {
       x: 0,
       y: 4,
@@ -2273,7 +2576,6 @@ const Observer = (() => {
     t1.textContent = label;
     textG.appendChild(t1);
 
-    // Second label row (time), stacked below the name.
     const t2 = svgEl('text', {
       x: 0,
       y: 18,
@@ -2454,7 +2756,7 @@ const Observer = (() => {
   // ---- Main Sync ----
 
   function _compassRoots() {
-    return [_rootBase, _rootLines, _rootCardinals, _rootPlanet, _rootMoon, _rootSun, _rootFx];
+    return [_rootBase, _rootLines, _rootRays, _rootCardinals, _rootPlanet, _rootMoon, _rootSun, _rootFx];
   }
 
   function clearCompass() {
@@ -2489,6 +2791,11 @@ const Observer = (() => {
     _rootBase = base.root;
     _svgLines = lines.svg;
     _rootLines = lines.root;
+
+    // The rays lie over the traces in a root of their own, inside the group that carries the mask.
+    _raysHost = _svgLines.appendChild(svgEl('g', {}));
+    _rootRays = _raysHost.appendChild(svgEl('g', { class: 'compass-root leaflet-zoom-animated' }));
+    _buildTextMask(_svgLines);
     _svgCardinals = cards.svg;
     _rootCardinals = cards.root;
     _svgPlanet = planet.svg;
@@ -2519,11 +2826,10 @@ const Observer = (() => {
 
     ensureSvg();
     const date = TimeState.current;
-    _R = horizonRadiusPx(_map.getZoom());
+    _R = _currentRadiusPx();
     const R = _R;
 
-    const cp = _map.latLngToLayerPoint(L.latLng(obs.lat, obs.lng));
-    const cpTransform = 'translate(' + cp.x.toFixed(1) + ',' + cp.y.toFixed(1) + ')';
+    const cpTransform = _rootTransform();
     _compassRoots().forEach((root) => {
       if (!root) return;
       root.style.transform = ''; // clear zoom-tween transform for the attribute
@@ -2691,8 +2997,8 @@ const Observer = (() => {
         barbQuads
       );
     }
-    _rootLines.appendChild(gMoonRay);
-    _rootLines.appendChild(gSunRay);
+    _rootRays.appendChild(gMoonRay);
+    _rootRays.appendChild(gSunRay);
     _rootMoon.appendChild(gMoonGlyph);
     _rootSun.appendChild(gSunGlyph);
 
@@ -2758,14 +3064,14 @@ const Observer = (() => {
       };
     });
 
-    // Hover and pinned rays go to the lines root; their names, azimuth tags and hit targets go to
+    // Hover and pinned rays go to the rays root; their names, azimuth tags and hit targets go to
     // the fx root above every glyph and label. Pins rebuild every sync because bodies move.
     _hoverRayGroup = svgEl('g', { class: 'compass-hover-ray' });
     _hoverNameGroup = svgEl('g', { class: 'compass-hover' });
     _pinRayGroup = svgEl('g', { class: 'compass-pin-ray' });
     _pinLabelGroup = svgEl('g', { class: 'compass-pin' });
-    _rootLines.appendChild(_pinRayGroup);
-    _rootLines.appendChild(_hoverRayGroup);
+    _rootRays.appendChild(_pinRayGroup);
+    _rootRays.appendChild(_hoverRayGroup);
     _rootFx.appendChild(_pinLabelGroup);
     _rootFx.appendChild(_hoverNameGroup);
     _renderPins();
@@ -2794,19 +3100,64 @@ const Observer = (() => {
   // 'move' at the end of an animated zoom, and clearing the scale there flashes the old radius
   // until _doSync rebuilds.
   function _reposition() {
-    if (!_map || !_rootBase) return;
-    const obs = window.currentObserverLatLng;
-    if (!obs) return;
-    const cp = _map.latLngToLayerPoint(L.latLng(obs.lat, obs.lng));
-    const cpTransform = 'translate(' + cp.x.toFixed(1) + ',' + cp.y.toFixed(1) + ')';
+    if (!_map || !_rootBase || !window.currentObserverLatLng) return;
+    const cpTransform = _rootTransform();
     _compassRoots().forEach((root) => root && root.setAttribute('transform', cpTransform));
+    if (_onGlobe()) _placeTextMask(cpTransform);
+  }
+
+  // ---- Globe View Access ----
+
+  // Called for every globe frame: puts the pin, the compass and the locked line where the turned
+  // globe has them.
+  function follow() {
+    if (_marker && window.currentObserverLatLng) {
+      const p = _pose();
+      const el = _marker.getElement();
+      L.DomUtil.setPosition(el, L.point(p.x, p.y));
+      if (_cardBtn) L.DomUtil.setPosition(_cardBtn.getElement(), L.point(p.x, p.y));
+
+      // The plumb bob stands upright; the locked star lies flat with the compass around it.
+      if (_locked) el.firstElementChild.style.transform = 'matrix(' + p.m.join() + ',0,0)';
+    }
+    _reposition();
+    _placeGlobeLine();
+  }
+
+  // Rebuilds at once, when the panes change hands between the flat map and the globe.
+  function refresh() {
+    _updateMarkerIcon(); // a fresh icon carries no tilt
+    _doSync();
+    if (_onGlobe()) follow();
+  }
+
+  // Container px kept clear of the globe's own labels, as { x, y, w, h } about the centre, or null.
+  function footprint() {
+    if (!_marker || !window.currentObserverLatLng) return null;
+    const p = _pose();
+    if (p.depth <= 0) return null;
+    if (!_locked || _hidden) return { x: p.x - 12, y: p.y - 32, w: 24, h: 36 };
+    const reach = _R + 26; // ring plus the cardinal letters
+    const w = reach * Math.hypot(p.m[0], p.m[2]);
+    const h = reach * Math.hypot(p.m[1], p.m[3]);
+    return { x: p.x - w, y: p.y - h, w: 2 * w, h: 2 * h };
+  }
+
+  // A click on the unlocked pin places it again, as on the flat map; false when `pt` misses it.
+  function clickPin(pt) {
+    if (_locked) return false;
+    const box = footprint();
+    if (!box || pt.x < box.x || pt.x > box.x + box.w || pt.y < box.y || pt.y > box.y + box.h) return false;
+    const ll = _marker.getLatLng();
+    place(ll.lat, ll.lng);
+    return true;
   }
 
   // The compass radius follows horizonRadiusPx(), not the map's 2^Δz scale, so the scale is the
   // radius ratio and the translate is the observer's target layer point. _doSync clears this
   // inline transform at rest.
   function _animateZoom(ev) {
-    if (!_map || !_rootBase) return;
+    if (!_map || !_rootBase || _onGlobe()) return;
     const obs = window.currentObserverLatLng;
     if (!obs) return;
     const target = _map._latLngToNewLayerPoint(L.latLng(obs.lat, obs.lng), ev.zoom, ev.center);
@@ -2875,5 +3226,20 @@ const Observer = (() => {
     clearCompass();
   }
 
-  return { init, place, clear, lock, unlock, isLocked, lockAndShowCompass, toggleGreatCircleTo };
+  return {
+    init,
+    place,
+    clear,
+    lock,
+    unlock,
+    isLocked,
+    lockAndShowCompass,
+    toggleGreatCircleTo,
+    refresh,
+    follow,
+    clickPin,
+    menuAt,
+    footprint,
+    offerCard,
+  };
 })();

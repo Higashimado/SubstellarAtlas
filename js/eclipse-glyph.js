@@ -266,7 +266,6 @@ window.EclipseGlyph = (function () {
   // Each diagram draws the occulting body at every contact instant along its crossing
   // trajectory. The lunar figure is global; the solar figure is topocentric to the observer.
 
-  // Escape text for SVG markup.
   const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
 
   // Also escapes quotes, for inlining gloss text into a data-gloss attribute.

@@ -152,9 +152,9 @@ function createGreatCircleLayer(cfg) {
     // pan inside one ±180° wrap can still need a different copy.
     const offsets = pts0 ? _visibleOffsets(pts0) : [];
 
-    // The memo key MUST include window._dayMaskVisible (read by _adaptAt) and the locale,
-    // since either changes the render while date and view stay the same.
-    const _loc = typeof I18n !== 'undefined' ? I18n.getLocale() : '';
+    // The memo key MUST include window._dayMaskVisible (read by _adaptAt) and the dictionary
+    // version, since either changes the render while date and view stay the same.
+    const _dict = typeof I18n !== 'undefined' ? I18n.dictVersion() : 0;
     const key =
       _cull +
       '|' +
@@ -166,7 +166,7 @@ function createGreatCircleLayer(cfg) {
       '|' +
       (window._dayMaskVisible ? 1 : 0) +
       '|' +
-      _loc;
+      _dict;
     if (key === _lastKey) return;
     _lastKey = key;
 

@@ -13,6 +13,7 @@ const I18n = (() => {
   let _fallbackDict = {};
   let _subs = [];
   let _ready = false;
+  let _dictVersion = 0;
 
   function t(key, params) {
     let str = _dict[key] ?? _fallbackDict[key];
@@ -88,17 +89,22 @@ const I18n = (() => {
     }
     if (locale === _locale && _ready) return;
     _locale = locale;
+    let dict = null;
     try {
-      _dict = await _loadDict(_locale);
-      if (_locale !== FALLBACK) {
-        if (!Object.keys(_fallbackDict).length) {
-          _fallbackDict = await _loadDict(FALLBACK);
-        }
-      } else {
-        _fallbackDict = _dict;
+      dict = await _loadDict(locale);
+      if (locale !== FALLBACK && !Object.keys(_fallbackDict).length) {
+        _fallbackDict = await _loadDict(FALLBACK);
       }
     } catch (e) {
       console.warn('[i18n] setLocale failed for', locale, e);
+    }
+
+    // Another language was picked while this one loaded; its own call finishes the switch.
+    if (_locale !== locale) return;
+    if (dict) {
+      _dict = dict;
+      if (locale === FALLBACK) _fallbackDict = dict;
+      _dictVersion++;
     }
     document.documentElement.lang = _locale.startsWith('zh') ? 'zh' : _locale;
     _subs.forEach((fn) => {
@@ -112,6 +118,13 @@ const I18n = (() => {
 
   function getLocale() {
     return _locale;
+  }
+
+  // Changes whenever t() starts returning other strings. A cache of rendered text MUST key on this:
+  // getLocale() already names the new language while its strings are still loading, so a redraw in
+  // between would file the old text under the new language.
+  function dictVersion() {
+    return _dictVersion;
   }
 
   function isZh() {
@@ -177,6 +190,7 @@ const I18n = (() => {
     init,
     setLocale,
     getLocale,
+    dictVersion,
     isZh,
     isZhOrJa,
     subscribe,

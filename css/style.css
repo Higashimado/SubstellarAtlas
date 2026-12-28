@@ -5,6 +5,11 @@
   scrollbar-width: thin;
   scrollbar-color: rgba(255, 255, 255, 0.12) transparent;
 }
+
+/* Buttons take the browser's 400, a step lighter than the text around them. */
+button {
+  font-weight: inherit;
+}
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -149,7 +154,8 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 0 6px 2px; /* bottom pad lifts the icon to the text centre */
+  padding: 5px 6px 7px; /* the taller bottom lifts the icon to the text centre */
+  margin: -5px 0;
   color: var(--fg-disabled);
   text-decoration: none;
   pointer-events: auto;
@@ -311,8 +317,16 @@ body {
 }
 .body-almanac-table thead th:first-child {
   text-align: left;
-  width: 100px;
+  width: 94px;
 } /* fits es "Mercurio" */
+
+/* The outer cells stand on the edges of the rows above and below the tables. */
+:is(.body-almanac-table, .twilight-table, .sat-pass-table) :is(th, td):first-child {
+  padding-left: 0;
+}
+:is(.body-almanac-table, .twilight-table, .sat-pass-table) :is(th, td):last-child {
+  padding-right: 0;
+}
 .body-almanac-table thead th:nth-child(2) {
   width: 86px;
   text-align: center;
@@ -323,9 +337,11 @@ body {
 .body-almanac-table thead th:nth-child(4) {
   width: 46px;
 }
+
+/* All four add up to 278px; the narrowest panel holds 280px. */
 .body-almanac-table thead th:last-child {
-  width: 52px;
-} /* right edge aligns with the twilight table */
+  width: 46px;
+}
 .body-almanac-table td {
   padding: 3px 6px;
   color: var(--fg-muted);
@@ -625,7 +641,9 @@ body {
   /* MUST exceed the glossary card (10001) and context menu (10000). */
   z-index: 10005;
   list-style: none;
-  background: var(--bg-shell, rgba(32, 34, 38, 0.92));
+
+  /* Opaque: it opens over text. */
+  background: var(--bg-rail, #242628);
   border: 0.5px solid var(--border-hairline, rgba(210, 215, 222, 0.16));
   border-radius: 6px;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.55);
@@ -654,10 +672,10 @@ body {
   color: var(--brass, #b39468);
 }
 .rail-moon {
-  font-family: var(--font-cjk, var(--font-serif));
+  font-family: var(--font-serif);
   color: var(--text-mid, #9aa0aa);
   font-size: var(--fs-caption);
-  letter-spacing: 0.06em;
+  letter-spacing: 0.03em;
   margin-top: 6px;
 }
 .rail-dot {
@@ -770,12 +788,6 @@ body {
 .rail-handle {
   display: none;
 }
-.rail-break {
-  display: none;
-}
-.rail-break-row1 {
-  display: none;
-}
 
 /* ---- Rail Controls ---- */
 /* margin-left adds to the 18px flex gap; ignored where .rail-ctrl is display:contents. */
@@ -871,10 +883,6 @@ body {
   white-space: nowrap;
   overflow: hidden;
 }
-html[lang='zh'] .rail-lang-label,
-html[lang='ja'] .rail-lang-label {
-  font-size: 12px;
-}
 
 .rail-rates {
   display: inline-flex;
@@ -936,6 +944,20 @@ html[lang='ja'] .rail-lang-label {
   border-bottom-color: var(--brass, #b39468);
 }
 
+/* The words are small; their targets take half the gap on each side. */
+@media (min-width: 769px) {
+  .rail-jump,
+  .rail-play {
+    position: relative;
+  }
+  .rail-jump::before,
+  .rail-play::before {
+    content: '';
+    position: absolute;
+    inset: -1px -6px -2px;
+  }
+}
+
 /* ---- Sidebars ---- */
 
 /* Bottom offset is the rail height (--rail-h) plus the same gap as the top. */
@@ -953,6 +975,11 @@ html[lang='ja'] .rail-lang-label {
   display: flex;
   flex-direction: column;
   transition: transform 220ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* While a link's state is being restored, panels open in place without the slide. */
+.is-restoring * {
+  transition: none !important;
 }
 
 /* Opaque thumb: the global translucent one would let the frame's side rule show through. */
@@ -1058,6 +1085,8 @@ html[lang='ja'] .rail-lang-label {
 .card-credits a {
   color: inherit;
   text-decoration: underline;
+  border-bottom: none;
+  cursor: pointer;
 }
 .aurora-credits a:hover,
 .card-credits a:hover {
@@ -1350,7 +1379,10 @@ html[lang='ja'] .rail-lang-label {
   line-height: 1;
   color: var(--fg-primary);
 }
-.pev-phrase {
+
+/* The kind of event comes before its place and brightness. */
+.eclipse-card .ec-row2.pev-phrase,
+.eclipse-card .ec-row3 .ec-kind {
   color: var(--text-primary);
 }
 
@@ -1364,6 +1396,7 @@ html[lang='ja'] .rail-lang-label {
   background: transparent;
   border: 0.5px solid var(--bg-line);
   color: var(--fg-muted);
+  position: relative;
   padding: 1px 0;
   margin: 4px 12px;
   cursor: pointer;
@@ -1374,6 +1407,13 @@ html[lang='ja'] .rail-lang-label {
 }
 .eclipse-load-more svg {
   display: block;
+}
+
+/* Extends the click target over the margins around the thin button. */
+.eclipse-load-more::before {
+  content: '';
+  position: absolute;
+  inset: -4px 0;
 }
 .eclipse-load-more:hover {
   background: rgba(245, 158, 11, 0.08);
@@ -1491,6 +1531,12 @@ html[lang='ja'] .rail-lang-label {
   padding-bottom: 14px;
 }
 
+/* The brass rule beside each title already parts the sections. */
+.sidebar-scroll > .sidebar-section {
+  border-bottom: none;
+  padding-bottom: 4px;
+}
+
 /* The last .sidebar-section drops its bottom border, padding and margin. :has(), not
    :last-child: layer-gated sections (lp, satellite) come and go, so the last one varies. */
 .sidebar-scroll > .sidebar-section:not(:has(~ .sidebar-section)) {
@@ -1516,8 +1562,8 @@ html[lang='ja'] .rail-lang-label {
   align-items: center;
   gap: 6px;
   width: 100%;
-  margin: 0 0 8px;
-  padding: 0;
+  margin: 0 0 5px;
+  padding: 3px 0;
   background: none;
   border: none;
   color: inherit;
@@ -1701,7 +1747,7 @@ html[lang='ja'] .rail-lang-label {
 }
 
 /* Lunar only: a 2-column subgrid left-aligns labels and values; an em-based min-width cannot,
-   as "U.Mag." renders wider than "P.Mag.". */
+   as the two labels differ in width. */
 .ecl-diagram:not(.ecl-diagram--solar) .ecl-schem-stats .ss-tr {
   display: grid;
   grid-template-columns: auto auto;
@@ -1912,7 +1958,7 @@ html[lang='ja'] .rail-lang-label {
 }
 
 .info-row .label {
-  color: var(--text-dim);
+  color: var(--text-secondary);
 }
 
 /* Hidden by default; the ≤768px media query shows it where Romance-language labels overflow. */
@@ -1922,7 +1968,6 @@ html[lang='ja'] .rail-lang-label {
 
 .info-row .value {
   font-variant-numeric: tabular-nums;
-  font-weight: 500;
   color: var(--accent-gold);
 }
 
@@ -2096,9 +2141,6 @@ html[lang='ja'] .rail-lang-label {
   margin-top: 2px;
   line-height: 1.3;
 }
-.eclipse-card .ec-row3 .ec-kind {
-  color: var(--text-secondary);
-}
 
 /* ---- Eclipse-Type Badges ---- */
 .eclipse-card .kind-badge,
@@ -2153,11 +2195,7 @@ html[lang='ja'] .rail-lang-label {
 
 .eclipse-card[data-active='true'] {
   background: rgba(212, 160, 78, 0.08);
-  border-left: 2px solid var(--accent);
-  border-radius: 0;
-}
-.eclipse-card[data-active='true'] .ec-header {
-  padding-left: 10px;
+  border-left-color: var(--accent);
 }
 
 .ec-detail {
@@ -2332,6 +2370,42 @@ html[lang='ja'] .rail-lang-label {
   border: none !important;
 }
 
+/* Zero-size anchor on the pin's point; the button hangs at the pin's lower right. */
+.pin-card-btn button {
+  position: absolute;
+  left: 7px;
+  top: -13px;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 1px solid var(--border-mid);
+  border-radius: 4px;
+  background: var(--bg-deep);
+  color: var(--text-dim);
+  cursor: pointer;
+  pointer-events: auto;
+}
+.pin-card-btn.is-locked button {
+  left: 16px;
+  top: 16px;
+}
+.pin-card-btn button:hover {
+  color: var(--brass);
+  border-color: var(--brass);
+}
+.pin-card-btn path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.globe-instruments.is-behind .pin-card-btn button {
+  pointer-events: none;
+}
+
 /* Dark halo (paint-order: stroke) keeps compass text readable over both the warm daylight veil
    (#f5f2ee) and the night background; width and opacity stay subtle so small text does not blob. */
 [class*='leaflet-observer-compass'] text {
@@ -2464,6 +2538,73 @@ html[lang='ja'] .rail-lang-label {
   display: block;
   width: 100%;
   overflow: visible;
+}
+#galactic-chart text {
+  font-size: 13px;
+  fill: var(--fg-muted);
+}
+
+/* Each part's colour is its `color`, shared by the drawing and the key. */
+.gc-night {
+  color: #111a30;
+}
+.gc-moon {
+  color: rgba(231, 227, 218, 0.16);
+}
+.gc-window {
+  color: rgba(91, 170, 158, 0.5);
+}
+.gc-core {
+  color: var(--gilt-bright);
+}
+#galactic-chart rect {
+  fill: currentColor;
+}
+#galactic-chart .gc-core {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+#galactic-chart .gc-grid,
+#galactic-chart .gc-frame {
+  fill: none;
+  stroke: var(--border-soft);
+  stroke-width: 0.75;
+}
+#galactic-chart .gc-horizon {
+  stroke: var(--text-dim);
+  stroke-width: 1;
+  stroke-dasharray: 4 3;
+}
+.galactic-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  margin-bottom: 4px;
+  font-size: var(--fs-caption);
+}
+.galactic-legend .gc-key::before {
+  content: '';
+  display: inline-block;
+  width: 11px;
+  height: 8px;
+  margin-right: 5px;
+  background: currentColor;
+  box-shadow: 0 0 0 0.5px var(--border-mid);
+}
+
+/* Both lie over the night in the chart, so their keys do too. */
+.galactic-legend :is(.gc-moon, .gc-window)::before {
+  background: linear-gradient(currentColor, currentColor) #111a30;
+}
+.galactic-legend .gc-key {
+  -webkit-text-fill-color: var(--fg-muted);
+}
+.galactic-legend .gc-core::before {
+  height: 2px;
+  vertical-align: 3px;
+  box-shadow: none;
 }
 
 .phase-planet-icon {
@@ -2767,7 +2908,9 @@ html[lang='ja'] .rail-lang-label {
   right: 0 !important;
   left: auto !important;
   margin-top: 4px;
-  background: var(--bg-shell);
+
+  /* Opaque: it opens over the right panel's text. */
+  background: var(--bg-rail);
   background-image: var(--surface-texture);
   border: 0.5px solid var(--border-hairline);
   border-radius: 4px;
@@ -2830,10 +2973,9 @@ html[lang='ja'] .rail-lang-label {
   padding: 2px 0;
 }
 
-/* Replicates .info-block-title. */
 .layer-section-title {
-  font-size: 13px;
-  text-transform: uppercase;
+  font-size: var(--fs-sub);
+  font-weight: var(--fw-medium);
   letter-spacing: 0.05em;
   margin-bottom: 2px;
   font-family: var(--font-serif);
@@ -3073,6 +3215,10 @@ html[lang='ja'] .rail-lang-label {
     0 -1px 0 var(--gilt-ring);
   transition: width 0.2s ease;
 }
+.places-search input::placeholder {
+  color: var(--text-low, #8b909a);
+  opacity: 1;
+}
 .places-search input:focus {
   border-color: var(--brass);
 
@@ -3223,23 +3369,6 @@ html[lang='ja'] .rail-lang-label {
   text-underline-offset: 2px;
 }
 
-.geo-locate-btn {
-  flex: 0 0 auto;
-  padding: 2px;
-  margin-right: 6px;
-  background: none;
-  border: none;
-  cursor: pointer;
-  color: var(--text-secondary);
-  line-height: 0;
-  transition: color 0.15s;
-}
-.geo-locate-btn:hover {
-  color: var(--brass);
-}
-.geo-locate-btn svg {
-  display: block;
-}
 .geo-locate-btn:hover svg polygon,
 .geo-locate-btn.locating svg polygon {
   fill: currentColor;
@@ -3318,18 +3447,16 @@ html[lang='ja'] .rail-lang-label {
 
 /* ---- Narrow Screens ---- */
 
-/* Collapsed: row 1 = the 24h timeline; row 2 = Now, readout, language. Expanded (#tc-handle) adds
-   row 3 = jump buttons and play. `display: contents` flattens the nested control groups so every
-   atom is a flex child of .rail-inner and `order` can place it across the original nesting. */
+/* Row 1 = play, date and time, Now, and the button for the rest; row 2 = the 24h timeline.
+   `display: contents` flattens the nested groups so every atom is a flex child of .rail-inner and
+   `order` can place it across the original nesting. */
 @media (max-width: 768px) {
-  /* overflow-x: clip does not create a block formatting context, so overflow-y: visible holds and
-     the handle notch can protrude above. */
   .rail {
-    overflow-x: clip;
-    overflow-y: visible;
+    overflow: visible;
     height: auto;
   }
 
+  .rail-read,
   .rail-ctrl,
   .rail-row1,
   .rail-row2,
@@ -3339,13 +3466,13 @@ html[lang='ja'] .rail-lang-label {
     display: contents;
   }
 
-  /* The +/- control is dropped on phones (pinch and double-tap zoom); the freed width goes to the
-     search box. The search-to-layers gap widens to match the 12px screen-edge inset. */
+  /* The +/- control is dropped (pinch and double-tap zoom); the freed width goes to the search
+     box. */
   .leaflet-control-zoom {
     display: none;
   }
   .leaflet-top.leaflet-right {
-    gap: 12px;
+    gap: 8px;
   }
 
   /* --search-focus (_syncToolbarCompact, js/app.js) = searchRight − railLeft, so the focused
@@ -3355,211 +3482,110 @@ html[lang='ja'] .rail-lang-label {
   }
 
   .rail-inner {
-    flex-direction: row;
     flex-wrap: wrap;
-    align-items: center;
-    justify-content: center;
     min-width: 0;
-    gap: 6px 8px;
-    padding: 8px 12px 6px; /* handle lives above the rail, not inside */
+    max-width: 560px;
+    margin: 0 auto;
+    gap: 0 4px;
+    padding: 2px 12px 8px;
   }
-  .rail-read {
-    width: auto;
-  }
-  .rail-moon {
-    display: none;
-  }
-  .rail-rates,
   .rail-rate-sep {
     display: none;
   }
 
-  /* Row 1: a timeline narrower than a full row leaves the flex line unfilled, so .rail-break-row1
-     (full-width, zero-height) follows it and forces row 2 onto the next line. It is centred and
-     overflows the row-2 group symmetrically; translateY tightens the gap to the Now row. */
-  .scale {
-    order: 0;
-    flex: 0 0 auto;
-    width: 411px;
-    max-width: calc(100% - 24px);
-    margin: 0 auto;
-    height: 24px;
-    transform: translateY(-2px);
-  }
-
-  /* The wash bands are bottom-anchored and the axis (.scale-base) top-anchored at y=18; at the
-     shrunk 24px height a bottom inset of 24 − 18 = 6 puts the band bottom on the axis. */
-  .scale-wash,
-  .scale-daylight {
-    inset: 5px 0 6px;
-  }
-  .rail-break-row1 {
-    display: block;
-    order: 1;
-    flex: 0 0 100%;
-    height: 0;
-    margin: 0;
-  }
-
-  /* Row 2: Now │ date/time │ language sizes to its content and is centred; dividers are
-     border-left. All four internal gaps are 12px. #tc-now carries margin-right, not
-     padding-right, so its brass border-bottom stays flush with the text. */
-  #tc-now {
-    order: 2;
-    flex: 0 0 auto;
-    padding-left: 0;
-    padding-right: 0;
-    margin-right: 4px;
-  }
-  .rail-read {
-    order: 3;
-    flex: 0 0 auto;
-    text-align: center;
-    border-left: 1px solid var(--hairline-strong, rgba(210, 215, 222, 0.26));
-    padding-left: 12px;
-    padding-right: 4px;
-  }
-
-  /* width:auto undoes the wide rule's width:100%. */
-  .rail-lang {
-    order: 4;
-    flex: 0 0 auto;
-    width: auto;
-    padding-right: 0;
-    border-left: 1px solid var(--hairline-strong, rgba(210, 215, 222, 0.26));
-    padding-left: 12px;
-  }
-
-  /* Row 3 (expanded only): jump buttons and play, centred. .rail-break is a full-width zero-height
-     flex break that puts the row on its own line. */
-  .rail-break {
-    order: 5;
-    flex: 0 0 100%;
-    height: 0;
-    margin: 0;
-  }
-  .rail-jump[data-jump='-1y'] {
-    order: 6;
-  }
-  .rail-jump[data-jump='-1m'] {
-    order: 7;
-  }
-  .rail-jump[data-jump='-1d'] {
-    order: 8;
-  }
-  .rail-jump[data-jump='-1h'] {
-    order: 9;
-  }
-  #tc-play {
-    order: 10;
-  }
-  .rail-jump[data-jump='+1h'] {
-    order: 11;
-  }
-  .rail-jump[data-jump='+1d'] {
-    order: 12;
-  }
-  .rail-jump[data-jump='+1m'] {
-    order: 13;
-  }
-  .rail-jump[data-jump='+1y'] {
-    order: 14;
-  }
-
-  /* Row-3 boxes are 28px inline-flex cells so the play icon and the jump text share a baseline. */
+  /* Row 1. The negative margins let the outer icons, not their hit areas, stand on the edge of
+     the timeline below. */
   #tc-play,
-  .rail-jump {
-    height: 22px;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-  }
-
-  #time-bar:not(.rail-expanded) #tc-play,
-  #time-bar:not(.rail-expanded) .rail-jump:not(.rail-jump-now),
-  #time-bar:not(.rail-expanded) .rail-break {
-    display: none;
-  }
-  #time-bar.rail-expanded .rail-break {
-    display: block;
-  }
-
-  /* The zero-height .rail-break is its own wrap line, so row-gap is charged twice between rows 2
-     and 3 and a margin on the break cannot undo it. Pull row 3 up with a negative margin on its
-     items instead (not Now, which is in row 2). */
-  #time-bar.rail-expanded #tc-play,
-  #time-bar.rail-expanded .rail-jump:not(.rail-jump-now) {
-    margin-top: -6px;
-  }
-
-  /* External notch tab above the rail's top border; needs overflow-x: clip and overflow-y: visible
-     on .rail. */
   .rail-handle {
     display: flex;
-    position: absolute;
-    top: -18px;
-    left: 50%;
-    transform: translateX(-50%);
-    width: 60px;
-    height: 18px;
     align-items: center;
     justify-content: center;
-
-    /* Same surface as the side tabs, on --bg-rail (the tab is part of the rail). It protrudes
-       up, so top/left/right carry the ring; the bottom is the seam with the rail, covered by the
-       ::after apron. */
-    background-color: var(--bg-rail, #242628);
-    background-image: var(--surface-texture);
+    flex: 0 0 40px;
+    height: 38px;
+    padding: 0;
+    transform: none;
+  }
+  #tc-play {
+    order: 1;
+    margin-left: -12px;
+  }
+  .rail-time {
+    order: 2;
+    flex: 1 1 auto;
+    white-space: nowrap;
+    user-select: text;
+  }
+  #tc-now {
+    order: 3;
+    display: flex;
+    align-items: center;
+    height: 38px;
+    padding: 0 8px;
+    border-bottom: 0;
+    color: var(--brass);
+    font-size: var(--fs-sub);
+  }
+  .rail-handle {
+    order: 4;
+    margin-right: -12px;
+    background: none;
     border: 0;
-    border-radius: 7px 7px 0 0;
-    box-shadow:
-      inset 0 1px 0 var(--bevel-light),
-      inset 1px 0 0 var(--bevel-groove),
-      inset -1px 0 0 var(--bevel-groove),
-      0 -1px 0 var(--gilt-ring),
-      -1px 0 0 var(--gilt-ring),
-      1px 0 0 var(--gilt-ring);
-    cursor: pointer;
     color: var(--text-mid, #9aa0aa);
-
-    /* Hidden until the rail is hovered (or the tab focused/expanded). pointer-events: none while
-       hidden lets clicks reach the Leaflet link beneath and stops the protruding area from
-       triggering .rail:hover (the tab is a .rail descendant). */
-    opacity: 0;
-    pointer-events: none;
-    transition: opacity 0.18s ease;
-  }
-
-  /* Background-only apron under the tab covers the rail's bright top edge for the tab's width,
-     with no side borders so no vertical feet reach into the rail. It fades with the handle. */
-  .rail-handle::after {
-    content: '';
-    position: absolute;
-    left: -0.5px;
-    right: -0.5px;
-    top: 100%;
-    height: 2px;
-    background: var(--bg-rail, #242628);
-  }
-  .rail:hover .rail-handle,
-  .rail-handle:focus-visible,
-  #time-bar.rail-touched .rail-handle,
-  #time-bar.rail-expanded .rail-handle {
-    opacity: 1;
-    pointer-events: auto;
+    cursor: pointer;
   }
   .rail-handle:hover {
-    color: var(--brass, #b39468);
+    color: var(--brass);
   }
   .rail-handle-icon {
-    width: 15px;
-    height: auto;
     transition: transform 0.2s ease;
   }
-
-  /* Rotation on the inner icon; translateX lives on the parent. */
-  #time-bar.rail-expanded .rail-handle-icon {
+  .rail-expanded .rail-handle-icon {
     transform: rotate(180deg);
+  }
+
+  /* Row 2. */
+  .scale {
+    order: 5;
+    flex: 0 0 100%;
+    height: 36px;
+  }
+
+  /* Opened: eight jumps, five rates, then the moon and the language. */
+  .rail-jump:not(.rail-jump-now) {
+    order: 6;
+    flex: 1 0 calc(12.5% - 4px);
+    height: 36px;
+  }
+  .rail-rates {
+    order: 7;
+    flex: 0 0 100%;
+    width: auto;
+    justify-content: space-between;
+  }
+  .rail-rate {
+    flex: 1;
+    height: 36px;
+    padding: 0;
+    border-bottom: 0;
+  }
+  .rail-rate.active {
+    color: var(--brass);
+  }
+  .rail-moon {
+    order: 8;
+    flex: 1 1 auto;
+    margin: 0;
+    align-self: center;
+    user-select: text;
+  }
+  .rail-lang {
+    order: 9;
+    flex: 0 0 auto;
+    width: auto;
+    height: 36px;
+  }
+  .rail:not(.rail-expanded) :is(.rail-jump:not(.rail-jump-now), .rail-rates, .rail-moon, .rail-lang) {
+    display: none;
   }
 }
 
@@ -3647,6 +3673,359 @@ html[lang='ja'] .rail-lang-label {
   }
 }
 
+/* ---- Phone Sheet ---- */
+
+/* js/sheet.js sets .phone on the root element, moves the sidebars' content into .sheet, and gives
+   --sheet-peek (height of the tabs) and --sheet-lift (how far the map moves up). */
+.phone .sidebar,
+.phone .layer-toggle-root,
+.phone .leaflet-top .leaflet-control-layers {
+  display: none;
+}
+
+/* One row along the top: search, my position, globe or flat map. */
+.phone .leaflet-top.leaflet-right {
+  left: 12px;
+}
+.phone .places-search {
+  flex: 1 1 0;
+}
+.phone .places-search input,
+.phone.toolbar-compact .places-search input:focus {
+  width: 100%;
+}
+.phone .places-search .places-results {
+  max-height: min(320px, 50vh);
+
+  /* Under the buttons too, or the coordinates leave the names no room. */
+  width: calc(100vw - 24px);
+  border-top: 0.5px solid var(--border-hairline);
+  border-top-right-radius: 4px;
+}
+.phone .places-search input {
+  text-overflow: ellipsis;
+}
+
+/* Smallest phones: tighter spacing keeps the last button on the time row and gives the names on
+   the layer tiles more width. */
+@media (max-width: 350px) {
+  .tc-gap {
+    width: 7px;
+  }
+  .rail-tz {
+    margin-left: 7px;
+  }
+  #tc-now {
+    padding: 0 2px;
+  }
+  .phone .sheet-tiles .layer-btn {
+    padding-inline: 1px;
+  }
+}
+
+/* The map goes up behind the sheet and its controls stay where they are. */
+.phone #map,
+.phone .leaflet-top {
+  transition: transform 260ms cubic-bezier(0.2, 0, 0, 1);
+}
+.sheet-lifted #map {
+  transform: translateY(calc(-1 * var(--sheet-lift)));
+}
+.sheet-lifted .leaflet-top {
+  transform: translateY(var(--sheet-lift));
+}
+
+.phone .attr-row {
+  bottom: calc(var(--rail-h, 78px) + var(--sheet-peek, 46px));
+  z-index: 1500;
+}
+.phone .attr-row .map-attribution-sep:not(:first-of-type) {
+  display: none;
+}
+
+.sheet {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: var(--rail-h, 78px);
+  z-index: 2000;
+  display: flex;
+  flex-direction: column;
+
+  /* clip, not hidden: scrolling a card into view must not scroll the sheet itself. */
+  overflow: clip;
+
+  /* Opaque: the lifted map ends behind it. */
+  background: var(--bg-rail, #242628);
+  background-image: var(--surface-texture);
+  border-radius: 10px 10px 0 0;
+  box-shadow:
+    inset 0 1px 0 var(--bevel-light),
+    0 0 0 1px var(--gilt-ring);
+  transition: height 260ms cubic-bezier(0.2, 0, 0, 1);
+}
+.sheet-drag .sheet,
+.sheet-drag #map,
+.sheet-drag .leaflet-top {
+  transition: none;
+}
+
+.sheet-head {
+  flex: none;
+  touch-action: none;
+}
+.sheet-grip {
+  display: block;
+  width: 100%;
+  height: 14px;
+  padding: 0;
+  background: none;
+  border: 0;
+  cursor: grab;
+}
+.sheet-grip::before {
+  content: '';
+  display: block;
+  width: 36px;
+  height: 3px;
+  margin: 0 auto;
+  border-radius: 2px;
+  background: var(--text-low, #8b909a);
+  opacity: 0.55;
+}
+.sheet-tabs {
+  display: flex;
+  padding: 0 12px;
+}
+.sheet-tab {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  height: 34px;
+  padding: 0 6px 4px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background: none;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  color: var(--text-mid, #9aa0aa);
+  font-family: var(--font-serif);
+  font-size: var(--fs-body);
+  cursor: pointer;
+  transition: color 120ms;
+}
+.sheet-tab:active,
+.sheet-tab[aria-selected='true'] {
+  color: var(--fg-primary);
+}
+.sheet-tab[aria-selected='true'] {
+  border-bottom-color: var(--brass);
+}
+
+/* A layer switched on from the layer page has filled the event page. */
+.sheet-tab[data-fresh]::after {
+  content: '';
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-left: 5px;
+  vertical-align: 2px;
+  border-radius: 50%;
+  background: var(--brass);
+}
+
+.sheet-body {
+  position: relative;
+  flex: 1 0 auto;
+  height: calc(100% - var(--sheet-peek, 46px));
+  border-top: 1px solid var(--border-soft);
+}
+.sheet-page {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  visibility: hidden;
+}
+.sheet-page.is-on {
+  visibility: visible;
+}
+.sheet #sidebar-left-content,
+.sheet #sidebar-right-content {
+  flex: 1 1 0;
+  min-height: 0;
+}
+
+/* The lists page on their own as a finger reaches either end (js/sheet.js). */
+.sheet .eclipse-load-more {
+  display: none;
+}
+
+/* No scrollbars on touch screens. */
+.sheet * {
+  scrollbar-width: none;
+}
+
+.sheet-page--layers {
+  overflow-y: auto;
+  padding: 10px 12px 14px;
+}
+.sheet-page--layers > * {
+  flex: none;
+}
+.sheet-tiles {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+.sheet-tiles .layer-btn {
+  position: relative;
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: 5px;
+  width: auto;
+  height: auto;
+  min-height: 66px;
+  padding: 9px 4px 7px;
+  border: 1px solid var(--border-hairline);
+  border-radius: 4px;
+  font-family: var(--font-serif);
+}
+.sheet-tiles .layer-btn::after {
+  content: attr(aria-label);
+  font-size: var(--fs-caption);
+  line-height: 1.2;
+  text-align: center;
+}
+.sheet-tiles .layer-btn[aria-pressed='true'] {
+  border-color: var(--gilt-edge);
+  background: rgba(201, 168, 106, 0.12);
+}
+.layer-pips {
+  display: none;
+}
+.sheet-tiles .layer-pips {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.layer-pips i {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--text-low, #8b909a);
+  opacity: 0.45;
+}
+.layer-pips i.is-on {
+  background: var(--gilt-bright);
+  opacity: 1;
+}
+
+.sheet .sheet-options {
+  width: auto !important;
+  height: auto !important;
+  margin-top: 12px;
+  float: none;
+}
+.sheet .sheet-options .leaflet-control-layers-list {
+  position: static !important;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  background: none;
+  border: 0;
+  box-shadow: none;
+}
+.sheet .sheet-options .leaflet-control-layers-list::before {
+  content: none;
+}
+.sheet .overlay-group {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+.sheet .overlay-group .layer-section-title {
+  grid-column: 1 / -1;
+}
+.sheet-links {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-hairline);
+  font-size: var(--fs-caption);
+}
+.sheet-links a {
+  padding: 6px 0;
+  color: var(--fg-muted);
+}
+
+/* ---- Empty Panels ---- */
+
+.panel-empty {
+  padding: 20px 20px 24px;
+  text-align: center;
+  font-size: var(--fs-body);
+  color: var(--fg-muted);
+}
+.panel-empty p {
+  max-width: 30em;
+  margin: 0 auto 14px;
+  text-wrap: balance;
+}
+
+/* A list still loading: the panel has its full height, and the notice shows only after a delay. */
+.panel-wait {
+  height: 100vh;
+  animation: panel-wait 300ms 600ms both;
+}
+@keyframes panel-wait {
+  from {
+    color: transparent;
+  }
+}
+.panel-empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+.panel-empty-btn {
+  min-height: 36px;
+  padding: 4px 16px;
+  background: rgba(201, 168, 106, 0.12);
+  border: 1px solid var(--gilt-edge);
+  border-radius: 4px;
+  color: var(--gilt-bright);
+  font-family: var(--font-serif);
+  font-size: var(--fs-sub);
+  cursor: pointer;
+}
+.panel-empty-btn:hover {
+  background: rgba(201, 168, 106, 0.2);
+}
+
+/* ---- Low Windows ---- */
+
+/* A phone in landscape keeps both sidebars, with tighter spacing. */
+@media (max-height: 480px) {
+  .sidebar {
+    --sidebar-gap: 6px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sheet,
+  .phone #map,
+  .phone .leaflet-top {
+    transition: none;
+  }
+}
+
 /* ---- Sky Layer ---- */
 
 /* A coloured top border marks the current sky mode. Set only the colour: every rail button
@@ -3683,7 +4062,9 @@ html[lang='ja'] .rail-lang-label {
   border-top-color: #7fb3e0;
 }
 
+/* Leaflet's own ground is light grey, which would flash before the dark tiles are in. */
 .leaflet-container {
+  background: var(--map-ground);
   font-family: var(--font-serif);
 }
 
@@ -4376,6 +4757,91 @@ body.day-mask-active .star-glare > div {
   border-color: #8fc4ec;
 }
 
+/* Measured shower rates, in the crimson of the radiant markers. */
+.pin-panel .cp-zhr-dot {
+  fill: #da7889;
+}
+.pin-panel .cp-zhr-fit {
+  fill: none;
+  stroke: #ffb0c0;
+  stroke-width: 1.3;
+  stroke-linejoin: round;
+}
+
+/* The radiant's altitude, drawn faintly behind the rates. */
+.pin-panel .cp-alt-hills {
+  fill: rgba(141, 176, 212, 0.2);
+}
+.pin-panel .cp-key-alt {
+  height: 8px;
+  border: none;
+  background: rgba(141, 176, 212, 0.35);
+}
+
+/* One of several entries at a time: its title, then arrows to the others round a count. */
+.pin-panel .cp-stepper {
+  display: flex;
+  align-items: center;
+  margin-bottom: 4px;
+}
+.pin-panel .cp-stepper .info-block-title {
+  flex: 1;
+  margin-bottom: 0;
+}
+.pin-panel .cp-step {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 24px;
+  padding: 0;
+  background: none;
+  border: none;
+  color: var(--text-dim);
+  cursor: pointer;
+}
+.pin-panel .cp-step:hover {
+  color: var(--brass);
+}
+.pin-panel .cp-step path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.pin-panel .cp-step-n {
+  color: var(--text-dim);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* A key and its label, kept on one line. */
+.pin-panel .cp-pair {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+/* Leaves the room of a degree sign, so the digits line up with the altitude's below. */
+.pin-panel .cp-bare::after {
+  content: '°';
+  visibility: hidden;
+}
+.pin-panel .cp-legend-pairs {
+  column-gap: 14px;
+}
+.pin-panel .cp-key-zhr {
+  width: 5px;
+  height: 5px;
+  border: none;
+  border-radius: 50%;
+  background: #da7889;
+}
+.pin-panel .cp-note a {
+  color: inherit;
+}
+
 /* Light pollution: the atlas zones as bands behind the yearly line. */
 .pin-panel .cp-zone {
   opacity: 0.55;
@@ -4735,6 +5201,27 @@ body.day-mask-active .star-glare > div {
    hover-gated affordances for always-on ones. A touchscreen laptop whose primary input is the
    trackpad reports fine/hover and keeps the desktop behaviour. */
 @media (pointer: coarse) {
+  .pin-panel .cp-step {
+    width: 40px;
+    height: 40px;
+  }
+
+  /* The target grows to 40px, away from the pin. */
+  .pin-card-btn button {
+    left: 12px;
+    width: 24px;
+    height: 24px;
+  }
+  .pin-card-btn button::after {
+    content: '';
+    position: absolute;
+    inset: -8px;
+  }
+  .pin-card-btn.is-locked button {
+    left: 20px;
+    top: 20px;
+  }
+
   /* Removes the double-tap-zoom delay on app chrome; the Leaflet map container manages its own
      touch-action. */
   .rail,
@@ -4745,7 +5232,7 @@ body.day-mask-active .star-glare > div {
   .rail-jump,
   #tc-play,
   .places-search,
-  .leaflet-control-zoom a,
+  .sheet-tab,
   .leaflet-control-layers {
     touch-action: manipulation;
     -webkit-tap-highlight-color: transparent;
@@ -4769,30 +5256,21 @@ body.day-mask-active .star-glare > div {
   .layer-btn:active {
     color: var(--fg-primary);
   }
-  .leaflet-control-zoom a:active {
-    background: rgba(179, 148, 104, 0.12) !important;
-    color: var(--brass) !important;
-  }
 
   /* pan-y keeps a vertical swipe on the sheet from doubling as a map pan; overscroll-behavior stops
      rubber-band chaining to the page. */
   .sidebar-content,
   .sidebar-scroll,
   .eclipse-list,
-  .places-list {
+  .places-list,
+  .sheet-page--layers {
     touch-action: pan-y;
     overscroll-behavior: contain;
   }
 
-  /* Widened to the 45px toolbar rhythm (90px = two buttons); !important beats the base rules' own
-     !important. */
+  /* Fingers zoom by pinch and double tap. */
   .leaflet-control-zoom {
-    width: 45px !important;
-    height: 90px !important;
-  }
-  .leaflet-control-zoom a {
-    width: 45px !important;
-    font-size: 18px !important;
+    display: none;
   }
 
   /* Padding the <label> makes the whole row the target. Custom overlay items use another element
@@ -4816,13 +5294,60 @@ body.day-mask-active .star-glare > div {
   }
 
   .panel-toggle {
-    min-height: 36px;
+    min-height: 40px;
+    margin: -4px 0 0;
+  }
+  .left-flip-btn {
+    position: relative;
+    min-width: 36px;
+    min-height: 28px;
+    margin: -4px 0 -2px;
+  }
+  .left-flip-btn::after,
+  .rail-tz::after {
+    content: '';
+    position: absolute;
+    inset: -8px;
   }
 
-  /* Negative margin gives the arrow's padding back so the header row layout does not move. */
-  .geo-locate-btn {
-    padding: 10px;
-    margin: -10px -4px -10px -10px;
+  /* Padding, not a ring: the chip row scrolls and would clip one. */
+  .pev-filter-bodies {
+    padding-block: 7px;
+    margin-block: -7px -1px;
+  }
+  .pev-body-chip {
+    position: relative;
+  }
+  .pev-body-chip::after {
+    content: '';
+    position: absolute;
+    inset: -7px -2px;
+  }
+  .tc-in {
+    padding: 9px 0;
+    margin: -9px 0;
+  }
+  .rail-dropdown {
+    max-height: min(50vh, 360px);
+    font-size: var(--fs-sub);
+  }
+  .rail-dropdown-item {
+    padding: 11px 14px;
+  }
+  .places-results li {
+    padding-block: 10px;
+  }
+  .info-row,
+  .twilight-table td,
+  .body-almanac-table td,
+  .sat-pass-table td {
+    padding-top: 5px;
+    padding-bottom: 5px;
+  }
+  .eclipse-filter-btn,
+  .eclipse-subfilter-btn {
+    min-height: 32px;
+    padding: 4px 14px;
   }
 
   /* 16px floor stops iOS Safari from auto-zooming the field on focus. */
@@ -4844,30 +5369,6 @@ body.day-mask-active .star-glare > div {
   }
 }
 
-@media (max-width: 768px) and (pointer: coarse) {
-  /* Row-3 buttons grow from 22px to a tappable 32px; the row-3 pull-up relaxes so taller rows do
-     not collide. */
-  #tc-play,
-  .rail-jump {
-    height: 32px;
-    min-width: 32px;
-  }
-  #time-bar.rail-expanded #tc-play,
-  #time-bar.rail-expanded .rail-jump:not(.rail-jump-now) {
-    margin-top: -2px;
-  }
-}
-
-@media (max-width: 768px) and (hover: none) {
-  /* Touch has no hover: js/app.js adds `rail-touched` on pointerdown over the rail and
-     auto-clears it, so the handle shows only while the bar is touched. Kept a bit taller for a
-     comfortable target. */
-  .rail-handle {
-    height: 24px;
-    top: -24px;
-  }
-}
-
 /* Companion to the tokens.css type step-down at the same width: vertical spacing tightens one notch
    to match the smaller type. */
 @media (max-width: 480px) {
@@ -4875,14 +5376,136 @@ body.day-mask-active .star-glare > div {
     margin-bottom: 10px;
     padding-bottom: 10px;
   }
-  .galactic-meta {
+  .galactic-meta:not(.galactic-meta--below) {
     margin: 0 0 6px;
     padding-bottom: 6px;
   }
-  .twilight-table td,
-  .body-almanac-table td,
-  .sat-pass-table td {
-    padding-top: 2px;
-    padding-bottom: 2px;
-  }
 }
+
+/* ---- Globe View ---- */
+
+/* The flat panes stop painting under the opaque globe; their layers keep running because the globe
+   reads its data from them. opacity, not visibility: the globe's disks reference SVG masks by id,
+   which resolve to the copies in these panes, and an invisible mask blanks what it covers. */
+.globe-on
+  .leaflet-map-pane
+  > .leaflet-pane:not(.leaflet-globe-pane):not(.leaflet-popup-pane):not(.leaflet-tooltip-pane) {
+  opacity: 0 !important;
+}
+
+.globe-root {
+  position: absolute;
+  left: 0;
+  top: 0;
+  overflow: hidden;
+}
+
+/* The colour stands in for the sky until that has loaded, or where WebGL gives out. The selector
+   outranks Leaflet's z-index 100 for every canvas in the map pane. */
+.globe-root > .globe-backdrop {
+  z-index: 0;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  background: #0c0d0e;
+}
+.globe-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: grab;
+}
+.globe-canvas:active {
+  cursor: grabbing;
+}
+
+/* Sun, Moon and planets in space: over the star field, under the globe's canvas, so that the Earth
+   covers them as they set behind it. */
+.globe-sky-bodies {
+  z-index: 1;
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+/* Leaflet gives every canvas in the map pane z-index 100; everything drawn over the globe must sit
+   above it. Bottom to top: locked direction line, bodies and names, observer pin and compass. */
+.globe-line-host,
+.globe-overlay,
+.globe-instruments {
+  z-index: 101;
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.globe-instruments {
+  touch-action: none;
+}
+
+.globe-instruments text {
+  opacity: var(--lettering, 1);
+}
+
+/* The globe's own canvas takes clicks on the pin, so that a drag can start there. */
+.globe-instruments .observer-pin-icon,
+.globe-instruments.is-behind .compass-hit {
+  pointer-events: none !important;
+}
+
+/* Zero-size anchor moved by transform; its child sets the alignment. */
+.globe-mark {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+}
+.globe-mark > .globe-centred,
+.globe-mark > .globe-left {
+  position: absolute;
+  width: max-content;
+  transform: translate(-50%, -50%);
+}
+.globe-mark > .globe-left {
+  transform: translateY(-50%);
+}
+
+/* Name of a body, --gap from its centre. */
+.globe-body-name {
+  position: absolute;
+  left: var(--gap);
+  top: -9px;
+}
+.is-named-left > .globe-body-name {
+  left: auto;
+  right: var(--gap);
+}
+
+/* The globe finds the satellite under the pointer itself, so that a drag can start on one. */
+.globe-mark > .sat-marker {
+  position: absolute;
+  left: -9px;
+  top: -9px;
+  width: 18px;
+  height: 18px;
+  pointer-events: none;
+}
+.is-named-left > .sat-marker {
+  flex-direction: row-reverse;
+}
+
+.globe-line-label {
+  font-family: var(--font-serif);
+  font-size: 14px;
+  line-height: 1.1;
+  letter-spacing: 0.08em;
+  text-shadow: var(--engraved-shadow);
+}
+.globe-line-label.globe-term {
+  font-size: 12px;
+  letter-spacing: 0.04em;
+}
+

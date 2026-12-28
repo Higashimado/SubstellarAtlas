@@ -572,12 +572,36 @@ const Sky = (() => {
     return Astronomy.SiderealTime(date) * 15;
   }
 
+  // GeoUtils.skyFrame every J2000 direction below is projected with.
+  let _frame = null;
+
+  // Selects the sky frame for `date` and returns its sidereal time in degrees. MUST run before any
+  // starSubPoint() call or RA/Dec cull for that date.
+  function setSkyTime(date) {
+    _frame = GeoUtils.skyFrame(date);
+    return gmstDeg(date);
+  }
+
   function wrap180(x) {
     return ((x + 540) % 360) - 180;
   }
 
+  // Ground point [lat, lng] of a direction on the equator of date.
   function subStellar(raDeg, decDeg, gmst) {
     return [decDeg, wrap180(raDeg - gmst)];
+  }
+
+  // Ground point [lat, lng] of a J2000 catalog direction.
+  function starSubPoint(raDeg, decDeg, gmst) {
+    const p = GeoUtils.ofDate(raDeg, decDeg, _frame);
+    return subStellar(p[0], p[1], gmst);
+  }
+
+  // Slack in degrees for culling J2000 coordinates against an of-date window whose mean RA shift
+  // is already removed. First-order precession, Meeus, Astronomical Algorithms, ch. 21.
+  function _frameSlack(latMin, latMax) {
+    const lat = Math.min(86, Math.max(Math.abs(latMin), Math.abs(latMax)));
+    return { ra: _frame.tilt * Math.tan((lat * Math.PI) / 180), dec: _frame.tilt };
   }
 
   // Bakes an (RA, Dec) bbox onto each feature so viewport culling is a 4-number comparison.
@@ -643,7 +667,7 @@ const Sky = (() => {
     return GeoUtils.rebuildSlackDeg(_map);
   }
 
-  // Viewport RA/Dec bbox via inverse subStellar (ra = lng + gmst). raLo>raHi means the box
+  // Viewport J2000 RA/Dec bbox via inverse subStellar (ra = lng + gmst). raLo>raHi means the box
   // wraps RA 0; `all` is set when the longitude span is ≥ 360°.
   function viewportRaDecBox(gmst) {
     if (!_map) return null;
@@ -652,12 +676,15 @@ const Sky = (() => {
 
     // A bucket spans no more degrees of latitude than of longitude on Mercator, so the longitude
     // slack also covers the vertical drift.
-    const decLo = b.getSouth() - Math.max(2, slack);
-    const decHi = b.getNorth() + Math.max(2, slack);
-    const lngSpan = b.getEast() - b.getWest() + 2 * slack;
+    const tilt = _frameSlack(b.getSouth(), b.getNorth());
+    const decLo = b.getSouth() - Math.max(2, slack) - tilt.dec;
+    const decHi = b.getNorth() + Math.max(2, slack) + tilt.dec;
+    const raPad = slack + tilt.ra;
+    const lngSpan = b.getEast() - b.getWest() + 2 * raPad;
     if (lngSpan >= 360) return { raLo: 0, raHi: 360, decLo, decHi, all: true };
-    const raLo = (((b.getWest() - slack + gmst) % 360) + 360) % 360;
-    const raHi = (((b.getEast() + slack + gmst) % 360) + 360) % 360;
+    const ra0 = gmst - _frame.raShift;
+    const raLo = (((b.getWest() - raPad + ra0) % 360) + 360) % 360;
+    const raHi = (((b.getEast() + raPad + ra0) % 360) + 360) % 360;
     return { raLo, raHi, decLo, decHi };
   }
 
@@ -940,6 +967,12 @@ const Sky = (() => {
     return base;
   }
 
+  // The same between whole zooms, for a view that passes through them.
+  function magCutoffBetween(zoom) {
+    const low = magCutoffForStarMarkers(Math.floor(zoom));
+    return low + (magCutoffForStarMarkers(Math.ceil(zoom)) - low) * (zoom - Math.floor(zoom));
+  }
+
   // Click-mag cutoff by zoom: stars dimmer than this are drawn but excluded from
   // the canvas hit table (so "dust" stars at low zoom don't eat pointer events).
   function magCutoffForStarClicks(zoom) {
@@ -1005,17 +1038,18 @@ const Sky = (() => {
     const raStep = g.raStep != null ? g.raStep : _tileManifest.raStep;
     const decStep = g.decStep != null ? g.decStep : _tileManifest.decStep;
     const pad = Math.max(5, _viewSlackDeg());
-    const latMin = Math.max(-90, bounds.getSouth() - pad);
-    const latMax = Math.min(90, bounds.getNorth() + pad);
-    const lngMin = bounds.getWest() - pad;
-    const lngMax = bounds.getEast() + pad;
+    const tilt = _frameSlack(bounds.getSouth(), bounds.getNorth());
+    const latMin = Math.max(-90, bounds.getSouth() - pad - tilt.dec);
+    const latMax = Math.min(90, bounds.getNorth() + pad + tilt.dec);
+    const lngMin = bounds.getWest() - pad - tilt.ra;
+    const lngMax = bounds.getEast() + pad + tilt.ra;
 
     let decLo = Math.floor((latMin + 90) / decStep);
     let decHi = Math.floor((latMax + 90) / decStep);
     if (decLo < 0) decLo = 0;
     if (decHi >= decBins) decHi = decBins - 1;
 
-    const segs = _viewportRaSegments(lngMin, lngMax, gmst);
+    const segs = _viewportRaSegments(lngMin, lngMax, gmst - _frame.raShift);
     const raIdxSet = new Set();
     for (const [a, b] of segs) {
       let lo = Math.floor(a / raStep);
@@ -1118,7 +1152,6 @@ const Sky = (() => {
       const s = tileEntry.stars[i];
       let e = tileEntry.entries[i];
       if (s.mag > cutoff) {
-        // Detach if previously attached at a more permissive cutoff.
         if (e && e._attached) {
           for (const m of e.copies) _starsLayer.removeLayer(m);
           if (e.glowMarkers) for (const m of e.glowMarkers) _starsLayer.removeLayer(m);
@@ -1168,7 +1201,6 @@ const Sky = (() => {
     for (const e of arr) {
       if (toDrop <= 0) break;
 
-      // Free entries so GC can reclaim
       if (e.entries) {
         for (const ent of e.entries) {
           if (!ent) continue; // entries are sparse
@@ -1178,7 +1210,6 @@ const Sky = (() => {
         }
       }
 
-      // Drop _starById entries that came from this tile
       for (const s of e.stars) {
         if (_starById.get(s.id) === s) _starById.delete(s.id);
       }
@@ -1269,7 +1300,6 @@ const Sky = (() => {
     _tileWant = need;
     _tileWantCutoff = attachCutoff;
 
-    // Detach tiles no longer needed
     if (!holding) {
       for (const entry of _tileCache.values()) {
         if (entry.tier > maxTier || !need.has(entry.key)) {
@@ -1612,7 +1642,12 @@ const Sky = (() => {
     return new StarlightCanvasLayer({
       paneName: 'starlight',
       getTexture: () => _starlightTex,
-      getContext: () => ({ gmst: _lastGmst, alpha: _mode === 'off' ? 0 : _starlightAlpha }),
+
+      // Diffuse light: the mean RA shift alone stands in for precession.
+      getContext: () => ({
+        gmst: _frame ? _lastGmst - _frame.raShift : NaN,
+        alpha: _mode === 'off' ? 0 : _starlightAlpha,
+      }),
     });
   }
 
@@ -1649,6 +1684,7 @@ const Sky = (() => {
       },
       getContext: () => ({
         gmst: _lastGmst,
+        frame: _frame,
         cutoff: _lastCutoff,
         scale: _starScale,
         clickMagCutoff: _lastClickCutoff,
@@ -1755,7 +1791,7 @@ const Sky = (() => {
       iterEntries: (cb) => {
         for (let i = 0; i < _dsos.length; i++) cb(_dsos[i]);
       },
-      getContext: () => ({ gmst: _lastGmst, zoom: _dsoLiveZoom }),
+      getContext: () => ({ gmst: _lastGmst, frame: _frame, zoom: _dsoLiveZoom }),
       // Yield to a body or star under the pointer: DSOs are diffuse outlines.
       priorityHitTest: (point) =>
         (typeof window.__bodyCanvasHitTest === 'function' && window.__bodyCanvasHitTest(point)) ||
@@ -1863,13 +1899,14 @@ const Sky = (() => {
     for (let i = 0; i < _dsoMarkers.length; i++) {
       const entry = _dsoMarkers[i];
       const d = entry.dso;
-      const raDeg = d.ra * 15;
-      const lon0 = wrap180(raDeg - gmst);
+      GeoUtils.entryOfDate(d, d.ra * 15, d.dec, _frame);
+      const lat0 = d._decD;
+      const lon0 = wrap180(d._raD - gmst);
 
       // A label is visible if any world-wrap copy falls inside the cull box; box === null means
       // always visible. Detaching the rest removes their DOM nodes from Leaflet's transform loop.
       let visible = !box;
-      if (box && d.dec >= box.latMin && d.dec <= box.latMax) {
+      if (box && lat0 >= box.latMin && lat0 <= box.latMax) {
         for (let k = 0; k < STAR_COPY_OFFSETS.length; k++) {
           const wl = lon0 + STAR_COPY_OFFSETS[k];
           if (wl >= box.lngMin && wl <= box.lngMax) {
@@ -1904,7 +1941,7 @@ const Sky = (() => {
 
       for (let k = 0; k < STAR_COPY_OFFSETS.length; k++) {
         if (entry._lblAttached !== false) {
-          const ll = [d.dec, lon0 + STAR_COPY_OFFSETS[k]];
+          const ll = [lat0, lon0 + STAR_COPY_OFFSETS[k]];
           entry.lblCopies[k].setLatLng(ll);
           if (lblGap !== null) {
             const el = entry.lblCopies[k].getElement();
@@ -2361,7 +2398,7 @@ const Sky = (() => {
       for (const line of f.geometry.coordinates) {
         for (let si = 0; si + 1 < line.length; si++) {
           const pair = [line[si], line[si + 1]];
-          const projected = pair.map(([ra, dec]) => subStellar(ra, dec, gmst));
+          const projected = pair.map(([ra, dec]) => starSubPoint(ra, dec, gmst));
           const unwrapped = unwrapLons(projected);
           const [lo, hi] = lonExtent([unwrapped]);
           const key = segKey(pair[0][0], pair[0][1], pair[1][0], pair[1][1]);
@@ -2440,13 +2477,12 @@ const Sky = (() => {
         continue;
       }
 
-      // Normalize to a list of polygons.
       const polys = f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry.coordinates;
       const outPolys = [];
       for (const poly of polys) {
         // Each poly is [outerRing, ...holes]. Rings are unwrapped independently but share one
         // set of copy offsets, so holes stay at the same longitude offset as the outer ring.
-        const transformedRings = poly.map((ring) => unwrapLons(ring.map(([ra, dec]) => subStellar(ra, dec, gmst))));
+        const transformedRings = poly.map((ring) => unwrapLons(ring.map(([ra, dec]) => starSubPoint(ra, dec, gmst))));
         const [lo, hi] = lonExtent(transformedRings);
         for (const dLon of wrapOffsets(lo, hi)) {
           outPolys.push(transformedRings.map((r) => shiftLatLngs(r, dLon)));
@@ -2511,7 +2547,7 @@ const Sky = (() => {
         continue;
       }
 
-      const [lat, lon0] = subStellar(display[0], display[1], gmst);
+      const [lat, lon0] = starSubPoint(display[0], display[1], gmst);
       const text = kind === 'iau' ? tConst(id) : tXingguan(id);
       if (kind === 'cn' && _xgSuppressed.has(id)) {
         const copies = cache.get(id);
@@ -2665,8 +2701,10 @@ const Sky = (() => {
     for (let i = 0; i < _stars.length; i++) {
       const s = _stars[i];
       if (s.mag > cutoff) continue;
-      const lon0 = wrap180(s.ra - gmst);
-      if (s.dec < latMin || s.dec > latMax) continue;
+      GeoUtils.entryOfDate(s, s.ra, s.dec, _frame);
+      const lat0 = s._decD;
+      const lon0 = wrap180(s._raD - gmst);
+      if (lat0 < latMin || lat0 > latMax) continue;
 
       // Snap lon0 to the world copy nearest the viewport centre before culling, so a star whose
       // ±1 wrap is in view is not dropped because its canonical lon0 sits in another copy.
@@ -2690,10 +2728,9 @@ const Sky = (() => {
       }
       if (!name) continue;
 
-      // Skip if too close to a brighter star's label.
       let collides = false;
       for (let p = 0; p < placed.length; p++) {
-        const dLat = s.dec - placed[p].dec;
+        const dLat = lat0 - placed[p].dec;
         let dLon = lon0 - placed[p].lon0;
         if (dLon > 180) dLon -= 360;
         else if (dLon < -180) dLon += 360;
@@ -2703,7 +2740,7 @@ const Sky = (() => {
         }
       }
       if (collides) continue;
-      placed.push({ dec: s.dec, lon0 });
+      placed.push({ dec: lat0, lon0 });
       wanted.add(i);
       let dim = false;
       if (kind === 'iau') {
@@ -2724,7 +2761,7 @@ const Sky = (() => {
       if (!copies || copies.length !== offsets.length || (copies._cls && copies._cls !== cls)) {
         if (copies) for (const m of copies) layerGroup.removeLayer(m);
         copies = offsets.map((dLon) =>
-          L.marker([s.dec, lon0 + dLon], {
+          L.marker([lat0, lon0 + dLon], {
             pane: 'sky-labels-drift',
             icon: L.divIcon({
               className: cls,
@@ -2744,7 +2781,7 @@ const Sky = (() => {
         cache.set(i, copies);
       } else {
         for (let k = 0; k < copies.length; k++) {
-          copies[k].setLatLng([s.dec, lon0 + offsets[k]]);
+          copies[k].setLatLng([lat0, lon0 + offsets[k]]);
         }
       }
 
@@ -2760,7 +2797,6 @@ const Sky = (() => {
       }
     }
 
-    // Drop labels of stars no longer wanted (zoom-out, mode switch).
     for (const [i, copies] of cache) {
       if (!wanted.has(i)) {
         for (const m of copies) layerGroup.removeLayer(m);
@@ -2835,10 +2871,11 @@ const Sky = (() => {
     // Writes only entry._adaptAf, which the canvas redraw reads; no DOM access.
     function applyAdaptToEntry(entry) {
       const s = entry.star;
-      const lon = wrap180(s.ra - g);
+      GeoUtils.entryOfDate(s, s.ra, s.dec, _frame);
+      const lon = wrap180(s._raD - g);
       let starA = A;
       if (sunSubLat !== null) {
-        const sep = gcDeg(s.dec, lon, sunSubLat, sunSubLon);
+        const sep = gcDeg(s._decD, lon, sunSubLat, sunSubLon);
         if (sep < 90) starA = Math.max(A, Lum.smoothstep(90, 0, sep));
       }
       entry._adaptAf = Lum.adaptationFactor(entry._lnB || Lum.lnB(s.mag), starA);
@@ -2933,7 +2970,6 @@ const Sky = (() => {
     _easePaneOpacity(pane, boundsOpacityForZoom(_currentZoom));
   }
 
-  // Layers shared by the stars, iau and cn modes.
   function ensureSharedLayers() {
     buildStars();
     buildDSOs();
@@ -2941,11 +2977,10 @@ const Sky = (() => {
     if (!_starlightLayer) _starlightLayer = _createStarlightLayer();
     if (_starlightLayer && !_map.hasLayer(_starlightLayer)) _map.addLayer(_starlightLayer);
     if (!_map.hasLayer(_starsLayer)) _map.addLayer(_starsLayer);
-    if (_dsoLabelLayer && !_map.hasLayer(_dsoLabelLayer)) _map.addLayer(_dsoLabelLayer);
 
-    // Adding the canvas fires onAdd → _reset() → onBeforeRedraw(zoom), which draws sized DSOs
-    // at their true angular size at once.
-    if (_dsoCanvas && !_map.hasLayer(_dsoCanvas)) _map.addLayer(_dsoCanvas);
+    // The DSO labels and symbols are left to applyZoomVisibility(), which the caller runs after
+    // update(). Added here, every label would show, not yet culled to the view nor held to its
+    // zoom, for as long as the constellation data takes to arrive.
     applyStarScale(_currentZoom);
     applyStarVisibility(magCutoffForStarMarkers(_currentZoom));
     if (typeof Meteor !== 'undefined' && !Meteor.isOn()) Meteor.addTo(_map);
@@ -2977,7 +3012,6 @@ const Sky = (() => {
   }
 
   function removeIauLayers() {
-    // Lines stay on the map, hidden via CSS.
     hideLines('sky-line-iau');
 
     if (_iauBounds && _map.hasLayer(_iauBounds)) _map.removeLayer(_iauBounds);
@@ -3010,7 +3044,6 @@ const Sky = (() => {
   }
 
   function removeCnLayers() {
-    // Lines stay on the map, hidden via CSS.
     hideLines('sky-line-cn');
 
     if (_cnNames && _map.hasLayer(_cnNames)) _map.removeLayer(_cnNames);
@@ -3064,7 +3097,7 @@ const Sky = (() => {
         if (!_iauLines) _iauLines = L.layerGroup();
         hideLines('sky-line-iau');
         if (!_map.hasLayer(_iauLines)) _map.addLayer(_iauLines);
-        var preGmst = gmstDeg(TimeState.current || new Date());
+        var preGmst = setSkyTime(TimeState.current || new Date());
         updateLineFC(_linesW, _iauLines, _iauLineCache, preGmst, 'sky-line-iau');
         cachePathLengths(_iauLineCache);
       });
@@ -3112,7 +3145,7 @@ const Sky = (() => {
         if (_mode !== 'iau') return; // already switched away
         if (!_cnSegKeys) _cnSegKeys = buildSegKeySet(_linesC);
         if (!_sharedSegKeys) computeSharedSegments();
-        var preGmst = gmstDeg(TimeState.current || new Date());
+        var preGmst = setSkyTime(TimeState.current || new Date());
 
         if (!_cnLines) _cnLines = L.layerGroup();
         hideLines('sky-line-cn');
@@ -3197,7 +3230,7 @@ const Sky = (() => {
           if (!_cnLines) _cnLines = L.layerGroup();
           if (!_map.hasLayer(_cnLines)) _map.addLayer(_cnLines);
           hideLines('sky-line-cn');
-          var gmst = gmstDeg(date);
+          var gmst = setSkyTime(date);
           updateLineFC(_linesC, _cnLines, _cnLineCache, gmst, 'sky-line-cn');
           cachePathLengths(_cnLineCache);
           if (!_cnNames) _cnNames = L.layerGroup();
@@ -3426,10 +3459,12 @@ const Sky = (() => {
 
   // Time-change entry. Translates the star-fixed DOM layers while the shift stays within reach of
   // the last build, and rebuilds otherwise; either way the canvases repaint at the new GMST.
+  // A translation cannot express precession, so a new sky frame also rebuilds.
   function step(date) {
     if (_mode === 'off' || !_starsLayer) return;
-    const gmst = gmstDeg(date);
-    if (!_drift || !_drift.shift(gmst)) {
+    const builtFrame = _frame;
+    const gmst = setSkyTime(date);
+    if (_frame !== builtFrame || !_drift || !_drift.shift(gmst)) {
       update(date);
       return;
     }
@@ -3441,7 +3476,7 @@ const Sky = (() => {
 
   function update(date) {
     if (_mode === 'off' || !_starsLayer) return;
-    const gmst = gmstDeg(date);
+    const gmst = setSkyTime(date);
     updateStarPositions(gmst);
     if (_dsoLabelLayer) updateDSOPositions(gmst);
 
@@ -3451,9 +3486,9 @@ const Sky = (() => {
       const iauPlaced = _iauNames ? updateNames(_iauNames, _iauNameCache, _namesW, gmst, 'iau') : false;
       if (_iauStarLabels) updateStarLabels(_iauStarLabels, _iauStarLabelCache, gmst, 'iau', iauPlaced);
     } else if (_mode === 'cn' && _loaded.cn) {
-      updateLineFC(_linesC, _cnLines, _cnLineCache, gmst, 'sky-line-cn');
-      const cnPlaced = updateNames(_cnNames, _cnNameCache, _namesC, gmst, 'cn');
-      updateStarLabels(_cnStarLabels, _cnStarLabelCache, gmst, 'cn', cnPlaced);
+      if (_cnLines) updateLineFC(_linesC, _cnLines, _cnLineCache, gmst, 'sky-line-cn');
+      const cnPlaced = _cnNames ? updateNames(_cnNames, _cnNameCache, _namesC, gmst, 'cn') : false;
+      if (_cnStarLabels) updateStarLabels(_cnStarLabels, _cnStarLabelCache, gmst, 'cn', cnPlaced);
     } else if (_mode === 'stars' && _starsStarLabels) {
       updateStarLabels(_starsStarLabels, _starsStarLabelCache, gmst, 'stars', null);
     }
@@ -3509,35 +3544,6 @@ const Sky = (() => {
 
   // ---- Star Detail Panel ----
 
-  function fmtRA(deg) {
-    let h = deg / 15;
-    h = ((h % 24) + 24) % 24;
-    const hh = Math.floor(h);
-    const mFull = (h - hh) * 60;
-    const mm = Math.floor(mFull);
-    const ss = Math.round((mFull - mm) * 60);
-    return `${String(hh).padStart(2, '0')}h ${String(mm).padStart(2, '0')}m ${String(ss).padStart(2, '0')}s`;
-  }
-
-  function fmtDec(deg) {
-    const sign = deg < 0 ? '-' : '+';
-    const abs = Math.abs(deg);
-    const d = Math.floor(abs);
-    const mFull = (abs - d) * 60;
-    const m = Math.floor(mFull);
-    const s = Math.round((mFull - m) * 60);
-    return `${sign}${d}° ${String(m).padStart(2, '0')}′ ${String(s).padStart(2, '0')}″`;
-  }
-
-  function fmtDMS(deg) {
-    const abs = Math.abs(deg);
-    const d = Math.floor(abs);
-    const mFull = (abs - d) * 60;
-    const m = Math.floor(mFull);
-    const s = Math.round((mFull - m) * 60);
-    return `${d}° ${String(m).padStart(2, '0')}′ ${String(s).padStart(2, '0')}″`;
-  }
-
   function fmtLatLng(lat, lng) {
     const ns = lat >= 0 ? 'N' : 'S';
     const ew = lng >= 0 ? 'E' : 'W';
@@ -3551,8 +3557,9 @@ const Sky = (() => {
       const time = Astronomy.MakeTime(date);
       const observer = new Astronomy.Observer(obs.lat, obs.lng, 0);
 
-      // star.ra is in degrees; Horizon wants RA in hours.
-      const hor = Astronomy.Horizon(time, observer, star.ra / 15, star.dec, 'normal');
+      // Horizon wants RA in hours, on the equator of date.
+      const [ra, dec] = GeoUtils.ofDate(star.ra, star.dec, GeoUtils.skyFrame(date));
+      const hor = Astronomy.Horizon(time, observer, ra / 15, dec, 'normal');
       return { alt: hor.altitude, az: hor.azimuth, observer: obs };
     } catch (e) {
       return null;
@@ -3627,8 +3634,7 @@ const Sky = (() => {
     if (star.hd) ids.push(`<span${_glossAttr('catalog.hd')}>HD ${star.hd}</span>`);
     if (star.hr) ids.push(`<span${_glossAttr('catalog.hr')}>HR ${star.hr}</span>`);
 
-    const gmst = gmstDeg(date);
-    const [subLat, subLon] = subStellar(star.ra, star.dec, gmst);
+    const { lat: subLat, lng: subLon } = GeoUtils.subStellarPoint(star.ra, star.dec, date);
     const obs = localObservation(star, date);
 
     const distLine =
@@ -3708,8 +3714,8 @@ const Sky = (() => {
         <div class="star-scroll">
         <div class="info-block">
           <div class="info-block-title">${_t('sky.object_data')}</div>
-          <div class="info-row"><span class="label"${_glossAttr('ra')}>${_t('star.ra')}</span><span class="value">${fmtRA(star.ra)}</span></div>
-          <div class="info-row"><span class="label"${_glossAttr('dec')}>${_t('star.dec')}</span><span class="value">${fmtDec(star.dec)}</span></div>
+          <div class="info-row"><span class="label"${_glossAttr('ra')}>${_t('star.ra')}</span><span class="value">${GeoUtils.fmtRA(star.ra)}</span></div>
+          <div class="info-row"><span class="label"${_glossAttr('dec')}>${_t('star.dec')}</span><span class="value">${GeoUtils.fmtDec(star.dec)}</span></div>
           <div class="info-row"><span class="label"${_glossAttr('magnitude')}>${_t('star.magnitude')}</span><span class="value">${star.mag.toFixed(2)}</span></div>
           ${star.sp ? `<div class="info-row"><span class="label"${_glossAttr('spectral_type')}>${_t('star.spectral_type')}</span><span class="value"${Spectral.tipAttr(star.sp)}>${star.sp}</span></div>` : ''}
           ${Number.isFinite(star.ci) ? `<div class="info-row"><span class="label"${_glossAttr('color_index')}>B−V</span><span class="value">${star.ci.toFixed(3)}  ≈ ${Math.round(bvToTeff(star.ci))} K</span></div>` : ''}
@@ -3718,8 +3724,8 @@ const Sky = (() => {
         </div>
         <div class="info-block">
           <div class="info-block-title"${_glossAttr('substellar_point')}>${_t('star.substellar_point')}</div>
-          <div class="info-row"><span class="label"${_glossAttr('latitude')}>${_t('star.latitude')}</span><span class="value">${fmtDMS(subLat)} ${nsLabel}</span></div>
-          <div class="info-row"><span class="label"${_glossAttr('longitude')}>${_t('star.longitude')}</span><span class="value">${fmtDMS(subLon)} ${ewLabel}</span></div>
+          <div class="info-row"><span class="label"${_glossAttr('latitude')}>${_t('star.latitude')}</span><span class="value">${GeoUtils.fmtDMS(subLat)} ${nsLabel}</span></div>
+          <div class="info-row"><span class="label"${_glossAttr('longitude')}>${_t('star.longitude')}</span><span class="value">${GeoUtils.fmtDMS(subLon)} ${ewLabel}</span></div>
         </div>
         ${obsBlock}
         </div>
@@ -3779,8 +3785,6 @@ const Sky = (() => {
       buildDSOs();
       if (!_dsoCanvas) _dsoCanvas = _createDsoCanvas();
       if (!_map.hasLayer(_starsLayer)) _map.addLayer(_starsLayer);
-      if (_dsoLabelLayer && !_map.hasLayer(_dsoLabelLayer)) _map.addLayer(_dsoLabelLayer);
-      if (_dsoCanvas && !_map.hasLayer(_dsoCanvas)) _map.addLayer(_dsoCanvas);
 
       // Entries are built at zS=1: scale to the current zoom BEFORE applying visibility.
       applyStarScale(_currentZoom);
@@ -3872,8 +3876,85 @@ const Sky = (() => {
     else setTimeout(run, 1200);
   }
 
+  // ---- Globe View Access ----
+
+  // Live sky state for the globe view. Directions in the line and border data are J2000 degrees.
+  function globeSource() {
+    const cn = _mode === 'cn';
+    return {
+      mode: _starsLayer ? _mode : 'off',
+      suppressed: _overlaysSuppressed,
+      lines: cn ? _linesC : _linesW,
+      bounds: _boundsW,
+      cutoff: _lastCutoff,
+      cutoffAt: magCutoffBetween,
+      clickCutoff: _lastClickCutoff,
+      starlight: _starlightTex ? { tex: _starlightTex, alpha: _starlightAlpha } : null,
+      eachStar: (cb) => _starsLayer.options.iterEntries(cb),
+      onStarClick: (entry, ev) => _starsLayer.options.onClick(entry, ev),
+      onStarContextMenu: (entry, ev) => _starsLayer.options.onContextMenu(entry, ev),
+    };
+  }
+
+  let _globeLabels = { key: '', dicts: null, list: [] };
+
+  // Names for the globe view at a map zoom, most important first: figure names by rank, then stars
+  // by brightness. The caller resolves collisions on screen.
+  function globeLabels(zoom) {
+    if (_overlaysSuppressed || _mode === 'off') return [];
+
+    // Star names come from this module's own dictionaries, which arrive after the locale changes.
+    const dicts = I18N.dicts;
+    const key = [_mode, zoom, _isDayMode(), _loaded.iau, _loaded.cn, _stars.length].join('|');
+    if (_globeLabels.key === key && _globeLabels.dicts === dicts) return _globeLabels.list;
+    const list = [];
+    const names = _mode === 'iau' ? _namesW : _mode === 'cn' ? _namesC : null;
+    for (const id of Object.keys(names || {})) {
+      const meta = names[id];
+      const rank = meta.rank || 1;
+      if (!meta.display || (rank >= 3 && zoom < 5) || (_mode === 'cn' && _xgSuppressed.has(id))) continue;
+      const minor = rank < 3 ? '' : _mode === 'iau' ? ' sky-label-iau-dim' : ' sky-label-cn-minor';
+      list.push({
+        id: 'n' + id,
+        key: id,
+        kind: 'name',
+        ra: meta.display[0],
+        dec: meta.display[1],
+        text: _mode === 'iau' ? tConst(id) : tXingguan(id),
+        cls: 'sky-label sky-label-' + _mode + minor,
+        gap: 0,
+        rank,
+      });
+    }
+    list.sort((a, b) => a.rank - b.rank);
+
+    const cutoff = magCutoffForStarLabels(zoom);
+    const cjk = typeof I18n !== 'undefined' && I18n.isZhOrJa();
+    const scale = Lum.zoomScale(zoom);
+    for (const s of _stars) {
+      if (s.mag > cutoff) break; // sorted brightest first
+      const proper = (cjk && tStarChinese(s)) || s.proper;
+      const text = _mode === 'stars' ? proper : _mode === 'iau' ? tStarBayer(s) : tStarCnLabel(s);
+      if (!text) continue;
+      const r = Lum.spriteRadii(s.mag, scale);
+      list.push({
+        id: 's' + s.id,
+        kind: 'star',
+        ra: s.ra,
+        dec: s.dec,
+        text,
+        cls: 'sky-label sky-label-star sky-label-star-' + _mode,
+        gap: Math.max(r.glow, r.core) + 4,
+      });
+    }
+    _globeLabels = { key, dicts, list };
+    return list;
+  }
+
   return {
     init,
+    globeSource,
+    globeLabels,
     setMode,
     cycleMode,
     getMode: () => _mode,

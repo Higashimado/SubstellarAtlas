@@ -378,7 +378,6 @@ const Lum = (() => {
   // ---- Public API ----
 
   return {
-    // Constants
     Z_DISK_ON,
     Z_DISK_FULL,
     R_CORE_MAX,
@@ -387,10 +386,10 @@ const Lum = (() => {
     LNB_GLOW_ON,
     LNB_GLARE_ON,
 
-    // Tunables
+    BODY_COLORS,
+
     params,
 
-    // Functions
     clamp,
     smoothstep,
     overB,

@@ -3,7 +3,7 @@
 [简体中文](../zh-Hans/README.md) · [繁體中文](../zh-Hant/README.md) · [English](../en/README.md) · [Français](../fr/README.md) · [Español](../es/README.md) · **Italiano** · [日本語](../ja/README.md)
 
 <p align="center">
-  <img src="../docs/demo/constellation.png" width="100%">
+  <img src="../docs/demo/constellation_globe.png" width="100%">
 </p>
 
 **Sito web**: https://higashimado.github.io/SubstellarAtlas/
@@ -30,19 +30,26 @@ La geodesia moderna conferisce a questo legame una forma rigorosa: ```lat = Dec,
 
 ## Caratteristiche
 
-### Livelli
+### Livelli e viste
 
-La mappa di base usa un tema scuro: [CARTO Dark Matter](https://github.com/cartodb/basemap-styles) come impostazione predefinita, con la possibilità di passare a [Stadia Alidade Smooth Dark](https://docs.stadiamaps.com/map-styles/alidade-smooth-dark/) dal controllo dei livelli in alto a destra. Il controllo dei livelli in alto a sinistra attiva i livelli di dati sviluppati e integrati dal sito:
+Il controllo dei livelli di dati si trova in alto a sinistra nella pagina. In alto a destra si trovano, nell'ordine, la casella di ricerca, il pulsante di localizzazione, il controllo dei livelli della mappa e il pulsante della vista.
+
+Il controllo dei livelli di dati attiva i livelli sviluppati e integrati dal sito:
 
 | Categoria | Livelli |
 |---|---|
 | Stelle / Costellazioni / Xingguan | Stelle, oggetti del cielo profondo, la Via Lattea, sciami meteorici, costellazioni / xingguan / asterismi, etichette multilingue, linee di riferimento delle coordinate |
 | Sole / Luna | Resa dei dischi, resa delle fasi, veli di luce solare / lunare |
 | Pianeti / Comete | Resa dei dischi, resa delle fasi, lune gioviane / saturniane, asteroidi, comete, elenco degli eventi |
-| Eclissi | Elenco degli eventi, area di visibilità, circostanze locali e diagrammi |
+| Eclissi | Elenco degli eventi, area di visibilità, ombra in tempo reale, circostanze locali e diagrammi |
 | Inquinamento luminoso | Resa dei dati (D. J. Lorenz) |
-| Ovale aurorale | Resa dei dati (NOAA SWPC OVATION) |
+| Copertura nuvolosa | Resa dei dati (EUMETSAT, Open-Meteo, EarthEnv MODCF, ECMWF ERA5) |
+| Aurora | Resa dei dati (NOAA SWPC OVATION) |
 | Satelliti | Resa dei dati (CelesTrak) |
+
+Il controllo dei livelli della mappa cambia la mappa di base e attiva o disattiva le griglie di coordinate e i veli di luce. La mappa di base usa un tema scuro: [CARTO Dark Matter](https://github.com/cartodb/basemap-styles) come impostazione predefinita, con altri temi a scelta, tra cui [Stadia Alidade Smooth Dark](https://docs.stadiamaps.com/map-styles/alidade-smooth-dark/), [Esri Dark Gray Canvas](https://www.esri.com/) e [OpenFreeMap Dark](https://openfreemap.org/).
+
+Il pulsante della vista alterna la mappa piana e la vista a globo. Nella vista a globo la Terra è sospesa nel vero cielo stellato: i corpi sul lato visibile appaiono come icone incise nel loro punto substellare, mentre quelli sul lato opposto compaiono nel cielo notturno dietro la Terra. Trascinando il globo lo si fa ruotare; ingrandendo a sufficienza si passa alla mappa piana.
 
 ### Bussola dell'osservatore
 
@@ -60,10 +67,10 @@ Un clic su un'icona o un'etichetta della bussola estende il suo **raggio di azim
 
 ### Veli di luce solare e lunare
 
-L'attivazione del livello del Sole o della Luna fa comparire anche il suo velo di luce. Il velo solare è formato da quattro fasce di luminosità costante, corrispondenti rispettivamente al giorno pieno e ai crepuscoli civile, nautico e astronomico. Il velo lunare varia di luminosità secondo l'illuminazione della Luna: il più luminoso alla Luna piena, quasi invisibile in prossimità della Luna nuova. Durante un'eclissi di Luna assume una tinta rosso ruggine che si accentua con la magnitudine dell'ombra. Il controllo dei livelli in alto a destra attiva e disattiva i veli di luce.
+L'attivazione del livello del Sole o della Luna fa comparire anche il suo velo di luce. Il velo solare è formato da quattro fasce di luminosità costante, corrispondenti rispettivamente al giorno pieno e ai crepuscoli civile, nautico e astronomico. Il velo lunare varia di luminosità secondo l'illuminazione della Luna: il più luminoso alla Luna piena, quasi invisibile in prossimità della Luna nuova. Durante un'eclissi di Luna assume una tinta rosso ruggine che si accentua con la magnitudine dell'ombra. Il controllo dei livelli della mappa attiva e disattiva i veli di luce.
 
 <p align="center">
-  <img src="../docs/demo/moonlight.png" width="100%">
+  <img src="../docs/demo/lunar_eclipse_globe.png" width="100%">
 </p>
 
 ### Incisioni celesti
@@ -71,8 +78,8 @@ L'attivazione del livello del Sole o della Luna fa comparire anche il suo velo d
 Il Sole, la Luna, i pianeti e alcune comete (i corpi che mostrano un disco visibile) compaiono sulla mappa come icone in stile incisione, sul modello delle tavole incise che il costruttore di strumenti ottici e cartografo britannico [John Browning](https://en.wikipedia.org/wiki/John_Browning_(scientific_instrument_maker)) pubblicò nelle *Monthly Notices of the Royal Astronomical Society* nel 1870. Ogni disco sottende esattamente il suo diametro apparente sulla mappa e varia quindi con la distanza del corpo dalla Terra; l'ombra sul disco è resa a partire dal suo angolo di fase. Per i corpi del Sistema solare, la dimensione di resa sulla mappa corrisponde al diametro apparente come segue:
 
 - il Sole e la Luna si estendono al massimo per circa 0,53°, ossia circa 60 km proiettati sulla superficie della Terra, la dimensione di una città gigante;
-- Giove si estende al massimo per circa 50″, ossia circa 1 km in superficie, la dimensione di un grande quartiere;
-- Urano si estende al massimo per circa 4″, ossia circa 80 m in superficie, la dimensione di un campo da calcio regolamentare.
+- Giove si estende al massimo per circa 50″, ossia circa 1,5 km in superficie, la dimensione di un grande quartiere;
+- Urano si estende al massimo per circa 4″, ossia circa 120 m in superficie, la dimensione di un campo da calcio regolamentare.
 
 
 <p align="center">
@@ -81,18 +88,20 @@ Il Sole, la Luna, i pianeti e alcune comete (i corpi che mostrano un disco visib
 
 ### Traiettorie dei corpi
 
-Il livello Pianeti e Comete offre un elenco di eventi legati a congiunzioni e opposizioni, con filtri associati a corpi specifici; un clic su un evento porta al punto in cui il corpo si trova nell'istante in cui l'evento si verifica. All'arrivo, il percorso del pianeta o della cometa nei giorni intorno all'evento si apre automaticamente, segnandone la posizione a date successive a un intervallo prestabilito. Un clic su un'etichetta oraria lungo la traiettoria porta a quell'istante. Oltre alla Luna e ai pianeti, l'elenco degli eventi copre attualmente tre dei maggiori asteroidi (Cerere, Pallade, Vesta) e le comete luminose scoperte tra il 2000 e il 2025 che raggiungono una magnitudine apparente pari o superiore a 6 (come [Tsuchinshan–ATLAS](https://it.wikipedia.org/wiki/Cometa_Tsuchinshan-ATLAS)).
+Il livello Pianeti e Comete offre un elenco di eventi legati a congiunzioni e opposizioni, con filtri associati a corpi specifici; un clic su un evento porta al punto in cui il corpo si trova nell'istante in cui l'evento si verifica. All'arrivo, il percorso del pianeta o della cometa nei giorni intorno all'evento si apre automaticamente, segnandone la posizione a date successive a un intervallo prestabilito. Un clic su un'etichetta oraria lungo la traiettoria porta a quell'istante. Oltre alla Luna e ai pianeti, l'elenco degli eventi copre attualmente tre dei maggiori asteroidi (Cerere, Pallade, Vesta) e una selezione di comete. Questa comprende le comete luminose scoperte tra il 2000 e il 2026 che raggiungono una magnitudine apparente pari o superiore a 6 (come [Tsuchinshan–ATLAS](https://it.wikipedia.org/wiki/Cometa_Tsuchinshan-ATLAS)), oltre a comete periodiche come Encke e Pons-Brooks.
 
 <p align="center">
-  <img src="../docs/demo/planet_trajectories.png" width="100%">
+  <img src="../docs/demo/planet_trajectories_perseids.png" width="100%">
 </p>
 
 ### Interazione con le eclissi
 
 Durante un'eclissi, la mappa mostra le curve di inviluppo precaricate della sua area di visibilità insieme all'anello di inviluppo calcolato in tempo reale per l'area di visibilità istantanea. Il pannello di sinistra presenta l'elenco delle eclissi dal 2000 al 2099; il pannello di destra presenta la prossima eclissi visibile dal luogo selezionato, insieme alle circostanze locali di qualsiasi eclissi in corso.
 
+L'ombra in tempo reale di un'eclissi di Sole è riempita con un tratteggio in stile incisione. La penombra è divisa in intervalli di 0,2 di magnitudine: maggiore è la magnitudine, più fitte sono le linee, con un tratteggio incrociato nella zona più profonda, e l'ombra è segnata in oro. Con clic successivi sul pulsante del livello delle eclissi restano solo le linee di uguale magnitudine, poi l'ombra in tempo reale viene nascosta.
+
 <p align="center">
-  <img src="../docs/demo/total_solar_eclipse_envelope.png" width="100%">
+  <img src="../docs/demo/solar_eclipse_globe.png" width="100%">
 </p>
 
 Il diagramma dell'eclissi di Luna si presenta su uno sfondo di **mappa dell'ombra** della penombra e dell'ombra della Terra, mostrando il passaggio della Luna attraverso di esse. Il diagramma dell'eclissi di Sole è un **tracciato celeste** del Sole nel corso dell'evento. Sotto ciascun diagramma sono riportati l'altezza e l'azimut della Luna o del Sole al massimo dell'eclissi e a ciascun contatto.
@@ -105,12 +114,41 @@ Il diagramma dell'eclissi di Luna si presenta su uno sfondo di **mappa dell'ombr
 </p>
 
 
-### Ovale aurorale, inquinamento luminoso e satelliti
+### Segnaposto e schede dati
 
-Oltre ai livelli astronomici, il progetto integra i dati di inquinamento luminoso, ovale aurorale e satelliti, che possono essere sovrapposti tutti insieme. Per evitare che le informazioni si confondano, un meccanismo di conflitto tra livelli chiude automaticamente i livelli incompatibili. I livelli delle costellazioni e dell'inquinamento luminoso, ad esempio, non possono essere aperti contemporaneamente. I livelli di inquinamento luminoso e di ovale aurorale seguono le convenzioni di colore dei rispettivi siti di origine. Il livello dei satelliti disegna le tracce al suolo in verde bronzo, e i tratti dorati segnalano i punti in cui il lampo di un satellite può essere osservato da terra. Le sezioni inquinamento luminoso, aurora e satelliti del pannello informativo a destra forniscono informazioni di osservazione dettagliate. I dati di ovale aurorale e di satelliti sono previsioni in tempo quasi reale: una volta scaduti i dati, il livello viene bloccato e ingrigito.
+Un clic in un punto qualsiasi della mappa vi colloca un segnaposto. Con i livelli pertinenti attivi, accanto al segnaposto si apre una scheda con i dati del luogo, con una linguetta per livello se ne sono attivi diversi. Una scheda chiusa si riapre con il pulsante in basso a destra del segnaposto. Le schede disponibili sono:
+
+| Scheda | Contenuto |
+|---|---|
+| Eclissi | Diagramma e orari dell'eclissi, prossima eclissi visibile dal luogo |
+| Copertura nuvolosa | Copertura nuvolosa oraria da tre giorni prima a sette giorni dopo, climatologia mensile e oraria |
+| Inquinamento luminoso | Luminosità dello zenit anno per anno |
+| Aurora | Indice Kp dell'ultima settimana e dei prossimi tre giorni, prospettiva a 27 giorni, soglia di visibilità del luogo |
+| Sciami meteorici | Curva dello ZHR misurato, altezza del radiante |
+
+<p align="center">
+  <img src="../docs/demo/clouds_card.png" width="100%">
+</p>
+
+### Ambiente vicino alla Terra
+
+Oltre ai livelli astronomici, il progetto integra dati di inquinamento luminoso, copertura nuvolosa, aurora e satelliti, che possono essere sovrapposti. Per evitare che le informazioni si confondano, un meccanismo di conflitto tra livelli chiude automaticamente i livelli incompatibili. I livelli delle costellazioni, dell'inquinamento luminoso e della nuvolosità, ad esempio, si escludono a vicenda. I livelli di inquinamento luminoso e di aurora seguono le convenzioni di colore dei rispettivi siti di origine. Il livello dei satelliti disegna le tracce al suolo in verde bronzo, e i tratti dorati segnalano i punti in cui il lampo di un satellite può essere osservato da terra. La sezione satelliti del pannello informativo a destra presenta i passaggi del giorno, mentre le schede dati accanto al segnaposto forniscono le informazioni di osservazione su inquinamento luminoso, nuvole e aurora. I dati di aurora e di satelliti sono previsioni in tempo quasi reale: una volta scaduti i dati, il livello viene bloccato e ingrigito.
 
 <p align="center">
   <img src="../docs/demo/multi_layers.png" width="100%">
+</p>
+
+Il livello delle nuvole sceglie la fonte dei dati in base all'istante selezionato: immagini di satelliti geostazionari da giugno 2021 a oggi, previsione della nuvolosità per i prossimi tre giorni e climatologia delle nuvole mediata su più anni per ogni altro istante. Sono disponibili due climatologie, MODCF ed ERA5: la prima è data per mese, la seconda è suddivisa anche secondo l'ora del giorno.
+
+### Layout per telefono
+
+Sul telefono il sito si apre nella vista a globo e la mappa occupa tutto lo schermo. I due controlli dei livelli e i pannelli laterali si riuniscono in un cassetto in basso, diviso in tre pagine: livelli, luogo ed eventi. Trascinando il cassetto verso l'alto o verso il basso si passa tra tre altezze. Toccando la mappa per collocare un segnaposto, il cassetto sale automaticamente e mostra le informazioni del luogo.
+
+<p align="center">
+  <img src="../docs/demo/phone_globe.png" width="36%">
+  &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
+  <img src="../docs/demo/phone_layers.png" width="36%">
+  <br>
 </p>
 
 ## Set di dati
@@ -171,7 +209,13 @@ Il codice proprio del progetto è rilasciato sotto [**GNU General Public License
 | Uso | Componente (versione) | Autore / Fonte | Licenza |
 |---|---|---|---|
 | Motore cartografico | [Leaflet](https://leafletjs.com/) 1.9.4 | Volodymyr Agafonkin | BSD-2-Clause |
-| Tasselli mappa | [OpenStreetMap](https://www.openstreetmap.org/copyright) | comunità OpenStreetMap | ODbL |
+| Resa vettoriale della mappa di base | [MapLibre GL JS](https://maplibre.org/) 5.9.0 | MapLibre | BSD-3-Clause |
+| Resa vettoriale della mappa di base | [MapLibre GL Leaflet](https://github.com/maplibre/maplibre-gl-leaflet) 0.1.4 | MapLibre | ISC |
+| Dati cartografici | [OpenStreetMap](https://www.openstreetmap.org/copyright) | comunità OpenStreetMap | ODbL |
+| Tasselli mappa | [CARTO Dark Matter](https://carto.com/basemaps) | CARTO | © CARTO |
+| Tasselli mappa | [Stadia Alidade Smooth Dark](https://stadiamaps.com/) | Stadia Maps / OpenMapTiles | © Stadia Maps © OpenMapTiles |
+| Tasselli mappa | [Esri Dark Gray Canvas](https://www.esri.com/) | Esri | © Esri |
+| Tasselli mappa | [OpenFreeMap Dark](https://openfreemap.org/) | OpenFreeMap / OpenMapTiles | © OpenFreeMap © OpenMapTiles |
 | Terminatore giorno/notte | [Leaflet.Terminator](https://github.com/joergdietrich/Leaflet.Terminator) 1.1.0 | Jörg Dietrich | MIT |
 | Astronomia | [Astronomy Engine](https://github.com/cosinekitty/astronomy) 2.1.19 | Don Cross | MIT |
 | Posizione del Sole | [SunCalc](https://github.com/mourner/suncalc) 1.9.0 | Volodymyr Agafonkin | BSD-2-Clause |
@@ -186,7 +230,12 @@ Il codice proprio del progetto è rilasciato sotto [**GNU General Public License
 | Oggetti del cielo profondo | [OpenNGC](https://github.com/mattiaverga/OpenNGC) | Mattia Verga | CC BY-SA 4.0 |
 | Eclissi | [EclipseWise](https://www.eclipsewise.com/) | Fred Espenak | © Espenak |
 | Inquinamento luminoso | [Atlante dell'inquinamento luminoso](https://djlorenz.github.io/astronomy/lp/) | David J. Lorenz | © Lorenz |
+| Climatologia della nuvolosità | [EarthEnv MODCF](https://www.earthenv.org/cloud) | Wilson & Jetz 2016 | CC BY-NC 4.0 |
+| Climatologia della nuvolosità | [Medie mensili ERA5](https://cds.climate.copernicus.eu/) | Copernicus Climate Change Service | Licenza Copernicus |
+| Immagini satellitari delle nuvole | [EUMETSAT](https://view.eumetsat.int/) | EUMETSAT | © EUMETSAT |
+| Previsione di nuvolosità | [Open-Meteo](https://open-meteo.com/) | Open-Meteo | CC BY 4.0 |
 | Previsione delle aurore | [NOAA SWPC](https://www.swpc.noaa.gov/) | NOAA | Dominio pubblico |
+| Flusso degli sciami meteorici | [Global Meteor Network](https://globalmeteornetwork.org/flux/) | Global Meteor Network | CC BY 4.0 |
 | Propagazione dei satelliti | [satellite.js](https://github.com/shashwatak/satellite-js) 5.0.0 | Shashwat Kandadai | MIT |
 | Elementi orbitali dei satelliti (TLE) | [CelesTrak](https://celestrak.org/) | T. S. Kelso | Dominio pubblico |
 | Ricerca di toponimi | [GeoNames](https://www.geonames.org/) | GeoNames | CC BY 4.0 |
@@ -194,4 +243,5 @@ Il codice proprio del progetto è rilasciato sotto [**GNU General Public License
 | Caratteri latini | [Spectral](https://fonts.google.com/specimen/Spectral) | Production Type | OFL |
 | Caratteri CJK | [Source Han Serif](https://github.com/adobe-fonts/source-han-serif) | Adobe | OFL |
 | Carattere epigrafico | [Cinzel](https://fonts.google.com/specimen/Cinzel) | Natanael Gama | OFL |
+| Lettura di archivi di tasselli | [PMTiles](https://github.com/protomaps/PMTiles) 4.5.0 | Protomaps | BSD-3-Clause |
 | Decompressione | [Pako](https://github.com/nodeca/pako) 2.1.0 | Nodeca | MIT |

@@ -1,5 +1,5 @@
 {
-  "_comment": "Manual name patches. Structure: patches.{CC}.{asciiName} = zh-Hans string or {en:..., zh:..., ja:...} object. Applied by build-places.mjs. 'force:true' overrides existing values; omit to fill gaps only.",
+  "_comment": "patches.{CC}.{asciiName} = zh-Hans string or {en, zh, ja}. force: true replaces an existing name; otherwise only gaps are filled.",
   "patches": {
     "AD": {
       "Andorra la Vella": {

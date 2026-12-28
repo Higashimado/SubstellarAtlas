@@ -327,7 +327,6 @@ const BodyCanvasLayer =
           ctx.fill();
         },
 
-        // Very wide, very faint diffuse halo.
         _paintGlare: function (ctx, cx, cy, glareR, glow) {
           const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, glareR);
           g.addColorStop(0, Lum._rgba(glow.tint, 0.035));

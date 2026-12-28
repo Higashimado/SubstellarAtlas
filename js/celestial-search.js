@@ -356,7 +356,11 @@ const CelestialSearch = (() => {
         const grp = e._kind === 'solar' ? 'solar' : 'lunar';
         const refKey = e.date + '|' + grp;
         _refs.eclipse[refKey] = e;
-        add(e.date, 'eclipse', refKey, 6);
+
+        // Rows show the local date, which depends on the timezone in use: index every date the
+        // peak can fall on, from UTC−12 to UTC+14.
+        const dates = [-12, 0, 14].map((h) => new Date(e._peakMs + h * 3600000).toISOString().slice(0, 10));
+        for (const date of new Set(dates)) add(date, 'eclipse', refKey, 6);
         add(e.date.slice(0, 4), 'eclipse', refKey, 3);
         add('eclipse', 'eclipse', refKey, 1);
         add(grp, 'eclipse', refKey, 1);
@@ -440,7 +444,8 @@ const CelestialSearch = (() => {
         const grp = e._kind === 'solar' ? 'solar' : 'lunar';
         const kindKey = (e.kind || '').toLowerCase();
         const typeName = (_ui[loc] && _ui[loc]['eclipse.type.' + grp + '.' + kindKey]) || e.kind || '';
-        return typeName ? e.date + ' ' + typeName : e.date;
+        const date = Sidebar.eclipseLocalDate(e);
+        return typeName ? date + ' ' + typeName : date;
       }
     }
     return refKey;

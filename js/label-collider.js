@@ -185,7 +185,6 @@
     const nodes = document.querySelectorAll(SELECTOR);
     if (nodes.length === 0) return;
 
-    // Clear previous collision and day-veil decisions.
     for (let i = 0; i < nodes.length; i++) {
       nodes[i].classList.remove(HIDDEN_CLASS, VEIL_HIDDEN_CLASS);
     }
@@ -308,7 +307,6 @@
     }
 
     if (t0 && performance.now() - t0 > 30) {
-      // Warn once per page when a sweep exceeds 30 ms.
       if (!window._labelColliderWarned) {
         window._labelColliderWarned = true;
         // eslint-disable-next-line no-console

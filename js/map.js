@@ -151,7 +151,7 @@ let _mapRef = null;
         var r = c.getBoundingClientRect();
         if (visible(r)) s.top = Math.max(s.top, r.bottom - box.top);
       });
-    document.querySelectorAll('#time-bar, .sidebar').forEach(function (c) {
+    document.querySelectorAll('#time-bar, .sidebar, .sheet').forEach(function (c) {
       var r = c.getBoundingClientRect();
       if (!visible(r)) return;
       if (r.width > box.width * 0.6) {
@@ -241,20 +241,7 @@ function _deg(r) {
   return (r * 180) / Math.PI;
 }
 
-function _julianDay(date) {
-  return date.getTime() / 86400000 + 2440587.5;
-}
-
-/**
- * Greenwich Mean Sidereal Time in degrees (low-precision IAU formula). Pairs with J2000 catalog
- * coordinates; of-date (EQD) RA/Dec pairs with `_GAST`.
- */
-function _GMST(jd) {
-  const d = jd - 2451545.0;
-  return 280.46061837 + 360.98564736629 * d; // degrees
-}
-
-/** Greenwich Apparent Sidereal Time in degrees: GMST plus the equation of the equinoxes. */
+/** Greenwich Apparent Sidereal Time in degrees; pairs only with RA on the equator of date. */
 function _GAST(date) {
   return Astronomy.SiderealTime(Astronomy.MakeTime(date)) * 15; // hours → degrees
 }
@@ -678,7 +665,6 @@ function computeSubsolarPoint(date) {
   };
 }
 
-/** Antisolar point (opposite the sun). */
 function computeAntisolarPoint(date) {
   const ss = computeSubsolarPoint(date);
   return { lat: -ss.lat, lng: ss.lng + 180 };
@@ -747,7 +733,6 @@ function placeWrappedPhaseIcons(lat, lng, iconHtml, group, tooltipText, onClick,
   group.clearLayers();
   const sz = iconSize || [28, 28];
 
-  // Normalise lng to [-180, 180]; see placeWrappedLumBody.
   lng = GeoUtils.normLng(lng);
   const wraps = visibleWrapsFromBounds(_mapRef);
   for (const off of wraps) {
@@ -861,6 +846,10 @@ function placeWrappedLumBody(
       onClick: onClick || null,
       onContextMenu: onContextMenu || null,
       tooltipText: tooltipText || null,
+
+      // The canvas draws neither of these; the globe view reads them.
+      disk: diskHtml || null,
+      label: labelSymbol || null,
     });
   }
 
@@ -1013,6 +1002,9 @@ const MOON_HORIZON_DEG = -0.825;
 // lineGroup → { pool, fill, fillGroup }: the paths one visibility range keeps across redraws.
 const _visRangeState = new WeakMap();
 
+// lineGroup → the range it shows, for the globe view: sub-point, altitude threshold and colours.
+const _visRangeSpecs = new Map();
+
 // Draws where a body is above the horizon: a boundary polyline in cfg.color (lineGroup) and a
 // body-vis fill, the world rectangle minus the night-cap holes (fillGroup). antiPoint = {lat, lng}
 // is the anti-body sub-point. Each call moves the previous range's SVG paths; MUST NOT clearLayers.
@@ -1057,6 +1049,10 @@ function drawVisibilityRange(antiPoint, cfg, mag, lineGroup, fillGroup, opts) {
 
   // The Sun passes opts.altThreshold = sunHorizonDeg(date) so its edge matches almanac sunrise.
   const alt = opts && opts.altThreshold != null ? opts.altThreshold : 0;
+  _visRangeSpecs.set(lineGroup, { lat: -antiPoint.lat, lng: antiPoint.lng + 180, alt, color, fill: fillOpacity });
+
+  // The rings run around the anti-body point, where the body's altitude changes sign.
+  const antiAlt = -alt;
 
   // Per wrap copy, `holes` are pole-walked closed rings for the fill; `arcs` carry no bridge
   // vertices, so the pole walk never strokes as a vertical line.
@@ -1064,10 +1060,10 @@ function drawVisibilityRange(antiPoint, cfg, mag, lineGroup, fillGroup, opts) {
   const arcs = [];
   for (let w = -VEIL_WRAP_RANGE; w <= VEIL_WRAP_RANGE; w++) {
     const cLng = antiPoint.lng + w * 360;
-    const thetas = _densifyCapThetas(antiPoint.lat, cLng, alt);
-    const hole = _computeAltitudeContourAround(antiPoint.lat, cLng, alt, undefined, thetas);
+    const thetas = _densifyCapThetas(antiPoint.lat, cLng, antiAlt);
+    const hole = _computeAltitudeContourAround(antiPoint.lat, cLng, antiAlt, undefined, thetas);
     if (hole.length >= 3) holes.push(hole);
-    const arcSet = _computeAltitudeContourArcs(antiPoint.lat, cLng, alt, undefined, thetas);
+    const arcSet = _computeAltitudeContourArcs(antiPoint.lat, cLng, antiAlt, undefined, thetas);
     for (const a of arcSet) if (a.length >= 2) arcs.push(a);
   }
   if (!holes.length) {
@@ -1147,6 +1143,14 @@ function initMap() {
     map.once('moveend', function () {
       if (e.popup._map && e.popup._updatePosition) e.popup._updatePosition();
     });
+  });
+
+  // Leaflet labels the close button in English; data-i18n-aria relabels it on a locale switch.
+  map.on('popupopen', function (e) {
+    const btn = e.popup._closeButton;
+    if (!btn) return;
+    btn.dataset.i18nAria = 'map.popup_close';
+    btn.setAttribute('aria-label', I18n.t('map.popup_close'));
   });
 
   L.control.zoom({ position: 'topright' }).addTo(map);
@@ -1267,8 +1271,11 @@ function initMap() {
   //   948    ...-moon
   //   949    ...-sun — glyph + rim
   //   950    ...-fx — hover name + hit targets
+  //   951    observer-card — button that opens the pin's card
   //
   // 1000  markerPane — other Leaflet markers
+  // 1900  globe — WebGL globe view; covers every pane above, stays under tooltips and popups, and
+  //       holds panes 627 and 943-951 while it is on
   // 2000+ tooltipPane(2000), popupPane(2010)
   //
   // Leaflet's default panes are re-banded: tiles at the bottom, tooltip above all custom layers.
@@ -1956,18 +1963,7 @@ function initMap() {
     getBands: function (span) {
       const date = typeof TimeState !== 'undefined' && TimeState.current ? TimeState.current : new Date();
 
-      // alphaMax feeds the new-moon skip and _moonlightStylesFor. _getMoonVec is cached per date
-      // and shared by antiMoonPoint and moonHorizonDeg.
-      let alphaMax = moonlightAlphaMax(date);
-
-      // Illumination magnitude is phase-only and ignores Earth's shadow: scale alphaMax by the
-      // shadowed disk area, down to a floor.
-      const m = typeof Eclipse !== 'undefined' && Eclipse.lunarRedness ? Eclipse.lunarRedness(date) : 0;
-      if (m > 0) alphaMax *= Math.max(MOONLIGHT_ECLIPSE_FLOOR, 1 - umbralAreaLoss(m));
-
-      // Near new moon alpha is ~0: draw nothing rather than build an invisible cap.
-      if (alphaMax <= MOONLIGHT_ALPHA_EPS) return [];
-      return _computeVeilBands(_moonlightStylesFor(date, alphaMax), date, antiMoonPoint, span);
+      return _computeVeilBands(moonVeilStyles(date), date, antiMoonPoint, span);
     },
   });
 
@@ -2009,6 +2005,19 @@ function initMap() {
   function umbralAreaLoss(m) {
     const h = 1 - 2 * m; // signed chord-to-centre distance, normalised to R
     return (Math.acos(h) - h * Math.sqrt(1 - h * h)) / Math.PI;
+  }
+
+  // Moonlight bands at `date`; empty near new moon, where the veil would be invisible.
+  function moonVeilStyles(date) {
+    // alphaMax feeds the new-moon skip and _moonlightStylesFor. _getMoonVec is cached per date and
+    // shared by antiMoonPoint and moonHorizonDeg.
+    let alphaMax = moonlightAlphaMax(date);
+
+    // Illumination magnitude is phase-only and ignores Earth's shadow: scale alphaMax by the
+    // shadowed disk area, down to a floor.
+    const m = typeof Eclipse !== 'undefined' && Eclipse.lunarRedness ? Eclipse.lunarRedness(date) : 0;
+    if (m > 0) alphaMax *= Math.max(MOONLIGHT_ECLIPSE_FLOOR, 1 - umbralAreaLoss(m));
+    return alphaMax <= MOONLIGHT_ALPHA_EPS ? [] : _moonlightStylesFor(date, alphaMax);
   }
 
   function _moonlightStylesFor(date, alphaMax) {
@@ -2303,7 +2312,9 @@ function initMap() {
     });
   }
 
-  {
+  // Draws the Sun with its hover name; called again whenever time, zoom, view or language changes.
+  function placeSunMarker(date) {
+    const ss = computeSubsolarPoint(date);
     const sunVis = buildSunOpts(map.getZoom(), ss.lat);
     placeWrappedLumBody(
       ss.lat,
@@ -2320,6 +2331,8 @@ function initMap() {
       1
     );
   }
+
+  placeSunMarker(now);
   updateInnerBodyZOrder(now);
 
   // One bold 0° boundary line plus a fill in the body-vis pane (z=180); no labelled altitude
@@ -2498,14 +2511,14 @@ function initMap() {
   // Which body's range is shown; a second right-click on it toggles it off.
   let _currentGenericVis = null;
 
-  // Rebuild the generic vis overlay for (ra, dec) at current time.
+  // Rebuild the generic vis overlay for the J2000 direction (ra, dec) at `date`.
   function _rebuildGenericVis(ra, dec, date) {
-    const gmst = _GMST(_julianDay(date));
-    const anti = antiCelestialPoint(ra, dec, gmst);
+    const [raD, decD] = GeoUtils.ofDate(ra, dec, GeoUtils.skyFrame(date));
+    const anti = antiCelestialPoint(raD, decD, _GAST(date));
     drawVisibilityRange(anti, { color: '#ffffff' }, 0, genericVisLineGroup, genericVisFillGroup, { fillOpacity: 0.04 });
   }
 
-  // Toggles the 0° visibility range for a body at equatorial (ra, dec) degrees, under the same
+  // Toggles the 0° visibility range for a body at J2000 (ra, dec) degrees, under the same
   // activeContourLayer mutual exclusion as the Sun and planet overlays.
   function activateCelestialVis(ra, dec) {
     if (
@@ -2655,8 +2668,9 @@ function initMap() {
     var _eqVw = _eqB.getEast() - _eqB.getWest();
     var _eqSpan = _eqVw < 90 ? [Math.floor(_eqB.getWest() - _eqVw), Math.ceil(_eqB.getEast() + _eqVw)] : null;
 
-    // The key includes day-veil visibility (it gates the casings) and the locale (label text).
-    var _eqLoc = typeof I18n !== 'undefined' ? I18n.getLocale() : '';
+    // The key includes day-veil visibility (it gates the casings) and the dictionary version
+    // (label text).
+    var _eqDict = typeof I18n !== 'undefined' ? I18n.dictVersion() : 0;
     var _eqKey =
       _eqTier +
       '|' +
@@ -2666,7 +2680,7 @@ function initMap() {
       '|' +
       (window._dayMaskVisible ? 1 : 0) +
       '|' +
-      _eqLoc;
+      _eqDict;
     if (_eqKey === _lastEquatorKey) return;
     _lastEquatorKey = _eqKey;
 
@@ -3032,22 +3046,7 @@ function initMap() {
 
       // Rebuild sun marker (disk size depends on zoom via footprintPx)
       const date = typeof TimeState !== 'undefined' && TimeState.current ? TimeState.current : new Date();
-      const ss = computeSubsolarPoint(date);
-      const sunVis = buildSunOpts(map.getZoom(), ss.lat);
-      placeWrappedLumBody(
-        ss.lat,
-        ss.lng,
-        sunVis.coreOpts,
-        sunVis.glowSpec,
-        sunVis.diskHtml,
-        subsolarGroup,
-        _t('map.celestial.sun'),
-        onSunLeftClick,
-        onSunContextMenu,
-        null,
-        'sun',
-        1
-      );
+      placeSunMarker(date);
 
       // Ecliptic tick density & solar-term names are zoom-tiered.
       _settleGrids(date);
@@ -3074,22 +3073,7 @@ function initMap() {
     // Planets, sun and moon also place via placeWrappedLumBody, so their wrap copies depend on the
     // viewport and must be rebuilt after a cross-wrap pan.
     Planets.updateMarkers(map, planetEntries, d);
-    const ss = computeSubsolarPoint(d);
-    const sunVis = buildSunOpts(map.getZoom(), ss.lat);
-    placeWrappedLumBody(
-      ss.lat,
-      ss.lng,
-      sunVis.coreOpts,
-      sunVis.glowSpec,
-      sunVis.diskHtml,
-      subsolarGroup,
-      _t('map.celestial.sun'),
-      onSunLeftClick,
-      onSunContextMenu,
-      null,
-      'sun',
-      1
-    );
+    placeSunMarker(d);
     refreshTimeMasks(d);
     Perf.fold('settle:moveendRebuild', tStart);
   });
@@ -3123,22 +3107,7 @@ function initMap() {
       Sky.refreshDayMode();
     }
     const date = TimeState.current;
-    const ss = computeSubsolarPoint(date);
-    const sunVis = buildSunOpts(map.getZoom(), ss.lat);
-    placeWrappedLumBody(
-      ss.lat,
-      ss.lng,
-      sunVis.coreOpts,
-      sunVis.glowSpec,
-      sunVis.diskHtml,
-      subsolarGroup,
-      _t('map.celestial.sun'),
-      onSunLeftClick,
-      onSunContextMenu,
-      null,
-      'sun',
-      1
-    );
+    placeSunMarker(date);
     if (typeof Planets !== 'undefined') Planets.updateMarkers(map, planetEntries, date);
   }
 
@@ -3173,27 +3142,9 @@ function initMap() {
     if (e.layer === dayMaskGroup) _setDayMode(false);
   });
 
-  // Sync all terminator layers on every time change.
   TimeState.subscribe((date) => {
-    const ss = computeSubsolarPoint(date);
+    placeSunMarker(date);
 
-    const sunVis = buildSunOpts(map.getZoom(), ss.lat);
-    placeWrappedLumBody(
-      ss.lat,
-      ss.lng,
-      sunVis.coreOpts,
-      sunVis.glowSpec,
-      sunVis.diskHtml,
-      subsolarGroup,
-      _t('map.celestial.sun'),
-      onSunLeftClick,
-      onSunContextMenu,
-      null,
-      'sun',
-      1
-    );
-
-    // Sun visibility-range — bold 0° boundary + golden fill.
     rebuildSunVis(date);
 
     // refreshTimeMasks also re-renders the moonlight mask, so it tracks time even when the day mask
@@ -3249,6 +3200,36 @@ function initMap() {
     lpLayer.setUrl(`${LORENZ_BASE}${yr}/tile_{z}_{x}_{y}.png`);
   });
 
+  // A 256px tile of the atlas for the globe, cut from the 1024px picture two levels up. Pictures
+  // are cached because sixteen tiles share one; a missing one counts as unlit ground.
+  const LP_PICTURES_KEPT = 24;
+  const _lpPictures = new Map();
+
+  function lpGlobeTile({ x, y, z }) {
+    const url = L.Util.template(lpLayer._url, { z: z - 2, x: x >> 2, y: y >> 2 });
+    if (!_lpPictures.has(url)) {
+      if (_lpPictures.size >= LP_PICTURES_KEPT) _lpPictures.delete(_lpPictures.keys().next().value);
+      _lpPictures.set(
+        url,
+        new Promise((resolve) => {
+          const img = new Image();
+          img.crossOrigin = 'anonymous';
+          img.onload = () => resolve(img);
+          img.onerror = () => resolve(null);
+          img.src = url;
+        })
+      );
+    }
+    return _lpPictures.get(url).then((img) => {
+      const tile = document.createElement('canvas');
+      tile.width = tile.height = 256;
+      const ctx = tile.getContext('2d');
+      ctx.fillRect(0, 0, 256, 256);
+      if (img) ctx.drawImage(img, (x & 3) * 256, (y & 3) * 256, 256, 256, 0, 0, 256, 256);
+      return tile;
+    });
+  }
+
   // One row per basemap, feeding the layer control and the permalink; the first row is the default.
   // `applyBasemapOverlays` dispatches on the display name, so the control's labels MUST come from
   // this table.
@@ -3258,6 +3239,27 @@ function initMap() {
     { token: 'esri', name: 'Esri Dark Gray Canvas', layer: baseEsriDarkGroup },
     { token: 'openfreemap', name: 'OpenFreeMap Dark', layer: baseOpenFreeMapDark },
   ];
+
+  const LocateControl = L.Control.extend({
+    options: { position: 'topright' },
+    onAdd: function () {
+      const box = L.DomUtil.create('div', 'locate-control layer-toggle-control');
+      const btn = L.DomUtil.create('button', 'layer-btn geo-locate-btn', box);
+      btn.type = 'button';
+      btn.dataset.i18nAria = 'sidebar.locate';
+      btn.dataset.i18nTitle = 'sidebar.locate';
+      btn.setAttribute('aria-label', I18n.t('sidebar.locate'));
+      btn.dataset.tip = I18n.t('sidebar.locate');
+      btn.innerHTML =
+        '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" ' +
+        'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+        '<polygon points="3 11 22 2 13 21 11 13 3 11"/></svg>';
+      btn.addEventListener('click', () => Sidebar.locate(btn));
+      L.DomEvent.disableClickPropagation(box);
+      return box;
+    },
+  });
+  new LocateControl().addTo(map);
 
   const layerControl = L.control
     .layers(Object.fromEntries(BASEMAPS.map((b) => [b.name, b.layer])), null, { position: 'topright' })
@@ -3294,16 +3296,13 @@ function initMap() {
 
     // Leaflet never re-localizes its zoom titles, so re-apply on every locale change.
     function applyZoomTips() {
-      const tt = (k) => (typeof I18n !== 'undefined' ? I18n.t(k) : k);
-      const inBtn = container.querySelector('.leaflet-control-zoom-in');
-      const outBtn = container.querySelector('.leaflet-control-zoom-out');
-      if (inBtn) {
-        inBtn.dataset.tip = tt('map.zoom_in');
-        inBtn.removeAttribute('title');
-      }
-      if (outBtn) {
-        outBtn.dataset.tip = tt('map.zoom_out');
-        outBtn.removeAttribute('title');
+      for (const dir of ['in', 'out']) {
+        const btn = container.querySelector('.leaflet-control-zoom-' + dir);
+        if (!btn) continue;
+        const label = I18n.t('map.zoom_' + dir);
+        btn.dataset.tip = label;
+        btn.setAttribute('aria-label', label);
+        btn.removeAttribute('title');
       }
     }
     applyZoomTips();
@@ -3389,8 +3388,9 @@ function initMap() {
     return el;
   }
 
+  const _layerList = layerControl.getContainer().querySelector('.leaflet-control-layers-list');
   (function () {
-    const list = layerControl.getContainer().querySelector('.leaflet-control-layers-list');
+    const list = _layerList;
     if (!list) return;
     const _t =
       typeof I18n !== 'undefined'
@@ -3542,8 +3542,9 @@ function initMap() {
         items[i].textContent = o.labelFn ? o.labelFn() : I18n.t(o.key);
       }
 
-      // Refresh section titles (basemap title lives outside _overlaySection)
-      const list = layerControl.getContainer().querySelector('.leaflet-control-layers-list');
+      // Refresh section titles (basemap title lives outside _overlaySection). The list is held by
+      // reference: on a phone it stands in the sheet, outside its control.
+      const list = _layerList;
       if (list) {
         for (const el of list.querySelectorAll('.layer-section-title[data-i18n-key]')) {
           el.textContent = I18n.t(el.dataset.i18nKey);
@@ -3599,6 +3600,19 @@ function initMap() {
 
   const _conflictStash = new Map();
   let _enforcingConflicts = false;
+
+  // The Planets & Comets list serves the planets layer and the Moon layer (lunar phases). Call
+  // after either one goes on or off; the panel closes once both are off.
+  function syncPlanetEventList(on) {
+    if (typeof Sidebar === 'undefined' || typeof PlanetEvents === 'undefined' || typeof AppState === 'undefined')
+      return;
+    if (on) {
+      Sidebar.onLayerToggle('planet-events', true);
+      PlanetEvents.ready(() => Sidebar.showPlanetEventList(PlanetEvents.makeListController(), null));
+    } else if (!AppState.isLayerOn('planets') && !AppState.isLayerOn('moon')) {
+      Sidebar.onLayerToggle('planet-events', false);
+    }
+  }
 
   function _isLayerActive(key) {
     if (key === 'eclipse')
@@ -3715,8 +3729,16 @@ function initMap() {
     btn.setAttribute('aria-label', opts.ariaLabel || opts.title);
     btn.setAttribute('aria-pressed', 'false');
     btn.innerHTML = '<span class="layer-icon" aria-hidden="true">' + (opts.iconHtml || '') + '</span>';
+
+    // A button that steps through several modes shows, on the phone sheet, one pip for each.
+    for (let i = 0, pips = null; i < (opts.steps || 0); i++) {
+      pips = pips || L.DomUtil.create('span', 'layer-pips', btn);
+      L.DomUtil.create('i', '', pips);
+    }
     return btn;
   }
+
+  const SKY_MODES = ['stars', 'iau', 'cn'];
 
   // SVG icons in a 40-unit viewBox scaled by CSS; currentColor themes them. Each icon is shifted so
   // the midpoint of its ink-box centre and ink centroid sits on y=20.
@@ -3818,11 +3840,7 @@ function initMap() {
             if (map.hasLayer(moonEntry.contourLayer)) map.removeLayer(moonEntry.contourLayer);
             if (activeContourLayer === moonEntry.contourLayer) activeContourLayer = null;
 
-            // The Planets & Comets list rides either layer; only release the moon's
-            // claim on it when the planets layer isn't still holding the panel open.
-            if (typeof Sidebar !== 'undefined' && !(typeof AppState !== 'undefined' && AppState.isLayerOn('planets'))) {
-              Sidebar.onLayerToggle('planet-events', false);
-            }
+            syncPlanetEventList(false);
           } else {
             // Marker only; the contour is opt-in via a click on the Moon marker (activateBodyMode).
             map.addLayer(moonEntry.markerLayer);
@@ -3831,14 +3849,7 @@ function initMap() {
             // OFF to ON: reset glow so moonlight (or daylight if the Sun is on) returns.
             if (!_conflictStash.has('eclipse-masks')) _glowExplicitlyOn = true;
 
-            // Open the shared left-panel list (it also holds lunar phases); harmless if the planets
-            // layer already opened it.
-            if (typeof Sidebar !== 'undefined' && typeof PlanetEvents !== 'undefined') {
-              Sidebar.onLayerToggle('planet-events', true);
-              PlanetEvents.ready(function () {
-                Sidebar.showPlanetEventList(PlanetEvents.makeListController(), null);
-              });
-            }
+            syncPlanetEventList(true);
           }
 
           // refreshCelestialOverlays() centrally manages moonMaskGroup
@@ -3870,10 +3881,7 @@ function initMap() {
           if (typeof Asteroids !== 'undefined') Asteroids.removeFrom(map);
           if (typeof Comet !== 'undefined') Comet.removeFrom(map);
 
-          // Keep the shared Planets & Comets list open while the moon layer still holds it.
-          if (typeof Sidebar !== 'undefined' && !(typeof AppState !== 'undefined' && AppState.isLayerOn('moon'))) {
-            Sidebar.onLayerToggle('planet-events', false);
-          }
+          syncPlanetEventList(false);
         } else {
           for (var j = 0; j < planetsOnlyEntries.length; j++) {
             if (!map.hasLayer(planetsOnlyEntries[j].markerLayer)) map.addLayer(planetsOnlyEntries[j].markerLayer);
@@ -3881,13 +3889,7 @@ function initMap() {
           Planets.updateMarkers(map, planetEntries, TimeState.current);
           if (typeof Asteroids !== 'undefined') Asteroids.addTo(map);
           if (typeof Comet !== 'undefined') Comet.addTo(map);
-
-          if (typeof Sidebar !== 'undefined' && typeof PlanetEvents !== 'undefined') {
-            Sidebar.onLayerToggle('planet-events', true);
-            PlanetEvents.ready(function () {
-              Sidebar.showPlanetEventList(PlanetEvents.makeListController(), null);
-            });
-          }
+          syncPlanetEventList(true);
         }
         refreshCelestialOverlays();
       });
@@ -3897,6 +3899,7 @@ function initMap() {
         id: 'cloud',
         title: _t('layer.clouds'),
         iconHtml: SVG_CLOUD,
+        steps: CloudClim.SOURCES.length,
       }));
       L.DomEvent.on(cloudBtn, 'click', function (e) {
         L.DomEvent.preventDefault(e);
@@ -3922,6 +3925,7 @@ function initMap() {
           id: 'eclipse',
           title: _t('layer.eclipse'),
           iconHtml: SVG_ECLIPSE,
+          steps: eclipseCtl.shadowModes.length,
         }));
         L.DomEvent.on(eclipseBtn, 'click', function (e) {
           L.DomEvent.preventDefault(e);
@@ -3951,6 +3955,7 @@ function initMap() {
         id: 'sky',
         title: _t('layer.stars'),
         iconHtml: SVG_SKY,
+        steps: SKY_MODES.length,
       }));
       skyBtn.dataset.skyState = 'off';
       L.DomEvent.on(skyBtn, 'click', function (e) {
@@ -4087,6 +4092,12 @@ function initMap() {
     _syncLayerOverflow: function () {
       const btns = this._orderedBtns;
       if (!btns || !this._moreBtn) return;
+
+      // On a phone every button stands in the sheet, where there is room for its name.
+      if (typeof Sheet !== 'undefined' && Sheet.isOn()) {
+        btns.forEach((btn) => Sheet.layerHost().appendChild(btn));
+        return;
+      }
       const more = this._moreBtn,
         rail = this._rail,
         panel = this._overflowPanel;
@@ -4096,7 +4107,7 @@ function initMap() {
       // Constant reserve for the right-hand group with the search at its minimum width, so the icon
       // count never depends on the live search width. Overflow only occurs while the zoom control
       // is hidden, so the reserve omits it.
-      const RIGHT_RESERVE = 135;
+      const RIGHT_RESERVE = 233;
       const railLeft = root.getBoundingClientRect().left;
       const GUTTER = 12;
       const BTN = (btns[0] && btns[0].offsetWidth) || 40;
@@ -4147,6 +4158,12 @@ function initMap() {
       function setPressed(btn, on) {
         if (btn) btn.setAttribute('aria-pressed', String(!!on));
       }
+
+      // Lights the pip of the mode in use; -1 lights none.
+      function setPips(btn, at) {
+        if (btn) btn.querySelectorAll('.layer-pips i').forEach((pip, i) => pip.classList.toggle('is-on', i === at));
+      }
+
       setPressed(this._twBtn, map.hasLayer(twilightGroup));
       const cloudOn = map.hasLayer(cloudsCtl.layer);
       setPressed(this._cloudBtn, cloudOn);
@@ -4170,6 +4187,14 @@ function initMap() {
       }
       if (this._moonBtn && moonEntry) {
         setPressed(this._moonBtn, map.hasLayer(moonEntry.markerLayer));
+      }
+      setPips(this._skyBtn, SKY_MODES.indexOf(this._skyBtn && this._skyBtn.dataset.skyState));
+      setPips(this._cloudBtn, cloudOn ? CloudClim.SOURCES.findIndex((s) => s.id === cloudsCtl.climSource()) : -1);
+      if (eclipseCtl) {
+        setPips(
+          this._eclipseBtn,
+          eclipseCtl.shadowModes.indexOf(this._eclipseBtn && this._eclipseBtn.dataset.eclipseState)
+        );
       }
       _syncOverlayCheckboxes();
 
@@ -4196,9 +4221,7 @@ function initMap() {
         more: 'layer.more',
       };
 
-      var container = this._container || this.getContainer();
-      if (!container) return;
-      var btns = container.querySelectorAll('.layer-btn');
+      var btns = this._orderedBtns.concat(this._moreBtn);
       for (var i = 0; i < btns.length; i++) {
         var key = titleMap[btns[i].dataset.layer];
         if (key) {
@@ -4223,8 +4246,8 @@ function initMap() {
       toggleCtrl._refreshI18n();
     });
     I18n.subscribe(function () {
-      // The grids memoize on (view|time|locale), so these update() calls rebuild with the new
-      // labels. Off layers pick up the locale on their next rebuild.
+      // The grids memoize on (view|time|dictionary), so these update() calls rebuild with the new
+      // labels. Off layers pick up the language on their next rebuild.
       if (Ecliptic.isOn()) Ecliptic.update(TimeState.current);
       if (typeof LunarPath !== 'undefined' && LunarPath.isOn()) LunarPath.update(TimeState.current);
       if (typeof GalacticEquator !== 'undefined' && GalacticEquator.isOn()) GalacticEquator.update(TimeState.current);
@@ -4236,13 +4259,26 @@ function initMap() {
     // Body name labels are HTML inside Leaflet panes and stay stale until the marker is rebuilt
     // (the name getters never re-read), so re-run the marker pass on locale change.
     I18n.subscribe(function () {
+      placeSunMarker(TimeState.current || new Date());
       if (typeof Planets !== 'undefined' && Planets.updateMarkers) {
         Planets.updateMarkers(map, planetEntries, TimeState.current || new Date());
       }
     });
   }
 
+  // Star-map mode. Sky starts after a permalink is applied, so the link's mode waits here for it.
+  let _skyWanted = null;
+  let _skyStarted = false;
+
   if (typeof AppState !== 'undefined') {
+    AppState.registerParam('stars', {
+      get: function () {
+        return _skyStarted ? Sky.getMode() : _skyWanted;
+      },
+      set: function (v) {
+        if (['off', 'stars', 'iau', 'cn'].indexOf(v) !== -1) _skyWanted = v;
+      },
+    });
     AppState.registerLayer('twilight', {
       isOn: function () {
         return map.hasLayer(twilightGroup);
@@ -4305,6 +4341,7 @@ function initMap() {
         for (var i = 0; i < planetsOnlyEntries.length; i++) {
           on ? map.addLayer(planetsOnlyEntries[i].markerLayer) : map.removeLayer(planetsOnlyEntries[i].markerLayer);
         }
+        Planets.updateMarkers(map, planetEntries, TimeState.current); // markers are built only while on the map
         if (typeof Asteroids !== 'undefined') {
           if (on) Asteroids.addTo(map);
           else Asteroids.removeFrom(map);
@@ -4313,18 +4350,7 @@ function initMap() {
           if (on) Comet.addTo(map);
           else Comet.removeFrom(map);
         }
-
-        // Keep the left-panel planetary-events list in step on permalink restore.
-        if (typeof Sidebar !== 'undefined') {
-          if (on && typeof PlanetEvents !== 'undefined') {
-            Sidebar.onLayerToggle('planet-events', true);
-            PlanetEvents.ready(function () {
-              Sidebar.showPlanetEventList(PlanetEvents.makeListController(), null);
-            });
-          } else if (!on) {
-            Sidebar.onLayerToggle('planet-events', false);
-          }
-        }
+        syncPlanetEventList(on);
       },
     });
     if (moonEntry) {
@@ -4334,6 +4360,8 @@ function initMap() {
         },
         setOn: function (on) {
           on ? map.addLayer(moonEntry.markerLayer) : map.removeLayer(moonEntry.markerLayer);
+          Planets.updateMarkers(map, planetEntries, TimeState.current);
+          syncPlanetEventList(on);
         },
       });
     }
@@ -4507,6 +4535,87 @@ function initMap() {
     });
   }
 
+  // Read-only view of this module's state for the globe: what is on, where, and in which colours.
+  function globeSource() {
+    const bandsOf = (styles) => styles.map((s) => ({ alt: s.altThreshold, color: s.fillColor, alpha: s.fillOpacity }));
+    const opposite = (p) => ({ lat: -p.lat, lng: p.lng + 180 });
+
+    return {
+      bodies: () => _bodyCanvas._bodies,
+
+      // Pictures of a body for its sub-point and for the sky behind the globe; null for satellites,
+      // which would merge with their planet out there.
+      bodyArt: (id, date, lat) => {
+        const zoom = map.getZoom();
+        if (id !== 'sun') return Planets.globeArt(id, date, zoom, lat);
+        const px = Math.round(Math.max(Lum.params.sunMinDiskPx, Lum.footprintPx(zoom, SUN_FOOTPRINT_KM, lat)));
+        const src = px > 120 ? 'img/sun-xlarge.svg' : 'img/sun-large.svg';
+        const html = '<img src="' + src + '" width="' + px + '" height="' + px + '" style="display:block">';
+        return { icon: { html, size: px }, sky: { mag: SUN_MAG, name: null, disk: null } };
+      },
+
+      grids: () => ({
+        ecliptic: Ecliptic.isOn(),
+        equator: CelestialEquator.isOn(),
+        lunarPath: typeof LunarPath !== 'undefined' && LunarPath.isOn(),
+        galactic: typeof GalacticEquator !== 'undefined' && GalacticEquator.isOn(),
+      }),
+
+      veils: (date) => {
+        const out = { day: null, moon: null };
+        if (dayMaskGroup._map) {
+          const h = sunHorizonDeg(date);
+          out.day = Object.assign(opposite(antiSunPoint(date)), {
+            bands: bandsOf(_withHorizon(dayMaskStyles, h)),
+            brighten: bandsOf(_withHorizon(dayBrightenStyles, h)),
+          });
+        }
+        if (moonMaskGroup._map) {
+          const styles = moonVeilStyles(date);
+          if (styles.length) out.moon = Object.assign(opposite(antiMoonPoint(date)), { bands: bandsOf(styles) });
+        }
+        return out;
+      },
+
+      ranges: (date) => {
+        const out = [];
+        for (const [group, spec] of _visRangeSpecs) {
+          if (group._map) out.push(Object.assign({ weight: 3, opacity: 0.85 }, spec));
+        }
+        const lunar = typeof Eclipse !== 'undefined' && Eclipse.liveLunarRange(date);
+        if (lunar) out.push(lunar);
+        return out;
+      },
+
+      // The tiled layer over the basemap: light pollution or clouds, never both.
+      overlayTiles: () => {
+        if (!map.hasLayer(lpLayer)) return cloudsCtl.globeTiles();
+        const { opacity, maxNativeZoom } = lpLayer.options;
+        return { kind: 'lp', key: String(lpYear), opacity, onTop: false, maxLevel: maxNativeZoom, tile: lpGlobeTile };
+      },
+
+      // Layers that are one latitude-longitude picture each.
+      overlayPictures: () => ({ aurora: Aurora.globePicture(), forecast: cloudsCtl.globePicture() }),
+
+      // Raster layers of the chosen basemap; OpenFreeMap is vector-only, so it falls back to the
+      // default one.
+      basemap: () => {
+        const active = BASEMAPS.find((b) => map.hasLayer(b.layer));
+        const rasters = (b) =>
+          (b.layer.getLayers ? b.layer.getLayers() : [b.layer]).filter((l) => l instanceof L.TileLayer);
+        const pick = active && rasters(active).length ? active : BASEMAPS[0];
+        const [base, labels] = rasters(pick);
+        return {
+          key: pick.token,
+          base,
+          labels,
+          baseTint: pick.token === 'stadia' ? '#808080' : null,
+          labelTint: pick.token === 'carto' ? '#2a3340' : null,
+        };
+      },
+    };
+  }
+
   // Observer.init() owns click/dblclick/contextmenu and the marker. The click handler below defers
   // to a microtask so observer.js has already set window._observerSkipped (star click consumed) by
   // the time it reads it.
@@ -4532,11 +4641,13 @@ function initMap() {
   if (typeof Sky !== 'undefined') {
     Sky.init(map)
       .then(async () => {
-        // Stars default on, but this promise settles after AppState.applyFromURL, and the permalink
-        // may have opened a layer that excludes them; the default yields to it.
+        // This promise settles after AppState.applyFromURL: use the link's mode, else stars on.
+        // A layer the link opened that excludes the stars wins over both.
         const skyExcluded = _isLayerActive('lp') || _isLayerActive('clouds');
-        const skyMode = skyExcluded ? 'off' : 'iau';
+        const skyMode = skyExcluded ? 'off' : _skyWanted || 'iau';
         await Sky.setMode(skyMode, { skipAnim: true });
+        _skyStarted = true;
+        if (typeof AppState !== 'undefined') AppState.touch();
 
         // The Sun layer toggle can race with Sky.init, so re-apply day mode to pick up the latest
         // body.day-mask-active state.
@@ -4552,13 +4663,16 @@ function initMap() {
         if (typeof Asterism !== 'undefined') {
           Asterism.init(map)
             .then(() => {
-              if (!skyExcluded) Asterism.show();
+              if (Sky.getMode() !== 'off') Asterism.show();
             })
             .catch((err) => console.error('[asterism] init failed:', err));
         }
       })
       .catch((err) => console.error('[sky] init failed:', err));
   }
+
+  if (typeof Globe !== 'undefined') Globe.init(map, globeSource());
+  if (typeof Sheet !== 'undefined') Sheet.attach(map);
 
   // Debug handle on the Leaflet map for DevTools.
   window.__map = map;

@@ -4,7 +4,15 @@
     <base href="/SubstellarAtlas/">
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#242628" />
     <title>SubstellarAtlas</title>
+
+    <!-- Painted before any stylesheet arrives, so the page never starts out white. -->
+    <style>
+      html {
+        background: #1a1f24;
+      }
+    </style>
     <meta
       name="description"
       content="An open-source interactive visualization that projects the night sky onto Earth."
@@ -19,6 +27,8 @@
     <meta property="og:image" content="https://Higashimado.github.io/SubstellarAtlas/img/mark.svg" />
     <meta name="twitter:card" content="summary" />
     <link rel="icon" type="image/svg+xml" href="img/mark.svg" />
+    <link rel="apple-touch-icon" href="img/icon-192.png" />
+    <link rel="manifest" href="manifest.webmanifest" />
 
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.min.css" />
 
@@ -56,6 +66,7 @@
         >
       </div>
       <a
+        id="github-link"
         class="attr-github"
         href="https://github.com/Higashimado/SubstellarAtlas"
         target="_blank"
@@ -249,6 +260,7 @@
               aria-haspopup="listbox"
               aria-expanded="false"
               aria-label="时区"
+              data-i18n-aria="time.timezone"
             >
               <span class="rail-tz-label" id="tc-tz-label">UTC</span>
             </span>
@@ -268,6 +280,7 @@
           aria-valuemax="24"
           aria-valuenow="0"
           aria-label="时刻"
+          data-i18n-aria="time.of_day"
         >
           <div class="scale-wash"></div>
           <div class="scale-daylight"></div>
@@ -319,16 +332,17 @@
                 aria-haspopup="listbox"
                 aria-expanded="false"
                 aria-label="语言"
+                data-i18n-aria="time.language"
               >
                 <span class="rail-lang-label" id="tc-lang-label">中文</span>
               </span>
             </div>
           </div>
           <div class="rail-row2">
-            <button class="rail-jump" data-jump="-1y">-1y</button>
-            <button class="rail-jump" data-jump="-1m">-1m</button>
-            <button class="rail-jump" data-jump="-1d">-1d</button>
-            <button class="rail-jump" data-jump="-1h">-1h</button>
+            <button class="rail-jump" data-jump="-1y">−1y</button>
+            <button class="rail-jump" data-jump="-1m">−1m</button>
+            <button class="rail-jump" data-jump="-1d">−1d</button>
+            <button class="rail-jump" data-jump="-1h">−1h</button>
             <button class="rail-jump rail-jump-now" data-jump="now" id="tc-now" data-i18n="time.now">Now</button>
             <button class="rail-jump" data-jump="+1h">+1h</button>
             <button class="rail-jump" data-jump="+1d">+1d</button>
@@ -337,11 +351,7 @@
           </div>
         </div>
 
-        <!-- Zero-height flex breaks for narrow screens: timeline and jump row each get a line. -->
-        <i class="rail-break-row1" aria-hidden="true"></i>
-        <i class="rail-break" aria-hidden="true"></i>
-
-        <!-- Drawer handle for narrow screens; hidden on wide screens by CSS. -->
+        <!-- Opens the rest of the bar on narrow screens; hidden on wide screens by CSS. -->
         <button
           class="rail-handle"
           id="tc-handle"
@@ -447,12 +457,15 @@
     <script src="js/cloud-forecast-popup.js?v=1"></script>
     <script src="js/lp-popup.js?v=1"></script>
     <script src="js/aurora-popup.js?v=1"></script>
+    <script src="js/flux-plot.js?v=1"></script>
+    <script src="js/meteor-popup.js?v=1"></script>
     <script src="js/hit-widths.js?v=1"></script>
     <script src="js/geo-utils.js?v=1"></script>
     <script src="js/places.js?v=1"></script>
     <script src="js/celestial-search.js?v=1"></script>
     <script src="js/eclipse-glyph.js?v=1"></script>
     <script src="js/sidebar.js?v=1"></script>
+    <script src="js/sheet.js?v=1"></script>
     <script src="js/bessel-runtime.js?v=1"></script>
     <script src="js/eclipse-shadow-fill.js?v=1"></script>
     <script src="js/eclipse.js?v=1"></script>
@@ -482,6 +495,8 @@
     <script src="js/meteor.js?v=1"></script>
     <script src="js/state.js?v=1"></script>
     <script src="js/label-collider.js?v=1"></script>
+    <script src="js/globe-backdrop.js?v=1"></script>
+    <script src="js/globe.js?v=1"></script>
     <script src="js/map.js?v=1"></script>
     <script src="js/app.js?v=1"></script>
   </body>

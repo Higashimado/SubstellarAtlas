@@ -54,15 +54,13 @@ const AppState = (() => {
     _emitParam(p, 'base');
     _emitParam(p, 'cloud');
 
-    if (typeof Sky !== 'undefined') {
-      const m = Sky.getMode();
-      if (m !== 'off') p.set('stars', m);
-    }
+    _emitParam(p, 'stars');
 
     const on = Object.keys(_layers).filter((k) => _layers[k].isOn());
     if (on.length) p.set('layers', on.join(','));
 
     _emitParam(p, 'traj');
+    _emitParam(p, 'ev');
 
     // The compass lock flag c travels as the third field of obs (obs=lat,lng,1).
     if (window.currentObserverLatLng) {
@@ -77,8 +75,14 @@ const AppState = (() => {
     _emitParam(p, 'pev');
 
     _emitParam(p, 'panel');
+    _emitParam(p, 'globe');
 
     return p;
+  }
+
+  // Whether (lat, lng) lies on the map, whose longitudes run from −200° to +520°.
+  function _isMapPoint(lat, lng) {
+    return Math.abs(lat) <= 90 && lng >= -200 && lng <= 520;
   }
 
   function applyFromURL() {
@@ -101,18 +105,17 @@ const AppState = (() => {
     const v = p.get('v');
     if (v && map) {
       const parts = v.split(',').map(Number);
-      const lat = parts[0];
-      const lng = parts[1];
       const z = parts[2];
-      if (!isNaN(lat) && !isNaN(lng)) {
-        map.setView([lat, lng], isNaN(z) ? map.getZoom() : z);
+
+      // No animation: one started in a background tab stays unfinished until the tab is shown.
+      if (_isMapPoint(parts[0], parts[1])) {
+        map.setView([parts[0], parts[1]], isNaN(z) ? map.getZoom() : z, { animate: false });
       }
     }
 
     const t = parseFloat(p.get('t')); // MUST be parseFloat: t carries milliseconds
-    if (!isNaN(t) && typeof TimeState !== 'undefined') {
-      TimeState.setTime(new Date(Math.round(t * 1000))); // rounds away float multiplication drift
-    }
+    const when = new Date(Math.round(t * 1000)); // rounds away float multiplication drift
+    if (!isNaN(when.getTime()) && typeof TimeState !== 'undefined') TimeState.setTime(when);
 
     const tz = p.get('tz');
     if (tz && typeof TimeState !== 'undefined' && TimeState.setTimezone) {
@@ -142,18 +145,12 @@ const AppState = (() => {
       }
     }
 
-    const stars = p.get('stars');
-    if (stars && typeof Sky !== 'undefined') {
-      Sky.setMode(stars);
-      if (typeof Asterism !== 'undefined') {
-        if (stars === 'off') Asterism.hide();
-        else Asterism.show();
-      }
+    // Apply after view, time and layers: trajectories anchor to the permalink instant, and the
+    // selected eclipse needs its layer.
+    for (const key of ['stars', 'traj', 'ev']) {
+      const val = p.get(key);
+      if (val && _params[key] && _params[key].set) _params[key].set(val);
     }
-
-    // Apply after view and time so trajectories anchor to the permalink instant.
-    const traj = p.get('traj');
-    if (traj && _params['traj'] && _params['traj'].set) _params['traj'].set(traj);
 
     // obs MUST precede the compass flag (the compass attaches to the observer marker) and panel.
     // The optional third field is the compass lock: obs=lat,lng[,1]; standalone c=1 also works.
@@ -162,7 +159,7 @@ const AppState = (() => {
       const parts = obs.split(',');
       const oLat = Number(parts[0]);
       const oLng = Number(parts[1]);
-      if (!isNaN(oLat) && !isNaN(oLng) && typeof window.enterLocationMode === 'function') {
+      if (_isMapPoint(oLat, oLng) && typeof window.enterLocationMode === 'function') {
         window.enterLocationMode(oLat, oLng);
       }
       if (parts[2] === '1' && _params['c'] && _params['c'].set) _params['c'].set('1');
@@ -172,6 +169,10 @@ const AppState = (() => {
 
     const panel = p.get('panel');
     if (panel && _params['panel'] && _params['panel'].set) _params['panel'].set(panel);
+
+    // Last: the globe opens on the view the steps above have set.
+    const globe = p.get('globe');
+    if (globe && _params['globe'] && _params['globe'].set) _params['globe'].set(globe);
   }
 
   function _basePath() {

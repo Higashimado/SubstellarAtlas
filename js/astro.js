@@ -6,8 +6,8 @@
  */
 
 // Sgr A* coordinates (J2000): RA = 17h45m40s, Dec = -29.0078°
-const SGR_A_RA = 17 + 45 / 60 + 40 / 3600; // hours
-const SGR_A_DEC = -29.0078; // degrees
+const SGR_A_RA = 17 + 45 / 60 + 40 / 3600; // hours, J2000
+const SGR_A_DEC = -29.0078; // degrees, J2000
 
 // Observer's local-mean-time midnight (longitude-based, not the app timezone).
 // MUST equal observerMidnightMs in js/observer.js.
@@ -470,6 +470,7 @@ function getGalacticCoreCurve(lat, lng, date) {
 
   const points = [];
   const observer = new Astronomy.Observer(lat, lng, 0);
+  const [coreRa, coreDec] = GeoUtils.ofDate(SGR_A_RA * 15, SGR_A_DEC, GeoUtils.skyFrame(date));
 
   for (let i = 0; i <= 96; i++) {
     const t = new Date(startMs + i * 15 * 60000);
@@ -477,7 +478,7 @@ function getGalacticCoreCurve(lat, lng, date) {
     let altitude = NaN;
     try {
       const astroTime = Astronomy.MakeTime(t);
-      const hor = Astronomy.Horizon(astroTime, observer, SGR_A_RA, SGR_A_DEC, 'normal');
+      const hor = Astronomy.Horizon(astroTime, observer, coreRa / 15, coreDec, 'normal');
       altitude = hor.altitude;
     } catch (e) {
       altitude = NaN;

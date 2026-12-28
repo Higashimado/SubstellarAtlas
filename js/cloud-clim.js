@@ -127,7 +127,8 @@ const CloudClim = (() => {
   }
 
   function paint(tile, bitmap, key) {
-    const ctx = tile.getContext('2d');
+    // Kept in memory: reading pixels back from the GPU would wait for its pending work.
+    const ctx = tile.getContext('2d', { willReadFrequently: true });
     ctx.drawImage(bitmap, 0, 0, tile.width, tile.height);
     const frame = ctx.getImageData(0, 0, tile.width, tile.height);
     const d = frame.data;

@@ -5,7 +5,7 @@
  */
 
 const DEG = Math.PI / 180;
-const SGR_A_RA_H = 17.761; // hours
+const SGR_A_RA_H = 17.761; // hours, J2000
 const SGR_A_DEC = -29.01; // degrees, J2000
 
 function julianDate(d) {
@@ -40,6 +40,17 @@ function objectAltitude(jd, lat, lng, raH, decDeg) {
   return Math.asin(sinAlt) / DEG;
 }
 
+// Sgr A* on the mean equator of date: [ra in hours, dec in degrees].
+// First-order precession, Meeus, Astronomical Algorithms, ch. 21.
+function coreOfDate(jd) {
+  const T = (jd - 2451545.0) / 36525;
+  const ra = SGR_A_RA_H * 15 * DEG;
+  const m = 1.2812323 * T;
+  const n = 0.556753 * T;
+  const raDeg = SGR_A_RA_H * 15 + m + n * Math.sin(ra) * Math.tan(SGR_A_DEC * DEG);
+  return [raDeg / 15, SGR_A_DEC + n * Math.cos(ra)];
+}
+
 function moonIllumFraction(jd) {
   const T = (jd - 2451545.0) / 36525;
   const D = (297.8501921 + 445267.1114034 * T) * DEG;
@@ -49,7 +60,7 @@ function moonIllumFraction(jd) {
   return (1 - Math.cos(i)) / 2;
 }
 
-function computeCell(lat, lng, baseJD) {
+function computeCell(lat, lng, baseJD, coreRa, coreDec) {
   const steps = 96;
   const stepDays = 1 / steps;
 
@@ -64,7 +75,7 @@ function computeCell(lat, lng, baseJD) {
     const sunAlt = sunAltitude(jd, lat, lng);
     if (sunAlt > -18) continue;
 
-    const coreAlt = objectAltitude(jd, lat, lng, SGR_A_RA_H, SGR_A_DEC);
+    const coreAlt = objectAltitude(jd, lat, lng, coreRa, coreDec);
     if (coreAlt < 10) continue;
 
     // Halve the weight when the Moon is more than 40% illuminated.
@@ -79,12 +90,13 @@ self.onmessage = function (e) {
   const { lat_min, lat_max, lng_min, lng_max, step, date_iso } = e.data;
   const baseDate = new Date(date_iso);
   const baseJD = julianDate(baseDate);
+  const [coreRa, coreDec] = coreOfDate(baseJD);
 
   const grid = [];
 
   for (let lat = lat_max; lat >= lat_min; lat -= step) {
     for (let lng = lng_min; lng < lng_max; lng += step) {
-      const hours = computeCell(lat, lng, baseJD);
+      const hours = computeCell(lat, lng, baseJD, coreRa, coreDec);
       grid.push({ lat, lng, hours });
     }
   }

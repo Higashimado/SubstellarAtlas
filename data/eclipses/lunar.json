@@ -6460,7 +6460,7 @@
     "totalDurSec": 2692,
     "partialDurSec": 12403,
     "penumbralDurSec": 20444,
-    "saros": null,
+    "saros": 122,
     "glyph": {
       "sd_primary": 0.004483,
       "rho_umbra": 0.012127,
@@ -6522,7 +6522,7 @@
     "totalDurSec": 2177,
     "partialDurSec": 11612,
     "penumbralDurSec": 18827,
-    "saros": null,
+    "saros": 127,
     "glyph": {
       "sd_primary": 0.004775,
       "rho_umbra": 0.013148,
@@ -6584,7 +6584,7 @@
     "totalDurSec": 4231,
     "partialDurSec": 13292,
     "penumbralDurSec": 21929,
-    "saros": null,
+    "saros": 132,
     "glyph": {
       "sd_primary": 0.0043,
       "rho_umbra": 0.011432,
@@ -6646,7 +6646,7 @@
     "totalDurSec": 5055,
     "partialDurSec": 12293,
     "penumbralDurSec": 18889,
-    "saros": null,
+    "saros": 137,
     "glyph": {
       "sd_primary": 0.004869,
       "rho_umbra": 0.013515,
@@ -6696,7 +6696,7 @@
     "totalDurSec": null,
     "partialDurSec": null,
     "penumbralDurSec": 16608,
-    "saros": null,
+    "saros": 142,
     "glyph": {
       "sd_primary": 0.004305,
       "rho_umbra": 0.011436,
@@ -6752,7 +6752,7 @@
     "totalDurSec": null,
     "partialDurSec": 3912,
     "penumbralDurSec": 15442,
-    "saros": null,
+    "saros": 147,
     "glyph": {
       "sd_primary": 0.00474,
       "rho_umbra": 0.013046,
@@ -6802,7 +6802,7 @@
     "totalDurSec": null,
     "partialDurSec": null,
     "penumbralDurSec": 15118,
-    "saros": null,
+    "saros": 114,
     "glyph": {
       "sd_primary": 0.00463,
       "rho_umbra": 0.012598,
@@ -6852,7 +6852,7 @@
     "totalDurSec": null,
     "partialDurSec": null,
     "penumbralDurSec": 16716,
-    "saros": null,
+    "saros": 119,
     "glyph": {
       "sd_primary": 0.004377,
       "rho_umbra": 0.011737,
@@ -6914,7 +6914,7 @@
     "totalDurSec": 4383,
     "partialDurSec": 12092,
     "penumbralDurSec": 18924,
-    "saros": null,
+    "saros": 124,
     "glyph": {
       "sd_primary": 0.004837,
       "rho_umbra": 0.013361,
@@ -6976,7 +6976,7 @@
     "totalDurSec": 5031,
     "partialDurSec": 13634,
     "penumbralDurSec": 22210,
-    "saros": null,
+    "saros": 129,
     "glyph": {
       "sd_primary": 0.004277,
       "rho_umbra": 0.011372,
@@ -7038,7 +7038,7 @@
     "totalDurSec": 4007,
     "partialDurSec": 11941,
     "penumbralDurSec": 18809,
-    "saros": null,
+    "saros": 134,
     "glyph": {
       "sd_primary": 0.004846,
       "rho_umbra": 0.013386,
@@ -7094,7 +7094,7 @@
     "totalDurSec": null,
     "partialDurSec": 12247,
     "penumbralDurSec": 20822,
-    "saros": null,
+    "saros": 139,
     "glyph": {
       "sd_primary": 0.004378,
       "rho_umbra": 0.01176,
@@ -7144,7 +7144,7 @@
     "totalDurSec": null,
     "partialDurSec": null,
     "penumbralDurSec": 14878,
-    "saros": null,
+    "saros": 144,
     "glyph": {
       "sd_primary": 0.00465,
       "rho_umbra": 0.012643,
@@ -7194,7 +7194,7 @@
     "totalDurSec": null,
     "partialDurSec": null,
     "penumbralDurSec": 9070,
-    "saros": null,
+    "saros": 111,
     "glyph": {
       "sd_primary": 0.004735,
       "rho_umbra": 0.013109,
@@ -7244,7 +7244,7 @@
     "totalDurSec": null,
     "partialDurSec": null,
     "penumbralDurSec": 12920,
-    "saros": null,
+    "saros": 149,
     "glyph": {
       "sd_primary": 0.004615,
       "rho_umbra": 0.012652,
@@ -7294,7 +7294,7 @@
     "totalDurSec": null,
     "partialDurSec": null,
     "penumbralDurSec": 15450,
-    "saros": null,
+    "saros": 116,
     "glyph": {
       "sd_primary": 0.004312,
       "rho_umbra": 0.011368,
@@ -7350,7 +7350,7 @@
     "totalDurSec": null,
     "partialDurSec": 10202,
     "penumbralDurSec": 17474,
-    "saros": null,
+    "saros": 121,
     "glyph": {
       "sd_primary": 0.004865,
       "rho_umbra": 0.013589,
@@ -7406,7 +7406,7 @@
     "totalDurSec": null,
     "partialDurSec": 12290,
     "penumbralDurSec": 21571,
-    "saros": null,
+    "saros": 126,
     "glyph": {
       "sd_primary": 0.004295,
       "rho_umbra": 0.01131,
@@ -7468,7 +7468,7 @@
     "totalDurSec": 5877,
     "partialDurSec": 12839,
     "penumbralDurSec": 19455,
-    "saros": null,
+    "saros": 131,
     "glyph": {
       "sd_primary": 0.004775,
       "rho_umbra": 0.013251,
@@ -7530,7 +7530,7 @@
     "totalDurSec": 5426,
     "partialDurSec": 13280,
     "penumbralDurSec": 21220,
-    "saros": null,
+    "saros": 136,
     "glyph": {
       "sd_primary": 0.004473,
       "rho_umbra": 0.011984,
@@ -7586,7 +7586,7 @@
     "totalDurSec": null,
     "partialDurSec": 5918,
     "penumbralDurSec": 16950,
-    "saros": null,
+    "saros": 141,
     "glyph": {
       "sd_primary": 0.004538,
       "rho_umbra": 0.012355,
@@ -7642,7 +7642,7 @@
     "totalDurSec": null,
     "partialDurSec": 6030,
     "penumbralDurSec": 16273,
-    "saros": null,
+    "saros": 146,
     "glyph": {
       "sd_primary": 0.004725,
       "rho_umbra": 0.01294,
@@ -7692,7 +7692,7 @@
     "totalDurSec": null,
     "partialDurSec": null,
     "penumbralDurSec": 15355,
-    "saros": null,
+    "saros": 113,
     "glyph": {
       "sd_primary": 0.00428,
       "rho_umbra": 0.011344,
@@ -7742,7 +7742,7 @@
     "totalDurSec": null,
     "partialDurSec": null,
     "penumbralDurSec": 13930,
-    "saros": null,
+    "saros": 118,
     "glyph": {
       "sd_primary": 0.004853,
       "rho_umbra": 0.013468,
@@ -7792,7 +7792,7 @@
     "totalDurSec": null,
     "partialDurSec": null,
     "penumbralDurSec": 2820,
-    "saros": null,
+    "saros": 156,
     "glyph": {
       "sd_primary": 0.004869,
       "rho_umbra": 0.013488,
@@ -7854,7 +7854,7 @@
     "totalDurSec": 1939,
     "partialDurSec": 12623,
     "penumbralDurSec": 21345,
-    "saros": null,
+    "saros": 123,
     "glyph": {
       "sd_primary": 0.004344,
       "rho_umbra": 0.011569,
@@ -7916,7 +7916,7 @@
     "totalDurSec": 3611,
     "partialDurSec": 12187,
     "penumbralDurSec": 19527,
-    "saros": null,
+    "saros": 128,
     "glyph": {
       "sd_primary": 0.004673,
       "rho_umbra": 0.012807,
@@ -7978,7 +7978,7 @@
     "totalDurSec": 4531,
     "partialDurSec": 12719,
     "penumbralDurSec": 20339,
-    "saros": null,
+    "saros": 133,
     "glyph": {
       "sd_primary": 0.004569,
       "rho_umbra": 0.012395,
@@ -8040,7 +8040,7 @@
     "totalDurSec": 3635,
     "partialDurSec": 12787,
     "penumbralDurSec": 20995,
-    "saros": null,
+    "saros": 138,
     "glyph": {
       "sd_primary": 0.004424,
       "rho_umbra": 0.011888,
@@ -8096,7 +8096,7 @@
     "totalDurSec": null,
     "partialDurSec": 2612,
     "penumbralDurSec": 14914,
-    "saros": null,
+    "saros": 143,
     "glyph": {
       "sd_primary": 0.004801,
       "rho_umbra": 0.01325,
@@ -8146,7 +8146,7 @@
     "totalDurSec": null,
     "partialDurSec": null,
     "penumbralDurSec": 15677,
-    "saros": null,
+    "saros": 148,
     "glyph": {
       "sd_primary": 0.004282,
       "rho_umbra": 0.01137,
@@ -8202,7 +8202,7 @@
     "totalDurSec": null,
     "partialDurSec": 2727,
     "penumbralDurSec": 14989,
-    "saros": null,
+    "saros": 115,
     "glyph": {
       "sd_primary": 0.004806,
       "rho_umbra": 0.013229,
@@ -8258,7 +8258,7 @@
     "totalDurSec": null,
     "partialDurSec": 4667,
     "penumbralDurSec": 17106,
-    "saros": null,
+    "saros": 120,
     "glyph": {
       "sd_primary": 0.004437,
       "rho_umbra": 0.011987,
@@ -8320,7 +8320,7 @@
     "totalDurSec": 4182,
     "partialDurSec": 12579,
     "penumbralDurSec": 20330,
-    "saros": null,
+    "saros": 125,
     "glyph": {
       "sd_primary": 0.004575,
       "rho_umbra": 0.012355,
@@ -8382,7 +8382,7 @@
     "totalDurSec": 5861,
     "partialDurSec": 13014,
     "penumbralDurSec": 19902,
-    "saros": null,
+    "saros": 130,
     "glyph": {
       "sd_primary": 0.004685,
       "rho_umbra": 0.012918,
@@ -8444,7 +8444,7 @@
     "totalDurSec": 3547,
     "partialDurSec": 12953,
     "penumbralDurSec": 21685,
-    "saros": null,
+    "saros": 135,
     "glyph": {
       "sd_primary": 0.004346,
       "rho_umbra": 0.011497,
@@ -8500,7 +8500,7 @@
     "totalDurSec": null,
     "partialDurSec": 10320,
     "penumbralDurSec": 17578,
-    "saros": null,
+    "saros": 140,
     "glyph": {
       "sd_primary": 0.004853,
       "rho_umbra": 0.013552,
@@ -8550,7 +8550,7 @@
     "totalDurSec": null,
     "partialDurSec": null,
     "penumbralDurSec": 17048,
-    "saros": null,
+    "saros": 145,
     "glyph": {
       "sd_primary": 0.004279,
       "rho_umbra": 0.011244,
@@ -8600,7 +8600,7 @@
     "totalDurSec": null,
     "partialDurSec": null,
     "penumbralDurSec": 12572,
-    "saros": null,
+    "saros": 112,
     "glyph": {
       "sd_primary": 0.004717,
       "rho_umbra": 0.013024,
@@ -8650,7 +8650,7 @@
     "totalDurSec": null,
     "partialDurSec": null,
     "penumbralDurSec": 9645,
-    "saros": null,
+    "saros": 150,
     "glyph": {
       "sd_primary": 0.004813,
       "rho_umbra": 0.013399,
@@ -8700,7 +8700,7 @@
     "totalDurSec": null,
     "partialDurSec": null,
     "penumbralDurSec": 13347,
-    "saros": null,
+    "saros": 117,
     "glyph": {
       "sd_primary": 0.004546,
       "rho_umbra": 0.012266,
@@ -8756,7 +8756,7 @@
     "totalDurSec": null,
     "partialDurSec": 11986,
     "penumbralDurSec": 20243,
-    "saros": null,
+    "saros": 122,
     "glyph": {
       "sd_primary": 0.004468,
       "rho_umbra": 0.012084,
@@ -8818,7 +8818,7 @@
     "totalDurSec": 1283,
     "partialDurSec": 11453,
     "penumbralDurSec": 18708,
-    "saros": null,
+    "saros": 127,
     "glyph": {
       "sd_primary": 0.004785,
       "rho_umbra": 0.013175,
@@ -8880,7 +8880,7 @@
     "totalDurSec": 5107,
     "partialDurSec": 13611,
     "penumbralDurSec": 22129,
-    "saros": null,
+    "saros": 132,
     "glyph": {
       "sd_primary": 0.004295,
       "rho_umbra": 0.011424,
@@ -8942,7 +8942,7 @@
     "totalDurSec": 5247,
     "partialDurSec": 12374,
     "penumbralDurSec": 18964,
-    "saros": null,
+    "saros": 137,
     "glyph": {
       "sd_primary": 0.004868,
       "rho_umbra": 0.013498,
@@ -8992,7 +8992,7 @@
     "totalDurSec": null,
     "partialDurSec": null,
     "penumbralDurSec": 17261,
-    "saros": null,
+    "saros": 142,
     "glyph": {
       "sd_primary": 0.004312,
       "rho_umbra": 0.011474,
@@ -9048,7 +9048,7 @@
     "totalDurSec": null,
     "partialDurSec": 4996,
     "penumbralDurSec": 15835,
-    "saros": null,
+    "saros": 147,
     "glyph": {
       "sd_primary": 0.004728,
       "rho_umbra": 0.012987,
@@ -9098,7 +9098,7 @@
     "totalDurSec": null,
     "partialDurSec": null,
     "penumbralDurSec": 14761,
-    "saros": null,
+    "saros": 114,
     "glyph": {
       "sd_primary": 0.004644,
       "rho_umbra": 0.012662,
@@ -9148,7 +9148,7 @@
     "totalDurSec": null,
     "partialDurSec": null,
     "penumbralDurSec": 15964,
-    "saros": null,
+    "saros": 119,
     "glyph": {
       "sd_primary": 0.004366,
       "rho_umbra": 0.011684,
@@ -9210,7 +9210,7 @@
     "totalDurSec": 4165,
     "partialDurSec": 12005,
     "penumbralDurSec": 18829,
-    "saros": null,
+    "saros": 124,
     "glyph": {
       "sd_primary": 0.004843,
       "rho_umbra": 0.013395,
@@ -9272,7 +9272,7 @@
     "totalDurSec": 3922,
     "partialDurSec": 13263,
     "penumbralDurSec": 22002,
-    "saros": null,
+    "saros": 129,
     "glyph": {
       "sd_primary": 0.004277,
       "rho_umbra": 0.011363,
@@ -9334,7 +9334,7 @@
     "totalDurSec": 4196,
     "partialDurSec": 12020,
     "penumbralDurSec": 18866,
-    "saros": null,
+    "saros": 134,
     "glyph": {
       "sd_primary": 0.00484,
       "rho_umbra": 0.013372,
@@ -9396,7 +9396,7 @@
     "totalDurSec": 3091,
     "partialDurSec": 12736,
     "penumbralDurSec": 21070,
-    "saros": null,
+    "saros": 139,
     "glyph": {
       "sd_primary": 0.00439,
       "rho_umbra": 0.011796,
@@ -9446,7 +9446,7 @@
     "totalDurSec": null,
     "partialDurSec": null,
     "penumbralDurSec": 15013,
-    "saros": null,
+    "saros": 144,
     "glyph": {
       "sd_primary": 0.004637,
       "rho_umbra": 0.012601,
@@ -9496,7 +9496,7 @@
     "totalDurSec": null,
     "partialDurSec": null,
     "penumbralDurSec": 7087,
-    "saros": null,
+    "saros": 111,
     "glyph": {
       "sd_primary": 0.004749,
       "rho_umbra": 0.013158,
@@ -9546,7 +9546,7 @@
     "totalDurSec": null,
     "partialDurSec": null,
     "penumbralDurSec": 13980,
-    "saros": null,
+    "saros": 149,
     "glyph": {
       "sd_primary": 0.00463,
       "rho_umbra": 0.012705,
@@ -9596,7 +9596,7 @@
     "totalDurSec": null,
     "partialDurSec": null,
     "penumbralDurSec": 15357,
-    "saros": null,
+    "saros": 116,
     "glyph": {
       "sd_primary": 0.004306,
       "rho_umbra": 0.011344,
@@ -9652,7 +9652,7 @@
     "totalDurSec": null,
     "partialDurSec": 9464,
     "penumbralDurSec": 17045,
-    "saros": null,
+    "saros": 121,
     "glyph": {
       "sd_primary": 0.004865,
       "rho_umbra": 0.013596,
@@ -9708,7 +9708,7 @@
     "totalDurSec": null,
     "partialDurSec": 12201,
     "penumbralDurSec": 21504,
-    "saros": null,
+    "saros": 126,
     "glyph": {
       "sd_primary": 0.0043,
       "rho_umbra": 0.011323,
@@ -9770,7 +9770,7 @@
     "totalDurSec": 6047,
     "partialDurSec": 12942,
     "penumbralDurSec": 19559,
-    "saros": null,
+    "saros": 131,
     "glyph": {
       "sd_primary": 0.004763,
       "rho_umbra": 0.013211,
@@ -9832,7 +9832,7 @@
     "totalDurSec": 5490,
     "partialDurSec": 13276,
     "penumbralDurSec": 21171,
-    "saros": null,
+    "saros": 136,
     "glyph": {
       "sd_primary": 0.004485,
       "rho_umbra": 0.012023,
@@ -9888,7 +9888,7 @@
     "totalDurSec": null,
     "partialDurSec": 7570,
     "penumbralDurSec": 17661,
-    "saros": null,
+    "saros": 141,
     "glyph": {
       "sd_primary": 0.004523,
       "rho_umbra": 0.012305,
@@ -9944,7 +9944,7 @@
     "totalDurSec": null,
     "partialDurSec": 6365,
     "penumbralDurSec": 16362,
-    "saros": null,
+    "saros": 146,
     "glyph": {
       "sd_primary": 0.004737,
       "rho_umbra": 0.012975,
@@ -9994,7 +9994,7 @@
     "totalDurSec": null,
     "partialDurSec": null,
     "penumbralDurSec": 14355,
-    "saros": null,
+    "saros": 113,
     "glyph": {
       "sd_primary": 0.004278,
       "rho_umbra": 0.01135,
@@ -10044,7 +10044,7 @@
     "totalDurSec": null,
     "partialDurSec": null,
     "penumbralDurSec": 13540,
-    "saros": null,
+    "saros": 118,
     "glyph": {
       "sd_primary": 0.004849,
       "rho_umbra": 0.013436,
@@ -10094,7 +10094,7 @@
     "totalDurSec": null,
     "partialDurSec": null,
     "penumbralDurSec": 4094,
-    "saros": null,
+    "saros": 156,
     "glyph": {
       "sd_primary": 0.004871,
       "rho_umbra": 0.013484,
@@ -10150,7 +10150,7 @@
     "totalDurSec": null,
     "partialDurSec": 12250,
     "penumbralDurSec": 21048,
-    "saros": null,
+    "saros": 123,
     "glyph": {
       "sd_primary": 0.004354,
       "rho_umbra": 0.011619,
@@ -10212,7 +10212,7 @@
     "totalDurSec": 2638,
     "partialDurSec": 11964,
     "penumbralDurSec": 19469,
-    "saros": null,
+    "saros": 128,
     "glyph": {
       "sd_primary": 0.004659,
       "rho_umbra": 0.012741,
@@ -10274,7 +10274,7 @@
     "totalDurSec": 4976,
     "partialDurSec": 12854,
     "penumbralDurSec": 20338,
-    "saros": null,
+    "saros": 133,
     "glyph": {
       "sd_primary": 0.004583,
       "rho_umbra": 0.012463,
@@ -10336,7 +10336,7 @@
     "totalDurSec": 4479,
     "partialDurSec": 13082,
     "penumbralDurSec": 21263,
-    "saros": null,
+    "saros": 138,
     "glyph": {
       "sd_primary": 0.004411,
       "rho_umbra": 0.011827,
@@ -10392,7 +10392,7 @@
     "totalDurSec": null,
     "partialDurSec": 4138,
     "penumbralDurSec": 15189,
-    "saros": null,
+    "saros": 143,
     "glyph": {
       "sd_primary": 0.00481,
       "rho_umbra": 0.013296,
@@ -10442,7 +10442,7 @@
     "totalDurSec": null,
     "partialDurSec": null,
     "penumbralDurSec": 16590,
-    "saros": null,
+    "saros": 148,
     "glyph": {
       "sd_primary": 0.004279,
       "rho_umbra": 0.011348,
@@ -10498,7 +10498,7 @@
     "totalDurSec": null,
     "partialDurSec": 1802,
     "penumbralDurSec": 14877,
-    "saros": null,
+    "saros": 115,
     "glyph": {
       "sd_primary": 0.004797,
       "rho_umbra": 0.013203,
@@ -10548,7 +10548,7 @@
     "totalDurSec": null,
     "partialDurSec": null,
     "penumbralDurSec": 16239,
-    "saros": null,
+    "saros": 120,
     "glyph": {
       "sd_primary": 0.004451,
       "rho_umbra": 0.012033,
@@ -10610,7 +10610,7 @@
     "totalDurSec": 4053,
     "partialDurSec": 12568,
     "penumbralDurSec": 20374,
-    "saros": null,
+    "saros": 125,
     "glyph": {
       "sd_primary": 0.004561,
       "rho_umbra": 0.012311,
@@ -10672,7 +10672,7 @@
     "totalDurSec": 5471,
     "partialDurSec": 12812,
     "penumbralDurSec": 19720,
-    "saros": null,
+    "saros": 130,
     "glyph": {
       "sd_primary": 0.004699,
       "rho_umbra": 0.012969,
@@ -10734,7 +10734,7 @@
     "totalDurSec": 3701,
     "partialDurSec": 13018,
     "penumbralDurSec": 21762,
-    "saros": null,
+    "saros": 135,
     "glyph": {
       "sd_primary": 0.004338,
       "rho_umbra": 0.011469,
@@ -10790,7 +10790,7 @@
     "totalDurSec": null,
     "partialDurSec": 10919,
     "penumbralDurSec": 17924,
-    "saros": null,
+    "saros": 140,
     "glyph": {
       "sd_primary": 0.004858,
       "rho_umbra": 0.013566,
@@ -10840,7 +10840,7 @@
     "totalDurSec": null,
     "partialDurSec": null,
     "penumbralDurSec": 17143,
-    "saros": null,
+    "saros": 145,
     "glyph": {
       "sd_primary": 0.004281,
       "rho_umbra": 0.011253,
@@ -10890,7 +10890,7 @@
     "totalDurSec": null,
     "partialDurSec": null,
     "penumbralDurSec": 11378,
-    "saros": null,
+    "saros": 112,
     "glyph": {
       "sd_primary": 0.004702,
       "rho_umbra": 0.012977,
@@ -10940,7 +10940,7 @@
     "totalDurSec": null,
     "partialDurSec": null,
     "penumbralDurSec": 11057,
-    "saros": null,
+    "saros": 150,
     "glyph": {
       "sd_primary": 0.004803,
       "rho_umbra": 0.013364,
@@ -10990,7 +10990,7 @@
     "totalDurSec": null,
     "partialDurSec": null,
     "penumbralDurSec": 13164,
-    "saros": null,
+    "saros": 117,
     "glyph": {
       "sd_primary": 0.004559,
       "rho_umbra": 0.012307,
@@ -11046,7 +11046,7 @@
     "totalDurSec": null,
     "partialDurSec": 11417,
     "penumbralDurSec": 19965,
-    "saros": null,
+    "saros": 122,
     "glyph": {
       "sd_primary": 0.004454,
       "rho_umbra": 0.01204,
@@ -11102,7 +11102,7 @@
     "totalDurSec": null,
     "partialDurSec": 11328,
     "penumbralDurSec": 18611,
-    "saros": null,
+    "saros": 127,
     "glyph": {
       "sd_primary": 0.004796,
       "rho_umbra": 0.013201,
@@ -11164,7 +11164,7 @@
     "totalDurSec": 5749,
     "partialDurSec": 13879,
     "penumbralDurSec": 22299,
-    "saros": null,
+    "saros": 132,
     "glyph": {
       "sd_primary": 0.00429,
       "rho_umbra": 0.011417,
@@ -11226,7 +11226,7 @@
     "totalDurSec": 5376,
     "partialDurSec": 12430,
     "penumbralDurSec": 19025,
-    "saros": null,
+    "saros": 137,
     "glyph": {
       "sd_primary": 0.004867,
       "rho_umbra": 0.013479,
@@ -11282,7 +11282,7 @@
     "totalDurSec": null,
     "partialDurSec": 4731,
     "penumbralDurSec": 17919,
-    "saros": null,
+    "saros": 142,
     "glyph": {
       "sd_primary": 0.00432,
       "rho_umbra": 0.011515,
@@ -11338,7 +11338,7 @@
     "totalDurSec": null,
     "partialDurSec": 5700,
     "penumbralDurSec": 16155,
-    "saros": null,
+    "saros": 147,
     "glyph": {
       "sd_primary": 0.004716,
       "rho_umbra": 0.012928,
@@ -11388,7 +11388,7 @@
     "totalDurSec": null,
     "partialDurSec": null,
     "penumbralDurSec": 14324,
-    "saros": null,
+    "saros": 114,
     "glyph": {
       "sd_primary": 0.004657,
       "rho_umbra": 0.012727,
@@ -11438,7 +11438,7 @@
     "totalDurSec": null,
     "partialDurSec": null,
     "penumbralDurSec": 15190,
-    "saros": null,
+    "saros": 119,
     "glyph": {
       "sd_primary": 0.004356,
       "rho_umbra": 0.011632,
@@ -11500,7 +11500,7 @@
     "totalDurSec": 3845,
     "partialDurSec": 11888,
     "penumbralDurSec": 18716,
-    "saros": null,
+    "saros": 124,
     "glyph": {
       "sd_primary": 0.004848,
       "rho_umbra": 0.013428,
@@ -11562,7 +11562,7 @@
     "totalDurSec": 2051,
     "partialDurSec": 12831,
     "penumbralDurSec": 21762,
-    "saros": null,
+    "saros": 129,
     "glyph": {
       "sd_primary": 0.004278,
       "rho_umbra": 0.011355,
@@ -11624,7 +11624,7 @@
     "totalDurSec": 4415,
     "partialDurSec": 12113,
     "penumbralDurSec": 18935,
-    "saros": null,
+    "saros": 134,
     "glyph": {
       "sd_primary": 0.004833,
       "rho_umbra": 0.013357,
@@ -11686,7 +11686,7 @@
     "totalDurSec": 4429,
     "partialDurSec": 13092,
     "penumbralDurSec": 21244,
-    "saros": null,
+    "saros": 139,
     "glyph": {
       "sd_primary": 0.004402,
       "rho_umbra": 0.011831,
@@ -11736,7 +11736,7 @@
     "totalDurSec": null,
     "partialDurSec": null,
     "penumbralDurSec": 15184,
-    "saros": null,
+    "saros": 144,
     "glyph": {
       "sd_primary": 0.004623,
       "rho_umbra": 0.01256,
@@ -11786,7 +11786,7 @@
     "totalDurSec": null,
     "partialDurSec": null,
     "penumbralDurSec": 4209,
-    "saros": null,
+    "saros": 111,
     "glyph": {
       "sd_primary": 0.004761,
       "rho_umbra": 0.013204,
@@ -11836,7 +11836,7 @@
     "totalDurSec": null,
     "partialDurSec": null,
     "penumbralDurSec": 14851,
-    "saros": null,
+    "saros": 149,
     "glyph": {
       "sd_primary": 0.004646,
       "rho_umbra": 0.012755,
@@ -11886,7 +11886,7 @@
     "totalDurSec": null,
     "partialDurSec": null,
     "penumbralDurSec": 15248,
-    "saros": null,
+    "saros": 116,
     "glyph": {
       "sd_primary": 0.0043,
       "rho_umbra": 0.011324,
@@ -11942,7 +11942,7 @@
     "totalDurSec": null,
     "partialDurSec": 8563,
     "penumbralDurSec": 16561,
-    "saros": null,
+    "saros": 121,
     "glyph": {
       "sd_primary": 0.004865,
       "rho_umbra": 0.013596,
@@ -11998,7 +11998,7 @@
     "totalDurSec": null,
     "partialDurSec": 12124,
     "penumbralDurSec": 21433,
-    "saros": null,
+    "saros": 126,
     "glyph": {
       "sd_primary": 0.004305,
       "rho_umbra": 0.011341,
@@ -12060,7 +12060,7 @@
     "totalDurSec": 6073,
     "partialDurSec": 12979,
     "penumbralDurSec": 19626,
-    "saros": null,
+    "saros": 131,
     "glyph": {
       "sd_primary": 0.004751,
       "rho_umbra": 0.013167,
@@ -12122,7 +12122,7 @@
     "totalDurSec": 5539,
     "partialDurSec": 13266,
     "penumbralDurSec": 21113,
-    "saros": null,
+    "saros": 136,
     "glyph": {
       "sd_primary": 0.004498,
       "rho_umbra": 0.012066,
@@ -12178,7 +12178,7 @@
     "totalDurSec": null,
     "partialDurSec": 8872,
     "penumbralDurSec": 18325,
-    "saros": null,
+    "saros": 141,
     "glyph": {
       "sd_primary": 0.004507,
       "rho_umbra": 0.012252,
@@ -12234,7 +12234,7 @@
     "totalDurSec": null,
     "partialDurSec": 6598,
     "penumbralDurSec": 16414,
-    "saros": null,
+    "saros": 146,
     "glyph": {
       "sd_primary": 0.004749,
       "rho_umbra": 0.013011,
@@ -12284,7 +12284,7 @@
     "totalDurSec": null,
     "partialDurSec": null,
     "penumbralDurSec": 13077,
-    "saros": null,
+    "saros": 113,
     "glyph": {
       "sd_primary": 0.004277,
       "rho_umbra": 0.011358,
@@ -12334,7 +12334,7 @@
     "totalDurSec": null,
     "partialDurSec": null,
     "penumbralDurSec": 1772,
-    "saros": null,
+    "saros": 151,
     "glyph": {
       "sd_primary": 0.004312,
       "rho_umbra": 0.011515,
@@ -12384,7 +12384,7 @@
     "totalDurSec": null,
     "partialDurSec": null,
     "penumbralDurSec": 13213,
-    "saros": null,
+    "saros": 118,
     "glyph": {
       "sd_primary": 0.004844,
       "rho_umbra": 0.013403,
@@ -12434,7 +12434,7 @@
     "totalDurSec": null,
     "partialDurSec": null,
     "penumbralDurSec": 4786,
-    "saros": null,
+    "saros": 156,
     "glyph": {
       "sd_primary": 0.004872,
       "rho_umbra": 0.013479,
@@ -12490,7 +12490,7 @@
     "totalDurSec": null,
     "partialDurSec": 11756,
     "penumbralDurSec": 20683,
-    "saros": null,
+    "saros": 123,
     "glyph": {
       "sd_primary": 0.004364,
       "rho_umbra": 0.011671,
@@ -12552,7 +12552,7 @@
     "totalDurSec": 1157,
     "partialDurSec": 11757,
     "penumbralDurSec": 19424,
-    "saros": null,
+    "saros": 128,
     "glyph": {
       "sd_primary": 0.004646,
       "rho_umbra": 0.012676,
@@ -12614,7 +12614,7 @@
     "totalDurSec": 5386,
     "partialDurSec": 12987,
     "penumbralDurSec": 20337,
-    "saros": null,
+    "saros": 133,
     "glyph": {
       "sd_primary": 0.004598,
       "rho_umbra": 0.012531,
@@ -12676,7 +12676,7 @@
     "totalDurSec": 5010,
     "partialDurSec": 13301,
     "penumbralDurSec": 21483,
-    "saros": null,
+    "saros": 138,
     "glyph": {
       "sd_primary": 0.004399,
       "rho_umbra": 0.011769,
@@ -12732,7 +12732,7 @@
     "totalDurSec": null,
     "partialDurSec": 5369,
     "penumbralDurSec": 15507,
-    "saros": null,
+    "saros": 143,
     "glyph": {
       "sd_primary": 0.004818,
       "rho_umbra": 0.013341,
@@ -12782,7 +12782,7 @@
     "totalDurSec": null,
     "partialDurSec": null,
     "penumbralDurSec": 17347,
-    "saros": null,
+    "saros": 148,
     "glyph": {
       "sd_primary": 0.004277,
       "rho_umbra": 0.011327,

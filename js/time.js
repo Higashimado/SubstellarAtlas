@@ -88,6 +88,38 @@ const TimeState = (() => {
     return new Date(utc);
   }
 
+  // Moves `date` along the calendar of `tz`, keeping its wall-clock time. A month or year step
+  // that lands past the end of a month falls back to that month's last day.
+  function _shiftCalendar(date, tz, years, months, days) {
+    const parts = Intl.DateTimeFormat('en', {
+      timeZone: tz,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hour12: false,
+    }).formatToParts(date);
+    const get = (t) => parseInt(parts.find((p) => p.type === t).value, 10);
+
+    const first = new Date(Date.UTC(get('year') + years, get('month') - 1 + months, 1));
+    const y = first.getUTCFullYear();
+    const mo = first.getUTCMonth();
+    const d = Math.min(get('day'), new Date(Date.UTC(y, mo + 1, 0)).getUTCDate()) + days;
+    const utc = _localToUTC(y, mo, d, get('hour'), get('minute'), get('second'), tz);
+    return new Date(utc.getTime() + date.getUTCMilliseconds());
+  }
+
+  function _isTimezone(tz) {
+    try {
+      Intl.DateTimeFormat('en', { timeZone: tz });
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   // ---- Timezone List ----
 
   // stdOffsetMin is the standard-time UTC offset in minutes; a larger current offset means DST.
@@ -250,8 +282,9 @@ const TimeState = (() => {
       return _timezone;
     },
 
+    /** Ignores a name the browser does not know, e.g. from a mistyped link. */
     setTimezone(tz) {
-      if (tz !== _timezone) {
+      if (tz !== _timezone && _isTimezone(tz)) {
         _timezone = tz;
         _notify(_compute());
         _notifyTzChange();
@@ -275,69 +308,15 @@ const TimeState = (() => {
     // ---- Preset Jumps ----
 
     adjustYears(years) {
-      const date = _compute();
-      const parts = Intl.DateTimeFormat('en', {
-        timeZone: _timezone,
-        year: 'numeric',
-        month: '2-digit',
-        day: '2-digit',
-        hour: '2-digit',
-        minute: '2-digit',
-        second: '2-digit',
-        hour12: false,
-      }).formatToParts(date);
-      const get = (t) => parseInt(parts.find((p) => p.type === t).value);
-
-      let y = get('year') + years;
-      const mo = get('month') - 1;
-      const d = get('day');
-      const h = get('hour');
-      const mi = get('minute');
-      const s = get('second');
-
-      // Feb 29 in a non-leap target year falls back to the month's last day.
-      const daysInMonth = new Date(Date.UTC(y, mo + 1, 0)).getUTCDate();
-      const dd = Math.min(d, daysInMonth);
-
-      _commitBaseline(_localToUTC(y, mo, dd, h, mi, s, _timezone));
+      _commitBaseline(_shiftCalendar(_compute(), _timezone, years, 0, 0));
     },
 
     adjustMonths(months) {
-      const date = _compute();
-      const parts = Intl.DateTimeFormat('en', {
-        timeZone: _timezone,
-        year: 'numeric',
-        month: '2-digit',
-        day: '2-digit',
-        hour: '2-digit',
-        minute: '2-digit',
-        second: '2-digit',
-        hour12: false,
-      }).formatToParts(date);
-      const get = (t) => parseInt(parts.find((p) => p.type === t).value);
-
-      const y = get('year');
-      let mo = get('month') - 1 + months;
-      const d = get('day');
-      const h = get('hour');
-      const mi = get('minute');
-      const s = get('second');
-
-      let yy = y + Math.floor(mo / 12);
-      mo = mo % 12;
-      if (mo < 0) {
-        mo += 12;
-        yy -= 1;
-      }
-
-      const daysInMonth = new Date(Date.UTC(yy, mo + 1, 0)).getUTCDate();
-      const dd = Math.min(d, daysInMonth);
-
-      _commitBaseline(_localToUTC(yy, mo, dd, h, mi, s, _timezone));
+      _commitBaseline(_shiftCalendar(_compute(), _timezone, 0, months, 0));
     },
 
     adjustDays(days) {
-      _commitBaseline(new Date(_compute().getTime() + days * 86400000));
+      _commitBaseline(_shiftCalendar(_compute(), _timezone, 0, 0, days));
     },
 
     adjustHours(hours) {

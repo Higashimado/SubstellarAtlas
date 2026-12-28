@@ -381,7 +381,6 @@ function bootTimeControl() {
     if (key === _lastScaleKey) return;
     _lastScaleKey = key;
 
-    // Build a Date for midnight in the display timezone
     const midnightISO = `${p.y}-${String(p.mo).padStart(2, '0')}-${String(p.d).padStart(2, '0')} 00:00:00`;
     const midnightUTC = TimeState.parseISO(midnightISO);
     if (!midnightUTC) return;
@@ -516,16 +515,20 @@ function bootTimeControl() {
     playBtn.setAttribute('aria-label', isPlaying ? _t('time.pause') : _t('time.play'));
   }
 
+  // The six field strings for `date`, zero-padded, keyed like F.
+  function fieldTexts(date) {
+    const p = tzPartsAt(date);
+    return Object.fromEntries(FIELD_ORDER.map((k) => [k, String(p[k]).padStart(FIELD_LEN[k], '0')]));
+  }
+
   function refreshDisplay(date) {
     const d = date || TimeState.current;
-    const p = tzPartsAt(d);
 
     // Repaint every field except the one being typed in, so the 1 Hz / playback
     // refresh keeps unfocused fields live without clobbering active input.
+    const texts = fieldTexts(d);
     FIELD_ORDER.forEach((k) => {
-      const el = F[k];
-      if (el === document.activeElement) return;
-      el.value = String(p[k]).padStart(FIELD_LEN[k], '0');
+      if (F[k] !== document.activeElement) F[k].value = texts[k];
     });
     tzLabel.textContent = tzOffsetLabel(d);
     const lab = lunarLabels(d);
@@ -662,7 +665,7 @@ function bootTimeControl() {
   const timeBar = document.getElementById('time-bar');
   const handleBtn = document.getElementById('tc-handle');
   function _setRailExpanded(expanded, persist) {
-    if (!timeBar) return;
+    if (!timeBar || (persist !== undefined && timeBar.classList.contains('rail-expanded') === expanded)) return;
     timeBar.classList.toggle('rail-expanded', expanded);
     if (handleBtn) handleBtn.setAttribute('aria-expanded', String(expanded));
     if (persist) {
@@ -676,28 +679,18 @@ function bootTimeControl() {
     if (timeBar) void timeBar.offsetWidth;
     renderTicksAndLabels();
     if (window.__syncRailHeight) window.__syncRailHeight();
+    if (expanded && typeof Sheet !== 'undefined') Sheet.onRail(true);
   }
+  window.__setRailExpanded = (expanded) => _setRailExpanded(expanded, true); // for js/sheet.js
 
   let _railInit = false;
   try {
     _railInit = sessionStorage.getItem(RAIL_EXPAND_KEY) === '1';
   } catch (_) {}
-  _setRailExpanded(_railInit, false);
+  _setRailExpanded(_railInit);
   if (handleBtn) {
     handleBtn.addEventListener('click', () => {
       _setRailExpanded(!timeBar.classList.contains('rail-expanded'), true);
-    });
-  }
-
-  // Touch has no hover: reveal the drawer tab on pointerdown anywhere on the rail, then auto-hide
-  // after a lull. Desktop keeps the CSS :hover reveal.
-  if (timeBar) {
-    let _handleHideTimer = null;
-    timeBar.addEventListener('pointerdown', (e) => {
-      if (e.pointerType === 'mouse') return;
-      timeBar.classList.add('rail-touched');
-      clearTimeout(_handleHideTimer);
-      _handleHideTimer = setTimeout(() => timeBar.classList.remove('rail-touched'), 2500);
     });
   }
 
@@ -733,6 +726,9 @@ function bootTimeControl() {
   // clamp. Blank fields revert to the current value; out-of-range values are clamped (day to the
   // month length).
   function _commitFields() {
+    // Fields that already show the current time must not move it: they carry no milliseconds.
+    const shown = fieldTexts(TimeState.current);
+    if (FIELD_ORDER.every((k) => F[k].value === shown[k])) return;
     const cur = tzPartsAt(TimeState.current);
     const read = (k, lo, hi) => {
       const raw = F[k].value.trim();
@@ -756,6 +752,14 @@ function bootTimeControl() {
     else refreshDisplay();
   }
 
+  // Writes the clock into the focused field, which refreshDisplay leaves alone.
+  function _repaintFocusedField() {
+    const k = FIELD_ORDER.find((key) => F[key] === document.activeElement);
+    if (!k) return;
+    F[k].value = fieldTexts(TimeState.current)[k];
+    F[k].select();
+  }
+
   // Step one unit up/down, reusing the carry-correct TimeState adjusters.
   const _STEP = {
     y: (n) => TimeState.adjustYears(n),
@@ -770,7 +774,9 @@ function bootTimeControl() {
       TimeState.stopPlayback();
       syncPlayBtn(false);
     }
+    _commitFields(); // a value typed but not yet committed is the one to step from
     if (_STEP[unit]) _STEP[unit](dir);
+    _repaintFocusedField();
   }
 
   // First-digit can't be extended → auto-advance early (e.g. month "2", hour "3").
@@ -807,7 +813,7 @@ function bootTimeControl() {
         el.blur();
       } else if (e.key === 'Escape') {
         e.preventDefault();
-        refreshDisplay();
+        _repaintFocusedField(); // discards the typed value, so blur commits nothing
         el.blur();
       } else if (e.key === 'ArrowUp') {
         e.preventDefault();
@@ -830,7 +836,6 @@ function bootTimeControl() {
     });
   });
 
-  // Delegated stepper press-and-hold.
   attachHoldRepeat(fieldsBox, '.tc-step', (btn) => _step(btn.dataset.unit, parseInt(btn.dataset.dir, 10)));
 
   // Accessible labels for the fields + steppers (re-applied on locale change).
@@ -871,6 +876,8 @@ function bootTimeControl() {
     setSpeed(60);
     syncPlayBtn(false);
     refreshDisplay(TimeState.current);
+    const root = document.documentElement;
+    root.classList.add('is-restoring');
     if (typeof AppState !== 'undefined') {
       AppState.applyFromURL();
 
@@ -884,6 +891,9 @@ function bootTimeControl() {
         if (typeof Sidebar !== 'undefined') {
           Sidebar.setSidebar('left', false, 'auto');
         }
+
+        // Phones start on the globe; without WebGL 2 the flat map stays.
+        if (typeof Sheet !== 'undefined' && Sheet.isOn() && typeof Globe !== 'undefined') Globe.show(true);
       }
       AppState.startWatching();
     }
@@ -900,10 +910,18 @@ function bootTimeControl() {
           '--toggle-bottom',
           `${Math.round(toggle.getBoundingClientRect().bottom)}px`
         );
+      if (typeof Sheet !== 'undefined') Sheet.onRail(false);
     }
     _syncRailHeight();
+
+    // Reading a size settles the styles above while transitions are off; only then may they run.
+    void root.offsetHeight;
+    root.classList.remove('is-restoring');
     window.__syncRailHeight = _syncRailHeight; // for the drawer toggle (_setRailExpanded)
     window.addEventListener('resize', _syncRailHeight);
+
+    // The narrow bar wraps, so its height also changes with the webfont and the language.
+    if (window.ResizeObserver) new ResizeObserver(_syncRailHeight).observe(document.getElementById('time-bar'));
 
     // Toolbar anti-collision: the search box yields first, layer icons last. The rail's Priority+
     // pass MUST measure against a CONSTANT reserve holding the search at its FLOOR width; a live
@@ -940,6 +958,7 @@ function bootTimeControl() {
       document.documentElement.classList.toggle('toolbar-compact', restW < FULL_W);
     }
     _syncToolbarCompact();
+    window.__syncToolbar = _syncToolbarCompact; // for js/sheet.js, on leaving the phone layout
     window.addEventListener('resize', _syncToolbarCompact);
 
     // Attribution anti-crowding: drop the sister-project link when the row spans over 2/3 of the

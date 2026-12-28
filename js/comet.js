@@ -28,6 +28,10 @@ const Comet = (() => {
   const AU_KM = 149597870.7;
   const COPY_OFFSETS = [-360, 0, 360];
 
+  // Above this eccentricity an orbit is propagated as a parabola. MUST equal the offline event
+  // generator's value.
+  const NEAR_PARABOLIC_E = 0.998;
+
   let _map = null;
   let _layer = null;
   let _comets = [];
@@ -60,7 +64,7 @@ const Comet = (() => {
   function solveBarker(q, tp_jd, jd) {
     const k = 0.01720209895; // Gaussian gravitational constant
     const dt = jd - tp_jd;
-    const W = (3 * k * dt) / (Math.sqrt(2) * q * Math.sqrt(q));
+    const W = (3 * k * dt) / (2 * Math.sqrt(2) * q * Math.sqrt(q));
     const Y = Math.cbrt(W + Math.sqrt(W * W + 1));
     const tanV2 = Y - 1 / Y;
     const v = 2 * Math.atan(tanV2);
@@ -68,23 +72,33 @@ const Comet = (() => {
     return { r, v };
   }
 
+  // Orbital elements valid at `jd`. Perturbations change a periodic comet's period, so it lists
+  // one set per perihelion passage; the nearest passage applies.
+  function elementsAt(c, jd) {
+    if (!c.returns) return c;
+    let best = c.returns[0];
+    for (const r of c.returns) if (Math.abs(r.tp_jd - jd) < Math.abs(best.tp_jd - jd)) best = r;
+    return best;
+  }
+
   // Heliocentric ecliptic rectangular coordinates, AU.
   function cometPosition(c, jd) {
-    const e = c.e;
-    const q = c.q;
-    const i = c.i * DEG;
-    const node = c.node * DEG;
-    const peri = c.peri * DEG;
+    const el = elementsAt(c, jd);
+    const e = el.e;
+    const q = el.q;
+    const i = el.i * DEG;
+    const node = el.node * DEG;
+    const peri = el.peri * DEG;
 
     let r, v;
-    if (e > 0.98) {
-      const result = solveBarker(q, c.tp_jd, jd);
+    if (e > NEAR_PARABOLIC_E) {
+      const result = solveBarker(q, el.tp_jd, jd);
       r = result.r;
       v = result.v;
     } else {
       const a = q / (1 - e);
       const n = 0.01720209895 / (a * Math.sqrt(a)); // mean motion (rad/day)
-      const M = n * (jd - c.tp_jd);
+      const M = n * (jd - el.tp_jd);
       const E = solveKepler(((M % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI), e);
       v = 2 * Math.atan2(Math.sqrt(1 + e) * Math.sin(E / 2), Math.sqrt(1 - e) * Math.cos(E / 2));
       r = a * (1 - e * Math.cos(E));
@@ -145,7 +159,6 @@ const Comet = (() => {
     return c.h + 5 * Math.log10(dist) + c.g * 2.5 * Math.log10(r);
   }
 
-  // Full propagated state of a comet at a given date.
   function _computeState(c, date) {
     const jd = jdFromDate(date);
     const earth = earthPosition(jd);
@@ -282,12 +295,6 @@ const Comet = (() => {
 
     const jd = jdFromDate(date);
     const earth = earthPosition(jd);
-    const gmst = typeof Sky !== 'undefined' && Sky.getMode ? null : null;
-
-    // GMST in degrees (longitude of the sub-stellar point is RA minus GMST).
-    const T = (jd - 2451545.0) / 36525;
-    const gmstDeg =
-      (280.46061837 + 360.98564736629 * (jd - 2451545.0) + 0.000387933 * T * T - (T * T * T) / 38710000) % 360;
 
     for (const c of _comets) {
       try {
@@ -297,8 +304,7 @@ const Comet = (() => {
 
         if (mag > 12) continue; // too faint
 
-        const lon = ((((rd.ra - gmstDeg) % 360) + 540) % 360) - 180;
-        const lat = rd.dec;
+        const { lat, lng: lon } = GeoUtils.subStellarPoint(rd.ra, rd.dec, date);
 
         const color = mag < 6 ? '#00FF88' : mag < 8 ? '#88DDAA' : '#AABBCC';
         const label = c.name;
@@ -501,6 +507,8 @@ const Comet = (() => {
     locate,
     showSearchPopup,
     computeRaDec,
+    elementsAt,
+    heliocentric: cometPosition,
     ensureLoaded,
     subPointById,
   };

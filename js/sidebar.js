@@ -73,11 +73,13 @@ const Sidebar = (() => {
     if (leftEl)
       leftEl.dataset.hasContent = eclipseOn || planetsOn || moonOn || sidebarState.left.open ? 'true' : 'false';
     if (rightEl) rightEl.dataset.hasContent = pinOn || sidebarState.right.open ? 'true' : 'false';
+    if (typeof Sheet !== 'undefined') Sheet.setClaims(eclipseOn || planetsOn || moonOn, pinOn);
   }
 
   function setSidebar(side, open, source = 'auto') {
     const aside = elFor(side);
     if (!aside) return;
+    if (open && typeof Sheet !== 'undefined' && Sheet.declines(side, source)) return;
 
     aside.dataset.state = open ? 'open' : 'closed';
     const toggle = aside.querySelector('.sidebar-toggle');
@@ -90,6 +92,9 @@ const Sidebar = (() => {
       sidebarState[side].manualOverride = open ? null : false;
     }
 
+    // Before the exclusivity below, so that the sheet turns to the new page without going down.
+    if (typeof Sheet !== 'undefined') Sheet.onSidebar(side, open);
+
     // Mobile exclusivity: open one closes the other
     if (open && window.matchMedia('(max-width: 768px)').matches) {
       const other = side === 'left' ? 'right' : 'left';
@@ -99,6 +104,8 @@ const Sidebar = (() => {
     }
 
     if (typeof AppState !== 'undefined') AppState.touch();
+
+    if (side === 'left' && open) _followClock();
 
     // The right panel's time-dependent content is cached HTML and its TimeState.subscribe is
     // gated on the panel being open, so re-render on open to avoid stale times.
@@ -126,10 +133,11 @@ const Sidebar = (() => {
     const meta = LAYERS[layerId];
     if (!meta || !meta.defaultPanel) return;
     if (isOn) {
-      // Turning a layer on is a fresh intent to see its content, so it always
-      // pops the panel — even if the user had hand-collapsed it while another
-      // layer was already on (clear the manualOverride that would suppress it).
+      // Turning a layer on always opens its panel: clear the manualOverride left by closing the
+      // panel by hand while another layer was on.
       if (meta.autoOpen) {
+        // Its list may still be loading; the panel must not ask for the layer just turned on.
+        if (meta.defaultPanel === 'left' && !_leftOwner()) _showWaitingLeft();
         sidebarState[meta.defaultPanel].manualOverride = null;
         setSidebar(meta.defaultPanel, true, 'auto');
       }
@@ -154,8 +162,53 @@ const Sidebar = (() => {
     _updateHandleVisibility();
   }
 
+  // What each panel says before it has anything to show; data-i18n keeps the words in the current
+  // language.
+  function _emptyPanel(textKey, buttonsHtml) {
+    return (
+      `<div class="panel-empty"><p data-i18n="${textKey}">${_t(textKey)}</p>` +
+      `<div class="panel-empty-actions">${buttonsHtml}</div></div>`
+    );
+  }
+
+  function _showEmptyLeft() {
+    const content = contentLeft();
+    if (!content) return;
+    const layerBtn = (id, key) =>
+      `<button type="button" class="panel-empty-btn" data-turn-on="${id}" data-i18n="${key}">${_t(key)}</button>`;
+    content.innerHTML = _emptyPanel(
+      'events.empty',
+      layerBtn('eclipse', 'layer.eclipse') + layerBtn('planets', 'layer.planets')
+    );
+    content.querySelectorAll('[data-turn-on]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const toggle = document.querySelector(`.layer-btn[data-layer="${btn.dataset.turnOn}"]`);
+        if (toggle) toggle.click();
+      });
+    });
+  }
+
+  function _showWaitingLeft() {
+    const content = contentLeft();
+    if (!content) return;
+    content.innerHTML = `<div class="panel-empty panel-wait"><p data-i18n="popup.loading">${_t('popup.loading')}</p></div>`;
+  }
+
+  function _showEmptyRight() {
+    const content = contentRight();
+    if (!content) return;
+    content.innerHTML = _emptyPanel(
+      'place.empty',
+      `<button type="button" class="panel-empty-btn" data-i18n="sidebar.locate">${_t('sidebar.locate')}</button>`
+    );
+    const btn = content.querySelector('.panel-empty-btn');
+    btn.addEventListener('click', () => _geoLocate(btn));
+  }
+
   function wireToggles() {
     registerUrlParams();
+    _showEmptyLeft();
+    _showEmptyRight();
     document.querySelectorAll('.sidebar-toggle').forEach((btn) => {
       btn.addEventListener('click', (e) => {
         const aside = e.currentTarget.closest('.sidebar');
@@ -344,7 +397,7 @@ const Sidebar = (() => {
         const winTxt = r.window
           ? `<span>${timeRangeJump(r.window.start, r.window.end)}</span>`
           : `<span${naAttr}>—</span>`;
-        const magTxt = isNaN(r.mag) ? '—' : r.mag.toFixed(1);
+        const magTxt = isNaN(r.mag) ? '—' : _signed(r.mag, 1);
         const altTxt = isNaN(r.peakAlt) ? `<span${naAttr}>—</span>` : Math.round(r.peakAlt) + '°';
         const jumpKind = r.id === 'moon' ? 'moon' : 'planet'; // table holds Moon + 7 planets (no Sun)
         return (
@@ -367,31 +420,18 @@ const Sidebar = (() => {
     );
   }
 
+  // Fixed decimals with a true minus sign, and no minus on a value that rounds to zero.
+  function _signed(x, digits) {
+    const s = x.toFixed(digits);
+    return Number(s) === 0 ? s.replace('-', '') : s.replace('-', '−');
+  }
+
   // ---- Galactic Core Altitude Chart ----
-
-  // Text width in SVG user units via one reused offscreen canvas. The chart's <text> inherits
-  // the sidebar's font, so measure with that family to keep CJK and Latin legend centering right.
-  let _measureCtx = null;
-  function _textWidthUnits(str, px, family) {
-    if (typeof document === 'undefined' || !document.createElement) return str.length * px * 0.6;
-    if (!_measureCtx) _measureCtx = document.createElement('canvas').getContext('2d');
-    _measureCtx.font = px + 'px ' + family;
-    return _measureCtx.measureText(str).width;
-  }
-
-  function _chartFontFamily() {
-    try {
-      const el = (typeof contentRight === 'function' && contentRight()) || document.body;
-      return (el && getComputedStyle(el).fontFamily) || 'serif';
-    } catch (_) {
-      return 'serif';
-    }
-  }
 
   function buildChart(points) {
     const W = 320,
-      H = 168;
-    const PAD = { top: 18, right: 10, bottom: 24, left: 34 };
+      H = 158;
+    const PAD = { top: 8, right: 10, bottom: 24, left: 34 };
     const chartW = W - PAD.left - PAD.right;
     const chartH = H - PAD.top - PAD.bottom;
     const altMin = -30,
@@ -407,9 +447,6 @@ const Sidebar = (() => {
     }
 
     const moonIllum = moonIlluminationFraction(points[0].time);
-    let hasAstroNight = false;
-    let greenCount = 0;
-
     const parts = [`<svg id="galactic-chart" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg">`];
 
     parts.push(
@@ -421,69 +458,55 @@ const Sidebar = (() => {
     [-30, 0, 30, 60, 90].forEach((alt) => {
       const y = yOf(alt).toFixed(1);
       parts.push(
-        `<text x="${PAD.left - 4}" y="${y}" text-anchor="end" dominant-baseline="middle" font-size="13" fill="#9aa0aa">${alt}°</text>`
+        `<text x="${PAD.left - 4}" y="${y}" text-anchor="end" dominant-baseline="middle">${_signed(alt, 0)}°</text>`
       );
     });
 
+    // The last label ends at the chart's edge; centred on its tick it would leave the panel.
     const xLabels = [0, 24, 48, 72, 96];
     xLabels.forEach((idx) => {
       const t = points[idx]?.time;
       if (!t) return;
-      const label = TimeState.formatTimeRounded(t, 10);
-      const x = xOf(idx).toFixed(1);
+      const last = idx === 96;
+      const x = last ? W : xOf(idx).toFixed(1);
       parts.push(
-        `<text x="${x}" y="${(PAD.top + chartH + 14).toFixed(1)}" text-anchor="middle" font-size="13" fill="#9aa0aa">${label}</text>`
+        `<text x="${x}" y="${PAD.top + chartH + 15}" text-anchor="${last ? 'end' : 'middle'}">${TimeState.formatTimeRounded(t, 10)}</text>`
       );
     });
-
-    const borderRect = `<rect x="${PAD.left}" y="${PAD.top}" width="${chartW}" height="${chartH}" fill="none" stroke="#334155" stroke-width="0.5"/>`;
 
     parts.push(`<g clip-path="url(#chart-clip)">`);
 
-    xLabels.forEach((idx) => {
-      const x = xOf(idx).toFixed(1);
-      parts.push(
-        `<line x1="${x}" y1="${PAD.top}" x2="${x}" y2="${(PAD.top + chartH).toFixed(1)}" stroke="#334155" stroke-width="0.5"/>`
-      );
-    });
-
-    // Astronomical night background (sun < −18°)
-    for (let i = 0; i < totalPoints - 1; i++) {
-      const p = points[i];
-      if (p.sunAlt < -18) {
-        hasAstroNight = true;
-        const x1 = xOf(i).toFixed(1),
-          w = (xOf(i + 1) - xOf(i)).toFixed(1);
-        parts.push(`<rect x="${x1}" y="${PAD.top}" width="${w}" height="${chartH}" fill="#0f172a" opacity="0.85"/>`);
+    // One rect per unbroken run: a rect per sample leaves a seam at every joint.
+    function band(cls, test) {
+      let from = -1,
+        found = false;
+      for (let i = 0; i < totalPoints; i++) {
+        const on = i < totalPoints - 1 && test(points[i]);
+        if (on && from < 0) from = i;
+        if (!on && from >= 0) {
+          const x = xOf(from);
+          parts.push(
+            `<rect class="${cls}" x="${x.toFixed(1)}" y="${PAD.top}" width="${(xOf(i) - x).toFixed(1)}" height="${chartH}"/>`
+          );
+          from = -1;
+          found = true;
+        }
       }
-    }
-
-    // Moon-above-horizon overlay
-    for (let i = 0; i < totalPoints - 1; i++) {
-      const p = points[i];
-      if (p.sunAlt < -18 && p.moonAlt > 0) {
-        const x1 = xOf(i).toFixed(1),
-          w = (xOf(i + 1) - xOf(i)).toFixed(1);
-        parts.push(`<rect x="${x1}" y="${PAD.top}" width="${w}" height="${chartH}" fill="#fef08a" opacity="0.15"/>`);
-      }
+      return found;
     }
 
     // Best viewing window: sun < −18°, Sgr A* > 10°, moon < 0° OR illum < 0.3
-    for (let i = 0; i < totalPoints - 1; i++) {
-      const p = points[i];
-      const goodMoon = p.moonAlt < 0 || moonIllum < 0.3;
-      if (p.sunAlt < -18 && !isNaN(p.altitude) && p.altitude > 10 && goodMoon) {
-        greenCount++;
-        const x1 = xOf(i).toFixed(1),
-          w = (xOf(i + 1) - xOf(i)).toFixed(1);
-        parts.push(`<rect x="${x1}" y="${PAD.top}" width="${w}" height="${chartH}" fill="#22c55e" opacity="0.35"/>`);
-      }
-    }
+    const hasAstroNight = band('gc-night', (p) => p.sunAlt < -18);
+    const hasMoonlight = band('gc-moon', (p) => p.sunAlt < -18 && p.moonAlt > 0);
+    const hasWindow = band('gc-window', (p) => p.sunAlt < -18 && p.altitude > 10 && (p.moonAlt < 0 || moonIllum < 0.3));
+
+    xLabels.forEach((idx) => {
+      const x = xOf(idx).toFixed(1);
+      parts.push(`<line class="gc-grid" x1="${x}" y1="${PAD.top}" x2="${x}" y2="${PAD.top + chartH}"/>`);
+    });
 
     const y0 = yOf(0).toFixed(1);
-    parts.push(
-      `<line x1="${PAD.left}" y1="${y0}" x2="${PAD.left + chartW}" y2="${y0}" stroke="#64748b" stroke-width="1" stroke-dasharray="4 3"/>`
-    );
+    parts.push(`<line class="gc-horizon" x1="${PAD.left}" y1="${y0}" x2="${PAD.left + chartW}" y2="${y0}"/>`);
 
     const validPts = points.filter((p) => !isNaN(p.altitude));
     if (validPts.length > 1) {
@@ -493,44 +516,32 @@ const Sidebar = (() => {
           return `${xOf(i).toFixed(1)},${yOf(p.altitude).toFixed(1)}`;
         })
         .join(' ');
-      parts.push(
-        `<polyline points="${polyline}" fill="none" stroke="#f59e0b" stroke-width="1.5" stroke-linejoin="round"/>`
-      );
+      parts.push(`<polyline class="gc-core" points="${polyline}"/>`);
     }
 
     parts.push(`</g>`);
 
     // Drawn after the data so the border sits on top.
-    parts.push(borderRect);
+    parts.push(
+      `<rect class="gc-frame" x="${PAD.left}" y="${PAD.top}" width="${chartW}" height="${chartH}"/>`,
+      '</svg>'
+    );
 
-    // Legend items keep fixed internal offsets; the whole row is shifted to center, since the
-    // labels differ in width by locale and script.
-    const coreLabel = _t('panel.galactic.legend.galactic_core');
-    const legendW = 204 + _textWidthUnits(coreLabel, 13, _chartFontFamily()); // last text's right edge, from PAD.left
-    const legendDx = (W - legendW) / 2 - PAD.left;
-    parts.push(`<g class="galactic-legend" transform="translate(${legendDx.toFixed(1)},0)">`);
-    parts.push(`<rect x="${PAD.left}" y="3" width="10" height="7" fill="#0f172a" opacity="0.85"/>`);
-    parts.push(
-      `<text x="${PAD.left + 14}" y="12" font-size="13" fill="#9aa0aa"${_glossAttr('astro_night')}>${_t('panel.galactic.legend.astro_night')}</text>`
-    );
-    parts.push(`<rect x="${PAD.left + 94}" y="3" width="10" height="7" fill="#22c55e" opacity="0.6"/>`);
-    parts.push(
-      `<text x="${PAD.left + 108}" y="12" font-size="13" fill="#9aa0aa"${_glossAttr('window_galactic')}>${_t('panel.galactic.legend.best_window')}</text>`
-    );
-    parts.push(
-      `<line x1="${PAD.left + 188}" y1="7" x2="${PAD.left + 200}" y2="7" stroke="#f59e0b" stroke-width="1.5"/>`
-    );
-    parts.push(
-      `<text x="${PAD.left + 204}" y="12" font-size="13" fill="#9aa0aa"${_glossAttr('galactic_core')}>${coreLabel}</text>`
-    );
-    parts.push(`</g>`);
-
-    parts.push('</svg>');
+    // HTML, so long names wrap instead of running into each other; only what is drawn gets a key.
+    const key = (cls, slug, gloss) =>
+      `<span class="gc-key ${cls}"${gloss ? _glossAttr(gloss) : ''}>${_t('panel.galactic.legend.' + slug)}</span>`;
+    const legend =
+      `<div class="galactic-legend">` +
+      key('gc-core', 'galactic_core', 'galactic_core') +
+      (hasAstroNight ? key('gc-night', 'astro_night', 'astro_night') : '') +
+      (hasMoonlight ? key('gc-moon', 'moonlight') : '') +
+      (hasWindow ? key('gc-window', 'best_window', 'window_galactic') : '') +
+      `</div>`;
 
     let msg = '';
     if (!hasAstroNight) {
       msg = _t('panel.galactic.warning.no_astro_night');
-    } else if (greenCount === 0) {
+    } else if (!hasWindow) {
       const maxAlt = validPts.length ? Math.max(...validPts.map((p) => p.altitude)) : -99;
       if (maxAlt < 10) {
         msg = _t('panel.galactic.warning.core_too_low', { maxAlt: maxAlt.toFixed(0) });
@@ -541,7 +552,7 @@ const Sidebar = (() => {
       }
     }
 
-    return parts.join('') + (msg ? `<p class="chart-note">${msg}</p>` : '');
+    return legend + parts.join('') + (msg ? `<p class="chart-note">${msg}</p>` : '');
   }
 
   // ---- Collapsible Panel State ----
@@ -655,7 +666,6 @@ const Sidebar = (() => {
 
   // ---- Geolocation ----
 
-  // Toast with its own element and CSS, mirroring #time-toast.
   function showGeoToast(msg) {
     let toast = document.getElementById('geo-toast');
     if (!toast) {
@@ -685,8 +695,6 @@ const Sidebar = (() => {
 
     navigator.geolocation.getCurrentPosition(
       (pos) => {
-        // Success rebuilds the header (Sidebar.show → render) and discards this button;
-        // restore() is a no-op safety net for when render has not run yet.
         const lat = pos.coords.latitude;
         const lng = pos.coords.longitude;
         const map = window.appMap;
@@ -803,7 +811,7 @@ const Sidebar = (() => {
     return rows ? `<table class="ecl-contacts">${rows}</table>` : '';
   }
 
-  // Corner readout for the lunar schematic: Tot./Par. durations and γ top-left, U.Mag./P.Mag.
+  // Corner readout for the lunar schematic: phase durations and γ top-left, the two magnitudes
   // top-right. Overlaid as HTML rather than SVG so the gloss tips work on the labels.
   function _eclSchemStats(ev) {
     if (typeof EclipseGlyph === 'undefined' || !EclipseGlyph.lunarStats) return '';
@@ -828,14 +836,15 @@ const Sidebar = (() => {
     let leftHtml = '';
     if (!isPenumbral) {
       leftHtml = isTotal
-        ? item('ecl_total', 'Tot.', fmtMin(st.totalMin)) + item('ecl_par', 'Par.', fmtMin(st.partialMin))
-        : item('ecl_par', 'Par.', fmtMin(st.partialMin));
+        ? item('ecl_total', _t('eclipse.diagram.total'), fmtMin(st.totalMin)) +
+          item('ecl_par', _t('eclipse.diagram.partial'), fmtMin(st.partialMin))
+        : item('ecl_par', _t('eclipse.diagram.partial'), fmtMin(st.partialMin));
     }
     leftHtml += item('ecl_gamma', 'γ', gam);
 
     let rightHtml = '';
-    if (!isPenumbral) rightHtml += item('ecl_umag', 'U.Mag.', umag);
-    rightHtml += item('ecl_pmag', 'P.Mag.', f3(st.penumbralMag));
+    if (!isPenumbral) rightHtml += item('ecl_umag', _t('eclipse.diagram.umag'), umag);
+    rightHtml += item('ecl_pmag', _t('eclipse.diagram.pmag'), f3(st.penumbralMag));
 
     return (
       `<div class="ecl-schem-stats">` +
@@ -845,8 +854,8 @@ const Sidebar = (() => {
     );
   }
 
-  // Solar counterpart of _eclSchemStats. Tot. or Ann. is c2→c3 and appears only for a central
-  // eclipse here; Par. is c1→c4; Mag. is the local maximum magnitude.
+  // Solar counterpart of _eclSchemStats. The total or annular duration is c2→c3 and appears only
+  // for a central eclipse here; the partial one is c1→c4; the magnitude is the local maximum.
   function _eclSolarSchemStats(lc) {
     if (!lc || !lc.visible) return '';
     const item = (slug, k, v) =>
@@ -857,13 +866,14 @@ const Sidebar = (() => {
 
     let leftHtml = '';
     if (central) {
-      const label = lc.maxPhase === 'total' ? 'Tot.' : 'Ann.';
+      const label = _t(lc.maxPhase === 'total' ? 'eclipse.diagram.total' : 'eclipse.diagram.annular');
       leftHtml += item('ecl_s_central', label, _fmtDur((lc.c3 - lc.c2) / 1000) || '—');
     }
-    if (lc.c1 instanceof Date && lc.c4 instanceof Date) leftHtml += item('ecl_s_par', 'Par.', fmtMin(lc.c4 - lc.c1));
+    if (lc.c1 instanceof Date && lc.c4 instanceof Date)
+      leftHtml += item('ecl_s_par', _t('eclipse.diagram.partial'), fmtMin(lc.c4 - lc.c1));
 
     const mag = lc.maxMag != null && isFinite(lc.maxMag) ? lc.maxMag.toFixed(3) : '—';
-    const rightHtml = item('ecl_magnitude', 'Mag.', mag);
+    const rightHtml = item('ecl_magnitude', _t('eclipse.diagram.mag'), mag);
 
     return (
       `<div class="ecl-schem-stats">` +
@@ -888,13 +898,21 @@ const Sidebar = (() => {
     return body ? `<div class="galactic-meta galactic-meta--below">${body}</div>` : '';
   }
 
+  // Calendar date of greatest eclipse in the display timezone. ev.date is the UTC date and the
+  // event's id; it can differ by a day from the date that belongs to the local times shown.
+  function eclipseLocalDate(ev) {
+    const iso = ev._kind === 'solar' ? ev.peak && ev.peak.time : ev.times && ev.times.peak;
+    const d = new Date(iso);
+    return isNaN(d.getTime()) ? ev.date : TimeState.formatISO(d).slice(0, 10);
+  }
+
   // Clickable event title; data-ecl-nojump makes the click keep the current time.
   function _eclTypeMeta(ev) {
     const kindKey = (ev.kind || '').toLowerCase();
     const label = _t((ev._kind === 'solar' ? 'eclipse.type.solar.' : 'eclipse.type.lunar.') + kindKey) || ev.kind;
     const id = ev._kind + '-' + ev.date;
     _eclipseFcEvents[id] = ev;
-    return `<div class="ecl-meta-line"><span class="ecl-open" data-ecl-open="${id}" data-ecl-nojump>${ev.date} · ${label}</span></div>`;
+    return `<div class="ecl-meta-line"><span class="ecl-open" data-ecl-open="${id}" data-ecl-nojump>${eclipseLocalDate(ev)} · ${label}</span></div>`;
   }
 
   // An in-progress eclipse: its title, the local circumstances or a note that it cannot be seen
@@ -1227,15 +1245,6 @@ const Sidebar = (() => {
            <div id="place-name-line">${placeHtml}</div>
            <div class="coords-dms">${toDMS(lat, true)} ${toDMS(lng, false)}</div>
          </div>
-         <button type="button" id="geo-locate-btn" class="geo-locate-btn"
-                 aria-label="${_t('sidebar.locate')}" data-tip="${_t('sidebar.locate')}"
-                 data-i18n-aria="sidebar.locate" data-i18n-title="sidebar.locate">
-           <svg width="18" height="18" viewBox="0 0 24 24" fill="none"
-                stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
-                stroke-linejoin="round" aria-hidden="true">
-             <polygon points="3 11 22 2 13 21 11 13 3 11"/>
-           </svg>
-         </button>
        </div>` +
       // Everything below the coords header scrolls; the header stays fixed.
       '<div class="sidebar-scroll">' +
@@ -1332,10 +1341,6 @@ const Sidebar = (() => {
       .forEach((el) => {
         el.addEventListener('click', () => _jumpVia({ kind: 'satellite', refKey: parseInt(el.dataset.satId, 10) }));
       });
-
-    // The locate button is re-created by every innerHTML rebuild, so rebind it each render.
-    const geoBtn = contentRight().querySelector('#geo-locate-btn');
-    if (geoBtn) geoBtn.addEventListener('click', () => _geoLocate(geoBtn));
 
     // Place name and coordinates each fly back to this render's point and open the compass.
     const placeNameLine = contentRight().querySelector('.coords-section #place-name-line');
@@ -1592,6 +1597,7 @@ const Sidebar = (() => {
     const s = Math.round(sec);
     const m = Math.floor(s / 60);
     const r = s % 60;
+    if (m >= 60) return Math.floor(m / 60) + 'h ' + String(m % 60).padStart(2, '0') + 'm';
 
     // Under a minute: drop the "0m" and the seconds zero-pad ("54s", not "0m 54s").
     if (m === 0) return r + 's';
@@ -1653,13 +1659,15 @@ const Sidebar = (() => {
     const solarGamma =
       event.peak && event.peak.gamma != null && isFinite(event.peak.gamma) ? event.peak.gamma : event.gamma;
     if (solarGamma != null && isFinite(solarGamma))
-      metaParts.push(`<span${_glossAttr('gamma')}>γ</span> ${solarGamma.toFixed(3)}`);
+      metaParts.push(`<span${_glossAttr('gamma')}>γ</span> ${_signed(solarGamma, 3)}`);
     const metaLine = metaParts.join(' · ');
 
+    const central = (event.kind || '').toLowerCase() === 'annular' ? 'annular' : 'total';
     const durParts = [];
-    if (totDur) durParts.push(`<span${_glossAttr('duration_total')}>${_t('eclipse.duration.total')}</span> ${totDur}`);
+    if (totDur)
+      durParts.push(`<span${_glossAttr('duration_' + central)}>${_t('eclipse.duration.' + central)}</span> ${totDur}`);
     if (parDur)
-      durParts.push(`<span${_glossAttr('duration_partial')}>${_t('eclipse.duration.partial')}</span> ${parDur}`);
+      durParts.push(`<span${_glossAttr('duration_partial_solar')}>${_t('eclipse.duration.partial')}</span> ${parDur}`);
     const durLine = durParts.join(' · ');
 
     const times = [
@@ -1700,7 +1708,7 @@ const Sidebar = (() => {
       if (ls && ls.gamma != null && isFinite(ls.gamma)) gammaVal = ls.gamma;
     }
     if (gammaVal != null && isFinite(gammaVal))
-      metaParts.push(`<span${_glossAttr('gamma')}>γ</span> ${gammaVal.toFixed(3)}`);
+      metaParts.push(`<span${_glossAttr('gamma')}>γ</span> ${_signed(gammaVal, 3)}`);
     const metaLine = metaParts.join(' · ');
 
     const durParts = [];
@@ -1756,7 +1764,6 @@ const Sidebar = (() => {
     return `<button class="eclipse-load-more eclipse-load-${dir}" type="button" aria-label="${label}" data-i18n-aria="${key}"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="${points}"/></svg></button>`;
   }
 
-  // Lazily build the eclipse list skeleton in the left sidebar.
   function ensureLeftStructure() {
     const content = contentLeft();
     if (!content) return null;
@@ -1790,19 +1797,8 @@ const Sidebar = (() => {
     // (it honours manualOverride). Opening here would force it open on every re-render and,
     // on mobile, evict the right panel.
     function cardHtmlFor(e, i) {
-      const now = TimeState.current.getTime();
       const isSolar = e._kind === 'solar';
       const peakTime = isSolar ? e.peak.time : e.times.peak;
-      const peakMs = new Date(peakTime).getTime();
-      const dt = peakMs - now;
-      const absDays = Math.abs(dt) / 86400000;
-      const suffix = dt < 0 ? 'ago' : 'later';
-      const dtLabel =
-        absDays < 1
-          ? _t('eclipse.time.hours_' + suffix, { n: Math.round(Math.abs(dt) / 3600000) })
-          : absDays < 365
-            ? _t('eclipse.time.days_' + suffix, { n: Math.round(absDays) })
-            : _t('eclipse.time.years_' + suffix, { n: (absDays / 365).toFixed(1) });
       const kindKey = (e.kind || '').toLowerCase();
       const kindLabel = isSolar
         ? _t('eclipse.type.solar.' + kindKey) || e.kind
@@ -1849,7 +1845,6 @@ const Sidebar = (() => {
       const magStr = `<span${_glossAttr('ecl_magnitude')}>${magLabel}</span> ${magVal.toFixed(3)}`;
 
       const pd = new Date(peakTime);
-      const hhmmss = TimeState.formatTime(pd, true);
       const loc = isSolar ? { lat: e.peak.lat, lng: e.peak.lng } : lunarLoc;
       const coordStr = loc
         ? `${Math.abs(loc.lat).toFixed(1)}° ${loc.lat >= 0 ? 'N' : 'S'} ` +
@@ -1867,8 +1862,8 @@ const Sidebar = (() => {
             <span class="ec-glyph">${glyphSvg}</span>
             <div class="ec-body">
               <div class="ec-row1">
-                <span class="ec-date">${e.date} ${hhmmss}</span>
-                <span class="ec-dt">${dtLabel}</span>
+                <span class="ec-date">${TimeState.formatISO(pd)}</span>
+                <span class="ec-dt">${relativeTimeLabel(e._peakMs)}</span>
               </div>
               <div class="ec-row2">${row2}</div>
               <div class="ec-row3">${row3}</div>
@@ -1987,10 +1982,8 @@ const Sidebar = (() => {
       return true;
     };
 
-    // Scroll to the card at window-index `idx`; if it is filtered out (CSS-
-    // hidden) fall back to the nearest visible card so the view never jumps to
-    // the top with nothing highlighted.
-    function scrollToIdx(idx, block, markActive) {
+    // The card at window index `idx`, or the nearest visible one when a filter hides it.
+    function nodeAt(idx) {
       let node = listEl.querySelector(`.eclipse-card[data-idx="${idx}"]`);
       if (node && !isVisibleCard(node)) node = null;
       if (!node) {
@@ -2004,6 +1997,11 @@ const Sidebar = (() => {
           }
         });
       }
+      return node;
+    }
+
+    function scrollToIdx(idx, block, markActive) {
+      const node = nodeAt(idx);
       if (!node) return;
       if (markActive) node.setAttribute('data-active', 'true');
       node.scrollIntoView({ block });
@@ -2094,7 +2092,6 @@ const Sidebar = (() => {
       else if (target.type === 'preserveAfterPrepend') scrollToIdx(target.added, 'start', false);
       else if (target.type === 'restore') listEl.scrollTop = target.scrollTop;
 
-      // Mark newly loaded cards for fade-in animation.
       if (opts.newRange) {
         const { from, to } = opts.newRange;
         for (let i = from; i < to; i++) {
@@ -2108,6 +2105,8 @@ const Sidebar = (() => {
         if (idx >= 0) {
           const card = listEl.querySelector(`.eclipse-card[data-idx="${idx}"]`);
           if (card) {
+            // The detail renderer fills the active card, so the cursor's mark must go first.
+            listEl.querySelectorAll('.eclipse-card[data-active]').forEach((c) => c.removeAttribute('data-active'));
             card.setAttribute('data-active', 'true');
             if (savedType === 'lunar') {
               _origShowLunarEclipse(savedEvent, savedBack);
@@ -2119,13 +2118,16 @@ const Sidebar = (() => {
       }
     }
 
-    // Fill the window for the filter the list opens with, as a click on it would. The default
-    // ±10-event window is drawn from all events, so under an armed filter it can hold almost
-    // no matching cards.
-    if (_eclipseFilter !== 'all' || _eclipseCentralOnly)
-      autoFillWindow(controller, eclipseEventMatches, fillTarget(listEl), FILTER_MAX_WINDOW);
+    // Fill the window for the armed filter, as a click on it would. The default ±10-event window
+    // is drawn from all events, so under a filter it can hold almost no matching cards.
+    function fillWindow() {
+      if (_eclipseFilter !== 'all' || _eclipseCentralOnly)
+        autoFillWindow(controller, eclipseEventMatches, fillTarget(listEl), FILTER_MAX_WINDOW);
+    }
 
+    fillWindow();
     renderCards();
+    _trackList({ listEl, controller, nodeAt, fillWindow, renderCards, msAt: (i) => _winEvents[i]._peakMs });
   }
 
   // ---- Planetary Events List ----
@@ -2188,7 +2190,6 @@ const Sidebar = (() => {
     comet_fade: '✧',
   };
 
-  // Body-chip ids for the filter row.
   const PEV_BODY_CHIPS = [
     'mercury',
     'venus',
@@ -2340,10 +2341,12 @@ const Sidebar = (() => {
     return deg < 1 ? deg.toFixed(2) + '°' : deg.toFixed(1) + '°';
   }
 
-  function planetDtLabel(ms) {
+  // Time from now to `ms` in hours, days or years: "in 3d", "2h ago".
+  function relativeTimeLabel(ms) {
     const dt = ms - TimeState.current.getTime();
     const absDays = Math.abs(dt) / 86400000;
     const suffix = dt < 0 ? 'ago' : 'later';
+    if (Math.abs(dt) < 1800000) return _t('eclipse.time.now');
     return absDays < 1
       ? _t('eclipse.time.hours_' + suffix, { n: Math.round(Math.abs(dt) / 3600000) })
       : absDays < 365
@@ -2352,7 +2355,7 @@ const Sidebar = (() => {
   }
 
   function planetCardHtml(e, i) {
-    const dt = planetDtLabel(e._timeMs);
+    const dt = relativeTimeLabel(e._timeMs);
     const pd = new Date(e.time);
     const localDate = TimeState.formatISO(pd).slice(0, 10);
     const hhmm = TimeState.formatTime(pd, true);
@@ -2370,7 +2373,7 @@ const Sidebar = (() => {
     else if (e.type === 'greatest_elongation')
       extras.push(`<span${_glossAttr('pev_elongation')}>${_t('pev.card.elongation')}</span> ${e.elong.toFixed(1)}°`);
     if (e.mag != null)
-      extras.push(`<span${_glossAttr('magnitude')}>${_t('pev.card.magnitude')}</span> ${e.mag.toFixed(1)}`);
+      extras.push(`<span${_glossAttr('magnitude')}>${_t('pev.card.magnitude')}</span> ${_signed(e.mag, 1)}`);
     return (
       `<div class="eclipse-card pev-card" data-idx="${i}" data-type="${e.cat}" data-bodies="${e.bodies.join(' ')}">` +
       `<div class="ec-header">` +
@@ -2683,7 +2686,8 @@ const Sidebar = (() => {
       return excess > 0 ? controller.trimEarlier(excess) : 0;
     }
 
-    function scrollToIdx(idx, block, markActive) {
+    // The card at window index `idx`, or the nearest visible one when a filter hides it.
+    function nodeAt(idx) {
       let node = listEl.querySelector(`.pev-card[data-idx="${idx}"]`);
       if (node && node.style.display === 'none') node = null;
       if (!node) {
@@ -2697,6 +2701,11 @@ const Sidebar = (() => {
           }
         });
       }
+      return node;
+    }
+
+    function scrollToIdx(idx, block, markActive) {
+      const node = nodeAt(idx);
       if (!node) return;
       if (markActive) node.setAttribute('data-active', 'true');
       node.scrollIntoView({ block });
@@ -2811,11 +2820,85 @@ const Sidebar = (() => {
     // Push the persisted filter into the controller so it windows over the matching subset, then
     // fill the viewport. Reading listEl.clientHeight forces a layout, so fillTarget sees the real
     // panel height instead of its 320px fallback.
-    if (_pevFilterBodies.size) controller.setFilter(pevEventMatches);
-    autoFillWindow(controller, () => true, fillTarget(listEl), controller.maxWindow());
+    function fillWindow() {
+      autoFillWindow(controller, () => true, fillTarget(listEl), controller.maxWindow());
+    }
 
+    if (_pevFilterBodies.size) controller.setFilter(pevEventMatches);
+    fillWindow();
     renderCards();
+    _trackList({ listEl, controller, nodeAt, fillWindow, renderCards, msAt: (i) => _winEvents[i]._timeMs });
   }
+
+  // ---- Following the Clock ----
+
+  // The list in front follows the app time: its relative labels, the highlighted next event and,
+  // once that event leaves the loaded window, the window.
+  const LEFT_REFRESH_MS = 250;
+  const DAY_MS = 86400000;
+  let _tracked = null;
+  let _trackedMs = NaN; // app time of the last pass
+  let _recenterDue = false; // the window must move once the open card is closed
+  let _leftTimer = null;
+  let _leftPaintedAt = 0;
+
+  function _trackList(list) {
+    _tracked = list;
+    _trackedMs = TimeState.current.getTime();
+    _recenterDue = false;
+  }
+
+  function _followClock() {
+    if (!_tracked || !_tracked.listEl.isConnected || !sidebarState.left.open) return;
+    const { listEl, controller, nodeAt, fillWindow, renderCards, msAt } = _tracked;
+    _leftPaintedAt = performance.now();
+    const now = TimeState.current.getTime();
+
+    // A step of a day or more is a jump and takes the list along. Slower time only does so while
+    // the reader has not paged away from the current event.
+    const jumped = Math.abs(now - _trackedMs) >= DAY_MS;
+    _trackedMs = now;
+    const wasLoaded = controller.cursorLoaded();
+    controller.seek(now);
+    if (!controller.cursorLoaded()) {
+      if (jumped || wasLoaded) _recenterDue = true;
+      if (_recenterDue && (jumped || !_expandedCard)) {
+        controller.recenter();
+        fillWindow();
+        renderCards();
+        _recenterDue = false;
+        return;
+      }
+    } else _recenterDue = false;
+
+    for (const card of listEl.children) {
+      const label = card.querySelector('.ec-dt');
+      const text = relativeTimeLabel(msAt(+card.dataset.idx));
+      if (label && label.textContent !== text) label.textContent = text;
+    }
+
+    // The mark stays on a card the reader has opened.
+    if (_expandedCard || !controller.cursorLoaded()) return;
+    const next = nodeAt(controller.cursorInWin());
+    const prev = listEl.querySelector('[data-active]');
+    if (!next || next === prev) return;
+    const box = listEl.getBoundingClientRect();
+    const at = prev && prev.getBoundingClientRect();
+    if (prev) prev.removeAttribute('data-active');
+    next.setAttribute('data-active', 'true');
+    if (at && at.bottom > box.top && at.top < box.bottom) next.scrollIntoView({ block: 'nearest' });
+  }
+
+  TimeState.subscribe(() => {
+    if (_leftTimer || !_tracked) return;
+    const wait = LEFT_REFRESH_MS - (performance.now() - _leftPaintedAt);
+    if (wait <= 0) _followClock();
+    else
+      _leftTimer = setTimeout(() => {
+        _leftTimer = null;
+        _followClock();
+      }, wait);
+  });
 
   // ---- Left-Panel Owner Arbiter ----
 
@@ -2858,6 +2941,8 @@ const Sidebar = (() => {
     if (a) a.remove();
     const b = content.querySelector('#sidebar-left-plist');
     if (b) b.remove();
+    const c = content.querySelector('.panel-empty');
+    if (c) c.remove();
   }
 
   // Render the front card in full, wiping the loser's DOM so the two list
@@ -2868,6 +2953,7 @@ const Sidebar = (() => {
     _clearLeftStructures();
     if (owner === 'eclipse-list') _origShowEclipseList(_eclipseListCtrl, _eclipseListOnSelect);
     else if (owner === 'planet-events') _origShowPlanetEventList(_planetListCtrl, _planetListOnSelect);
+    else _showEmptyLeft();
     _renderLeftFlip(owner);
   }
 
@@ -3104,7 +3190,10 @@ const Sidebar = (() => {
       get: () => {
         const l = sidebarState.left.open;
         const r = sidebarState.right.open;
-        return l && r ? 'lr' : l ? 'l' : r ? 'r' : null;
+        if (l || r) return (l ? 'l' : '') + (r ? 'r' : '');
+
+        // These layers open the left panel as they come on, so a link has to say that it was shut.
+        return ['eclipse', 'planets', 'moon'].some((k) => AppState.isLayerOn(k)) ? 'none' : null;
       },
       set: (v) => {
         setSidebar('left', v.includes('l'), 'manual');
@@ -3118,6 +3207,7 @@ const Sidebar = (() => {
       _lat = lat;
       _lng = lng;
       _updateHandleVisibility();
+      if (typeof Sheet !== 'undefined') Sheet.placed(lat, lng);
 
       // A pin that opens a card leaves a closed panel closed; the panel picks the location up
       // when it next opens.
@@ -3135,6 +3225,7 @@ const Sidebar = (() => {
     setLocation(lat, lng) {
       _lat = lat;
       _lng = lng;
+      if (typeof Sheet !== 'undefined') Sheet.placed(lat, lng);
       if (sidebarState.right.open) render(lat, lng, TimeState.current);
     },
 
@@ -3145,10 +3236,12 @@ const Sidebar = (() => {
     showPlanetEventList,
     setEclipseListFilter,
     eclipseLocal,
+    eclipseLocalDate,
     eclipseForecast,
     placeLunarSchemStats: _placeLunarSchemStats,
 
-    // Open/close state API.
+    locate: _geoLocate,
+
     setSidebar,
     onLayerToggle,
     updateHandleVisibility: _updateHandleVisibility,

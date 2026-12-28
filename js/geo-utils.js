@@ -80,13 +80,59 @@ const GeoUtils = (() => {
     return [lat2 / DEG, normLng(lng2 / DEG)];
   }
 
-  function subStellarPoint(raDeg, decDeg, date) {
-    if (typeof Astronomy === 'undefined') return null;
-    const gmst = Astronomy.SiderealTime(date) * 15;
-    const lon = normLng(raDeg - gmst);
-    return { lat: decDeg, lng: lon };
+  // ---- Equator of Date ----
+
+  // Catalogs hold J2000 directions, while Astronomy.SiderealTime is apparent sidereal time of
+  // date: every J2000 direction MUST pass through ofDate() before the two are combined.
+  const FRAME_DAYS = 30;
+  const J2000_MS = Date.UTC(2000, 0, 1, 12);
+  let _frame = null;
+
+  // Rotation from J2000 to the true equator of date, constant over each 30-day bin (error < 3″)
+  // so that per-star results can be cached by `id`. raShift: mean RA offset, degrees.
+  // tilt: angle between the two poles, degrees.
+  function skyFrame(date) {
+    const id = Math.round((date.getTime() - J2000_MS) / (FRAME_DAYS * 86400000));
+    if (_frame && _frame.id === id) return _frame;
+    const t = Astronomy.MakeTime(new Date(J2000_MS + id * FRAME_DAYS * 86400000));
+    const m = Astronomy.Rotation_EQJ_EQD(t).rot;
+    const raShift = Math.atan2(m[0][1] - m[1][0], m[0][0] + m[1][1]) / DEG;
+    const tilt = Math.acos(Math.min(1, m[2][2])) / DEG;
+    _frame = { id, m, raShift, tilt };
+    return _frame;
   }
 
+  // J2000 direction in degrees → [ra, dec] of `frame` in degrees, ra in [0, 360).
+  function ofDate(raDeg, decDeg, frame) {
+    const cosDec = Math.cos(decDeg * DEG);
+    const x = cosDec * Math.cos(raDeg * DEG);
+    const y = cosDec * Math.sin(raDeg * DEG);
+    const z = Math.sin(decDeg * DEG);
+    const m = frame.m;
+    const ra = Math.atan2(m[0][1] * x + m[1][1] * y + m[2][1] * z, m[0][0] * x + m[1][0] * y + m[2][0] * z) / DEG;
+    const sinDec = m[0][2] * x + m[1][2] * y + m[2][2] * z;
+    return [ra < 0 ? ra + 360 : ra, Math.asin(Math.max(-1, Math.min(1, sinDec))) / DEG];
+  }
+
+  // ofDate() for a catalog entry, cached on the entry as _raD and _decD until the frame changes.
+  function entryOfDate(entry, raDeg, decDeg, frame) {
+    if (entry._frameId !== frame.id) {
+      const p = ofDate(raDeg, decDeg, frame);
+      entry._raD = p[0];
+      entry._decD = p[1];
+      entry._frameId = frame.id;
+    }
+    return entry;
+  }
+
+  // Ground point {lat, lng} under a J2000 direction.
+  function subStellarPoint(raDeg, decDeg, date) {
+    if (typeof Astronomy === 'undefined') return null;
+    const [ra, dec] = ofDate(raDeg, decDeg, skyFrame(date));
+    return { lat: dec, lng: normLng(ra - Astronomy.SiderealTime(date) * 15) };
+  }
+
+  // Altitude and azimuth for the current observer; raDeg and decDeg are J2000.
   function skyObservation(raDeg, decDeg, date, body) {
     const obs = window.currentObserverLatLng;
     if (!obs || typeof Astronomy === 'undefined') return null;
@@ -96,26 +142,29 @@ const GeoUtils = (() => {
 
       // With a body: topocentric apparent altitude (parallax, aberration, refraction) so the card
       // matches the compass ray. Without: a fixed direction at infinity (stars, DSOs, moons).
-      const hor =
-        body != null
-          ? (function () {
-              const equ = Astronomy.Equator(body, time, observer, true, true);
-              return Astronomy.Horizon(time, observer, equ.ra, equ.dec, 'normal');
-            })()
-          : Astronomy.Horizon(time, observer, raDeg / 15, decDeg, 'normal');
+      let ra, dec;
+      if (body != null) {
+        const equ = Astronomy.Equator(body, time, observer, true, true);
+        ra = equ.ra;
+        dec = equ.dec;
+      } else {
+        const p = ofDate(raDeg, decDeg, skyFrame(date));
+        ra = p[0] / 15;
+        dec = p[1];
+      }
+      const hor = Astronomy.Horizon(time, observer, ra, dec, 'normal');
       return { alt: hor.altitude, az: hor.azimuth, observer: obs };
     } catch (e) {
       return null;
     }
   }
 
+  // Degrees → "d° mm′ ss″", unsigned. Rounding the total carries into minutes and degrees.
   function fmtDMS(deg) {
-    const abs = Math.abs(deg);
-    const d = Math.floor(abs);
-    const mFull = (abs - d) * 60;
-    const m = Math.floor(mFull);
-    const s = Math.round((mFull - m) * 60);
-    return d + '° ' + String(m).padStart(2, '0') + '′ ' + String(s).padStart(2, '0') + '″';
+    const total = Math.round(Math.abs(deg) * 3600);
+    const d = Math.floor(total / 3600);
+    const m = Math.floor(total / 60) % 60;
+    return d + '° ' + String(m).padStart(2, '0') + '′ ' + String(total % 60).padStart(2, '0') + '″';
   }
 
   // Right ascension degrees → "05h 03m 04s"; rounding carries into minutes and hours.
@@ -137,23 +186,9 @@ const GeoUtils = (() => {
     return String(hh).padStart(2, '0') + 'h ' + String(mm).padStart(2, '0') + 'm ' + String(ss).padStart(2, '0') + 's';
   }
 
-  // Declination: degrees → "±dd° mm′ ss″" (signed, with second/minute carry).
+  // Declination: degrees → "±d° mm′ ss″".
   function fmtDec(deg) {
-    const sign = deg < 0 ? '-' : '+';
-    const abs = Math.abs(deg);
-    let d = Math.floor(abs);
-    const mFull = (abs - d) * 60;
-    let m = Math.floor(mFull);
-    let s = Math.round((mFull - m) * 60);
-    if (s === 60) {
-      s = 0;
-      m += 1;
-    }
-    if (m === 60) {
-      m = 0;
-      d += 1;
-    }
-    return sign + d + '° ' + String(m).padStart(2, '0') + '′ ' + String(s).padStart(2, '0') + '″';
+    return (deg < 0 ? '-' : '+') + fmtDMS(deg);
   }
 
   function compassDir(az) {
@@ -170,20 +205,17 @@ const GeoUtils = (() => {
     date = date || (typeof TimeState !== 'undefined' ? TimeState.current : new Date());
     let html = '';
 
-    // A body's sub-point needs of-date RA/Dec (EQJ → EQD) to pair with GAST in subStellarPoint;
-    // the J2000 raDeg/decDeg passed in would trail by precession.
-    let subRa = raDeg,
-      subDec = decDeg;
+    // raDeg/decDeg are J2000. A body gets the exact rotation, so the card matches its marker.
+    let sub = null;
     if (body != null) {
       try {
         const t = Astronomy.MakeTime(date);
         const v = Astronomy.RotateVector(Astronomy.Rotation_EQJ_EQD(t), Astronomy.GeoVector(body, t, true));
-        const d = Math.sqrt(v.x * v.x + v.y * v.y + v.z * v.z);
-        subRa = ((((Math.atan2(v.y, v.x) * 180) / Math.PI) % 360) + 360) % 360;
-        subDec = (Math.asin(v.z / d) * 180) / Math.PI;
+        const lng = Math.atan2(v.y, v.x) / DEG - Astronomy.SiderealTime(t) * 15;
+        sub = { lat: Math.asin(v.z / Math.hypot(v.x, v.y, v.z)) / DEG, lng: normLng(lng) };
       } catch (_) {}
     }
-    const sub = subStellarPoint(subRa, subDec, date);
+    if (!sub) sub = subStellarPoint(raDeg, decDeg, date);
     if (sub) {
       const ns = sub.lat >= 0 ? 'N' : 'S';
       const ew = sub.lng >= 0 ? 'E' : 'W';
@@ -224,7 +256,7 @@ const GeoUtils = (() => {
         const observer = new Astronomy.Observer(obs.observer.lat, obs.observer.lng, 0);
 
         // Rise/set from the real body when given: a fixed star at the Moon's current RA/Dec would
-        // mistime it. Stars/DSOs use the fixed-direction DefineStar path.
+        // mistime it. Stars/DSOs use DefineStar, which takes J2000 coordinates.
         let rise, set;
         if (body != null) {
           rise = Astronomy.SearchRiseSet(body, observer, +1, aTime, 1);
@@ -452,8 +484,8 @@ const GeoUtils = (() => {
   }
 
   // ---- Great-Circle Overlay Helpers ----
-  // Project an [[ra,dec],…] table to [[lat,lng],…] sub-stellar points at `date`. Sidereal time is
-  // evaluated once: per-row subStellarPoint calls would repeat it hundreds of times per tick.
+  // Projects an of-date [[ra,dec],…] table to [[lat,lng],…] ground points at `date`. Sidereal time
+  // is evaluated once: per-row subStellarPoint calls would repeat it hundreds of times per tick.
   function projectSubStellarTable(table, date) {
     const gmst = Astronomy.SiderealTime(date) * 15;
     const pts = new Array(table.length);
@@ -829,6 +861,9 @@ const GeoUtils = (() => {
     wrapOffsets,
     haversine,
     destination,
+    skyFrame,
+    ofDate,
+    entryOfDate,
     subStellarPoint,
     skyObservation,
     fmtDMS,
@@ -836,6 +871,7 @@ const GeoUtils = (() => {
     fmtDec,
     compassDir,
     buildSkyInfoHTML,
+    skyObservation,
     cardCredits,
     sunAltAtPoint,
     dayStrength,

@@ -281,7 +281,6 @@ const Asteroids = (() => {
     _popup.setLatLng(latlng).setContent(_popupBuilder()).openOn(_map);
   }
 
-  // Open the info popup at `latlng`.
   function showSearchPopup(a, date, latlng, map) {
     const m = map || _map;
     if (!m) return;
@@ -300,11 +299,6 @@ const Asteroids = (() => {
     const earth = earthPosition(jd);
     const cutoff = _cutoff();
 
-    // Sub-stellar longitude uses the same GMST reduction as the star field.
-    const T = (jd - 2451545.0) / 36525;
-    const gmstDeg =
-      (280.46061837 + 360.98564736629 * (jd - 2451545.0) + 0.000387933 * T * T - (T * T * T) / 38710000) % 360;
-
     const zoom = _map.getZoom();
 
     for (const a of _asteroids) {
@@ -312,8 +306,7 @@ const Asteroids = (() => {
         const st = _computeState(a, date, earth);
         if (st.mag > cutoff) continue; // fainter than the naked-eye/zoom limit
 
-        const lon = ((((st.rd.ra - gmstDeg) % 360) + 540) % 360) - 180;
-        const lat = st.rd.dec;
+        const { lat, lng: lon } = GeoUtils.subStellarPoint(st.rd.ra, st.rd.dec, date);
         const radius = _pointRadius(st.mag);
         const showLabel = st.mag <= LABEL_MAG_MAX;
 

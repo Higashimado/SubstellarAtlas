@@ -3,7 +3,7 @@
 [简体中文](../zh-Hans/README.md) · [繁體中文](../zh-Hant/README.md) · [English](../en/README.md) · [Français](../fr/README.md) · **Español** · [Italiano](../it/README.md) · [日本語](../ja/README.md)
 
 <p align="center">
-  <img src="../docs/demo/constellation.png" width="100%">
+  <img src="../docs/demo/constellation_globe.png" width="100%">
 </p>
 
 **Sitio web**: https://higashimado.github.io/SubstellarAtlas/
@@ -30,19 +30,26 @@ La geodesia moderna da a este vínculo una forma rigurosa: ```lat = Dec, lon = R
 
 ## Características
 
-### Capas
+### Capas y vistas
 
-El mapa base usa un tema oscuro: [CARTO Dark Matter](https://github.com/cartodb/basemap-styles) por defecto, con la opción de cambiar a [Stadia Alidade Smooth Dark](https://docs.stadiamaps.com/map-styles/alidade-smooth-dark/) desde el control de capas en la esquina superior derecha. El control de capas en la esquina superior izquierda activa las capas de datos desarrolladas e integradas por el sitio:
+El control de capas de datos está en la parte superior izquierda de la página. En la parte superior derecha se encuentran, por orden, el cuadro de búsqueda, el botón de localización, el control de capas del mapa y el botón de vista.
+
+El control de capas de datos activa las capas desarrolladas e integradas por el sitio:
 
 | Categoría | Capas |
 |---|---|
 | Estrellas / Constelaciones / Xingguan | Estrellas, objetos de cielo profundo, la Vía Láctea, lluvias de meteoros, constelaciones / xingguan / asterismos, etiquetas multilingües, líneas de referencia de coordenadas |
 | Sol / Luna | Renderizado de discos, renderizado de fases, velos de luz solar / lunar |
 | Planetas / Cometas | Renderizado de discos, renderizado de fases, lunas jovianas / saturnianas, asteroides, cometas, lista de eventos |
-| Eclipses | Lista de eventos, zona de visibilidad, circunstancias locales y diagramas |
+| Eclipses | Lista de eventos, zona de visibilidad, sombra en tiempo real, circunstancias locales y diagramas |
 | Contaminación lumínica | Renderizado de datos (D. J. Lorenz) |
-| Óvalo auroral | Renderizado de datos (NOAA SWPC OVATION) |
+| Nubosidad | Renderizado de datos (EUMETSAT, Open-Meteo, EarthEnv MODCF, ECMWF ERA5) |
+| Aurora | Renderizado de datos (NOAA SWPC OVATION) |
 | Satélites | Renderizado de datos (CelesTrak) |
+
+El control de capas del mapa cambia el mapa base y activa o desactiva las cuadrículas de coordenadas y los velos de luz. El mapa base usa un tema oscuro: [CARTO Dark Matter](https://github.com/cartodb/basemap-styles) por defecto, con otros temas a elegir, entre ellos [Stadia Alidade Smooth Dark](https://docs.stadiamaps.com/map-styles/alidade-smooth-dark/), [Esri Dark Gray Canvas](https://www.esri.com/) y [OpenFreeMap Dark](https://openfreemap.org/).
+
+El botón de vista alterna entre el mapa plano y la vista de globo. En la vista de globo, la Tierra flota en medio del cielo estrellado real: los cuerpos del lado visible aparecen como iconos grabados en su punto subestelar, mientras que los del lado opuesto figuran en el cielo nocturno detrás de la Tierra. Al arrastrar el globo, este gira; al acercarse lo suficiente, se pasa al mapa plano.
 
 ### Brújula del observador
 
@@ -60,10 +67,10 @@ Un clic en un icono o una etiqueta de la brújula extiende su **rayo de azimut**
 
 ### Velos de luz solar y lunar
 
-Al activar la capa del Sol o de la Luna también aparece su velo de luz. El velo solar se compone de cuatro bandas de brillo constante, correspondientes respectivamente al día pleno y a los crepúsculos civil, náutico y astronómico. El velo lunar varía en brillo según la iluminación de la Luna: el más brillante en la Luna llena, casi invisible cerca de la Luna nueva. Durante un eclipse de Luna, adquiere un tono rojo herrumbre que se intensifica con la magnitud de la umbra. El control de capas en la esquina superior derecha activa y desactiva los velos de luz.
+Al activar la capa del Sol o de la Luna también aparece su velo de luz. El velo solar se compone de cuatro bandas de brillo constante, correspondientes respectivamente al día pleno y a los crepúsculos civil, náutico y astronómico. El velo lunar varía en brillo según la iluminación de la Luna: el más brillante en la Luna llena, casi invisible cerca de la Luna nueva. Durante un eclipse de Luna, adquiere un tono rojo herrumbre que se intensifica con la magnitud de la umbra. El control de capas del mapa activa y desactiva los velos de luz.
 
 <p align="center">
-  <img src="../docs/demo/moonlight.png" width="100%">
+  <img src="../docs/demo/lunar_eclipse_globe.png" width="100%">
 </p>
 
 ### Grabados celestes
@@ -71,8 +78,8 @@ Al activar la capa del Sol o de la Luna también aparece su velo de luz. El velo
 El Sol, la Luna, los planetas y algunos cometas (los cuerpos que muestran un disco visible) aparecen en el mapa como iconos al estilo de grabado, al modo de las láminas grabadas que el fabricante de instrumentos ópticos y cartógrafo británico [John Browning](https://en.wikipedia.org/wiki/John_Browning_(scientific_instrument_maker)) publicó en *Monthly Notices of the Royal Astronomical Society* en 1870. Cada disco subtiende exactamente su diámetro aparente en el mapa y varía, por tanto, con la distancia del cuerpo a la Tierra; la sombra sobre el disco se representa a partir de su ángulo de fase. Para los cuerpos del Sistema Solar, el tamaño de representación en el mapa corresponde al diámetro aparente como sigue:
 
 - el Sol y la Luna abarcan como máximo unos 0,53°, es decir, alrededor de 60 km proyectados sobre la superficie de la Tierra, el tamaño de una ciudad gigante;
-- Júpiter abarca como máximo unos 50″, es decir, alrededor de 1 km en la superficie, el tamaño de un barrio grande;
-- Urano abarca como máximo unos 4″, es decir, alrededor de 80 m en la superficie, el tamaño de un campo de fútbol reglamentario.
+- Júpiter abarca como máximo unos 50″, es decir, alrededor de 1,5 km en la superficie, el tamaño de un barrio grande;
+- Urano abarca como máximo unos 4″, es decir, alrededor de 120 m en la superficie, el tamaño de un campo de fútbol reglamentario.
 
 
 <p align="center">
@@ -81,18 +88,20 @@ El Sol, la Luna, los planetas y algunos cometas (los cuerpos que muestran un dis
 
 ### Trayectorias de los cuerpos
 
-La capa de Planetas y Cometas ofrece una lista de eventos relacionados con conjunciones y oposiciones, con filtros vinculados a cuerpos concretos; al hacer clic en un evento se salta al lugar donde se encuentra el cuerpo en el instante en que ocurre. Al llegar, la trayectoria del planeta o del cometa durante los días en torno al evento se abre automáticamente, marcando su posición en fechas sucesivas a un intervalo fijo. Un clic en una etiqueta de hora a lo largo de la trayectoria lleva a ese instante. Más allá de la Luna y los planetas, la lista de eventos abarca actualmente tres de los asteroides más grandes (Ceres, Palas, Vesta) y los cometas brillantes descubiertos entre 2000 y 2025 que alcanzan una magnitud aparente de 6 o más brillante (como [Tsuchinshan–ATLAS](https://es.wikipedia.org/wiki/Cometa_Tsuchinshan-ATLAS)).
+La capa de Planetas y Cometas ofrece una lista de eventos relacionados con conjunciones y oposiciones, con filtros vinculados a cuerpos concretos; al hacer clic en un evento se salta al lugar donde se encuentra el cuerpo en el instante en que ocurre. Al llegar, la trayectoria del planeta o del cometa durante los días en torno al evento se abre automáticamente, marcando su posición en fechas sucesivas a un intervalo fijo. Un clic en una etiqueta de hora a lo largo de la trayectoria lleva a ese instante. Más allá de la Luna y los planetas, la lista de eventos abarca actualmente tres de los asteroides más grandes (Ceres, Palas, Vesta) y una selección de cometas. Esta incluye los cometas brillantes descubiertos entre 2000 y 2026 que alcanzan una magnitud aparente de 6 o más brillante (como [Tsuchinshan–ATLAS](https://es.wikipedia.org/wiki/Cometa_Tsuchinshan-ATLAS)), así como cometas periódicos como Encke y Pons-Brooks.
 
 <p align="center">
-  <img src="../docs/demo/planet_trajectories.png" width="100%">
+  <img src="../docs/demo/planet_trajectories_perseids.png" width="100%">
 </p>
 
 ### Interacción con los eclipses
 
 Durante un eclipse, el mapa muestra las curvas envolventes precargadas de su zona de visibilidad junto con el anillo envolvente calculado en tiempo real para la zona de visibilidad instantánea. El panel de la izquierda presenta la lista de eclipses de 2000 a 2099; el panel de la derecha presenta el próximo eclipse visible desde el lugar seleccionado, junto con las circunstancias locales de cualquier eclipse en curso.
 
+La sombra en tiempo real de un eclipse de Sol se rellena con un rayado de estilo grabado. La penumbra se divide en tramos de 0,2 de magnitud: cuanto mayor es la magnitud, más densas son las líneas, con rayado cruzado en la zona más profunda, y la umbra se marca en dorado. Los clics sucesivos en el botón de la capa de eclipses dejan solo las líneas de igual magnitud y después ocultan la sombra en tiempo real.
+
 <p align="center">
-  <img src="../docs/demo/total_solar_eclipse_envelope.png" width="100%">
+  <img src="../docs/demo/solar_eclipse_globe.png" width="100%">
 </p>
 
 El diagrama de eclipse de Luna se presenta sobre un fondo de **mapa de la sombra** de la penumbra y la umbra de la Tierra, mostrando el paso de la Luna a través de ellas. El diagrama de eclipse de Sol es un **trazado celeste** del Sol a lo largo del evento. Bajo cada diagrama figuran la altura y el azimut de la Luna o el Sol en el máximo del eclipse y en cada contacto.
@@ -104,12 +113,41 @@ El diagrama de eclipse de Luna se presenta sobre un fondo de **mapa de la sombra
   <br>
 </p>
 
-### Óvalo auroral, contaminación lumínica y satélites
+### Marcador y fichas de datos
 
-Además de las capas astronómicas, el proyecto integra datos de contaminación lumínica, óvalo auroral y satélites, que pueden superponerse todos simultáneamente. Para evitar que la información se mezcle, un mecanismo de conflicto de capas cierra automáticamente las capas incompatibles. Las capas de constelaciones y de contaminación lumínica, por ejemplo, no pueden estar abiertas a la vez. Las capas de contaminación lumínica y de óvalo auroral siguen las convenciones de color de sus sitios de origen. La capa de satélites dibuja las trazas en tierra en verde bronce, y los tramos dorados marcan los lugares donde puede verse el destello de un satélite desde el suelo. Las secciones de contaminación lumínica, aurora y satélites del panel de información de la derecha ofrecen datos de observación detallados. Los datos de óvalo auroral y de satélites son predicciones casi en tiempo real: una vez caducados los datos, la capa queda bloqueada y en gris.
+Un clic en cualquier punto del mapa coloca un marcador. Con las capas correspondientes activadas, junto al marcador se abre una ficha con los datos del lugar, con una pestaña por capa si hay varias activas. Una ficha cerrada se vuelve a abrir con el botón situado abajo a la derecha del marcador. Las fichas disponibles son:
+
+| Ficha | Contenido |
+|---|---|
+| Eclipses | Diagrama y horarios del eclipse, próximo eclipse visible desde el lugar |
+| Nubosidad | Nubosidad horaria desde tres días atrás hasta siete días adelante, climatología mensual y horaria |
+| Contaminación lumínica | Brillo del cenit año por año |
+| Aurora | Índice Kp de la última semana y de los próximos tres días, perspectiva a 27 días, umbral de visibilidad del lugar |
+| Lluvias de meteoros | Curva de la THZ medida, altura del radiante |
+
+<p align="center">
+  <img src="../docs/demo/clouds_card.png" width="100%">
+</p>
+
+### Entorno cercano a la Tierra
+
+Además de las capas astronómicas, el proyecto integra datos de contaminación lumínica, nubosidad, aurora y satélites, que pueden superponerse. Para evitar que la información se mezcle, un mecanismo de conflicto de capas cierra automáticamente las capas incompatibles. Las capas de constelaciones, de contaminación lumínica y de nubosidad, por ejemplo, se excluyen entre sí. Las capas de contaminación lumínica y de aurora siguen las convenciones de color de sus sitios de origen. La capa de satélites dibuja las trazas en tierra en verde bronce, y los tramos dorados marcan los lugares donde puede verse el destello de un satélite desde el suelo. La sección de satélites del panel de información de la derecha presenta los pasos del día, mientras que las fichas de datos junto al marcador ofrecen la información de observación sobre contaminación lumínica, nubosidad y aurora. Los datos de aurora y de satélites son predicciones casi en tiempo real: una vez caducados los datos, la capa queda bloqueada y en gris.
 
 <p align="center">
   <img src="../docs/demo/multi_layers.png" width="100%">
+</p>
+
+La capa de nubosidad elige su fuente de datos según el instante seleccionado: imágenes de satélites geoestacionarios desde junio de 2021 hasta hoy, predicción de nubosidad para los próximos tres días y climatología de nubes promediada a lo largo de varios años para cualquier otro instante. Hay dos climatologías disponibles, MODCF y ERA5: la primera se da por meses y la segunda se detalla además según la hora del día.
+
+### Diseño para teléfono
+
+En el teléfono, el sitio se abre en la vista de globo y el mapa ocupa toda la pantalla. Los dos controles de capas y los paneles laterales se reúnen en un cajón en la parte inferior, dividido en tres páginas: capas, lugar y eventos. Al arrastrar el cajón hacia arriba o hacia abajo se cambia entre tres alturas. Al tocar el mapa para colocar un marcador, el cajón sube automáticamente y muestra la información del lugar.
+
+<p align="center">
+  <img src="../docs/demo/phone_globe.png" width="36%">
+  &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
+  <img src="../docs/demo/phone_layers.png" width="36%">
+  <br>
 </p>
 
 ## Conjuntos de datos
@@ -170,7 +208,13 @@ El código propio del proyecto se publica bajo [**GNU General Public License v3.
 | Uso | Componente (versión) | Autor / Fuente | Licencia |
 |---|---|---|---|
 | Motor cartográfico | [Leaflet](https://leafletjs.com/) 1.9.4 | Volodymyr Agafonkin | BSD-2-Clause |
-| Teselas de mapa | [OpenStreetMap](https://www.openstreetmap.org/copyright) | comunidad OpenStreetMap | ODbL |
+| Renderizado vectorial del mapa base | [MapLibre GL JS](https://maplibre.org/) 5.9.0 | MapLibre | BSD-3-Clause |
+| Renderizado vectorial del mapa base | [MapLibre GL Leaflet](https://github.com/maplibre/maplibre-gl-leaflet) 0.1.4 | MapLibre | ISC |
+| Datos cartográficos | [OpenStreetMap](https://www.openstreetmap.org/copyright) | comunidad OpenStreetMap | ODbL |
+| Teselas de mapa | [CARTO Dark Matter](https://carto.com/basemaps) | CARTO | © CARTO |
+| Teselas de mapa | [Stadia Alidade Smooth Dark](https://stadiamaps.com/) | Stadia Maps / OpenMapTiles | © Stadia Maps © OpenMapTiles |
+| Teselas de mapa | [Esri Dark Gray Canvas](https://www.esri.com/) | Esri | © Esri |
+| Teselas de mapa | [OpenFreeMap Dark](https://openfreemap.org/) | OpenFreeMap / OpenMapTiles | © OpenFreeMap © OpenMapTiles |
 | Terminador día/noche | [Leaflet.Terminator](https://github.com/joergdietrich/Leaflet.Terminator) 1.1.0 | Jörg Dietrich | MIT |
 | Astronomía | [Astronomy Engine](https://github.com/cosinekitty/astronomy) 2.1.19 | Don Cross | MIT |
 | Posición del Sol | [SunCalc](https://github.com/mourner/suncalc) 1.9.0 | Volodymyr Agafonkin | BSD-2-Clause |
@@ -185,7 +229,12 @@ El código propio del proyecto se publica bajo [**GNU General Public License v3.
 | Objetos de cielo profundo | [OpenNGC](https://github.com/mattiaverga/OpenNGC) | Mattia Verga | CC BY-SA 4.0 |
 | Eclipses | [EclipseWise](https://www.eclipsewise.com/) | Fred Espenak | © Espenak |
 | Contaminación lumínica | [Atlas de contaminación lumínica](https://djlorenz.github.io/astronomy/lp/) | David J. Lorenz | © Lorenz |
+| Climatología de nubosidad | [EarthEnv MODCF](https://www.earthenv.org/cloud) | Wilson & Jetz 2016 | CC BY-NC 4.0 |
+| Climatología de nubosidad | [Medias mensuales ERA5](https://cds.climate.copernicus.eu/) | Copernicus Climate Change Service | Licencia Copernicus |
+| Imágenes de nubes por satélite | [EUMETSAT](https://view.eumetsat.int/) | EUMETSAT | © EUMETSAT |
+| Predicción de nubosidad | [Open-Meteo](https://open-meteo.com/) | Open-Meteo | CC BY 4.0 |
 | Predicción de auroras | [NOAA SWPC](https://www.swpc.noaa.gov/) | NOAA | Dominio público |
+| Flujo de lluvias de meteoros | [Global Meteor Network](https://globalmeteornetwork.org/flux/) | Global Meteor Network | CC BY 4.0 |
 | Propagación de satélites | [satellite.js](https://github.com/shashwatak/satellite-js) 5.0.0 | Shashwat Kandadai | MIT |
 | Elementos orbitales de satélites (TLE) | [CelesTrak](https://celestrak.org/) | T. S. Kelso | Dominio público |
 | Búsqueda de topónimos | [GeoNames](https://www.geonames.org/) | GeoNames | CC BY 4.0 |
@@ -193,4 +242,5 @@ El código propio del proyecto se publica bajo [**GNU General Public License v3.
 | Fuentes latinas | [Spectral](https://fonts.google.com/specimen/Spectral) | Production Type | OFL |
 | Fuentes CJK | [Source Han Serif](https://github.com/adobe-fonts/source-han-serif) | Adobe | OFL |
 | Fuente de inscripción | [Cinzel](https://fonts.google.com/specimen/Cinzel) | Natanael Gama | OFL |
+| Lectura de archivos de teselas | [PMTiles](https://github.com/protomaps/PMTiles) 4.5.0 | Protomaps | BSD-3-Clause |
 | Descompresión | [Pako](https://github.com/nodeca/pako) 2.1.0 | Nodeca | MIT |

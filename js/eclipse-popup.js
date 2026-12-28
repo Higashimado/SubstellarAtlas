@@ -75,7 +75,9 @@
     head(at, data) {
       const ev = data && data.ev;
       const title = ev
-        ? _t('popup.eclipse.title.' + ev._kind + '.' + (ev.kind || '').toLowerCase(), { date: ev.date })
+        ? _t('popup.eclipse.title.' + ev._kind + '.' + (ev.kind || '').toLowerCase(), {
+            date: Sidebar.eclipseLocalDate(ev),
+          })
         : _t('panel.eclipse.title');
       return { title, sub: whereStr(at.lat, at.lng) };
     },

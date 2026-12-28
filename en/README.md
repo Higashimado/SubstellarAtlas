@@ -3,7 +3,7 @@
 [简体中文](../zh-Hans/README.md) · [繁體中文](../zh-Hant/README.md) · **English** · [Français](../fr/README.md) · [Español](../es/README.md) · [Italiano](../it/README.md) · [日本語](../ja/README.md)
 
 <p align="center">
-  <img src="../docs/demo/constellation.png" width="100%">
+  <img src="../docs/demo/constellation_globe.png" width="100%">
 </p>
 
 **Website**: https://higashimado.github.io/SubstellarAtlas/
@@ -30,19 +30,26 @@ Modern geodesy gives this linkage a rigorous form: ```lat = Dec, lon = RA − GM
 
 ## Features
 
-### Layers
+### Layers & Views
 
-The base map uses a dark theme: [CARTO Dark Matter](https://github.com/cartodb/basemap-styles) by default, switchable to [Stadia Alidade Smooth Dark](https://docs.stadiamaps.com/map-styles/alidade-smooth-dark/) from the layer control at the top right. The layer control at the top left toggles the data layers built and integrated by the site:
+The data layer control stands at the top left of the page. At the top right are, in order, the search box, the locate button, the map layer control and the view button.
+
+The data layer control toggles the data layers built and integrated by the site:
 
 | Category | Layers |
 |---|---|
 | Stars / Constellations / Xingguan | Stars, deep-sky objects, the Milky Way, meteor showers, constellations / star officials (xingguan) / asterisms, multilingual labels, coordinate reference lines |
 | Sun / Moon | Disc rendering, phase rendering, sunlight / moonlight veils |
 | Planets / Comets | Disc rendering, phase rendering, Jovian / Saturnian moons, asteroids, comets, event list |
-| Eclipses | Event list, visibility range, local circumstances and diagrams |
+| Eclipses | Event list, visibility range, real-time shadow, local circumstances and diagrams |
 | Light pollution | Data rendering (D. J. Lorenz) |
-| Auroral oval | Data rendering (NOAA SWPC OVATION) |
+| Cloud cover | Data rendering (EUMETSAT, Open-Meteo, EarthEnv MODCF, ECMWF ERA5) |
+| Aurora | Data rendering (NOAA SWPC OVATION) |
 | Satellites | Data rendering (CelesTrak) |
+
+The map layer control switches the base map and toggles the coordinate grids and the light veils. The base map uses a dark theme: [CARTO Dark Matter](https://github.com/cartodb/basemap-styles) by default, with [Stadia Alidade Smooth Dark](https://docs.stadiamaps.com/map-styles/alidade-smooth-dark/), [Esri Dark Gray Canvas](https://www.esri.com/) and [OpenFreeMap Dark](https://openfreemap.org/) among the alternatives.
+
+The view button switches between the flat map and the globe view. In the globe view the Earth hangs among the real stars: bodies above the near side sit at their substellar points as engraved icons, while those above the far side appear in the night sky behind the Earth. Drag the globe to turn it; zooming in far enough leads into the flat map.
 
 ### Observer's Compass
 
@@ -60,10 +67,10 @@ Click an icon or label on the compass to extend its **bearing ray**. While the c
 
 ### Sunlight & Moonlight Veils
 
-Turning on the Sun or Moon layer also brings up its light veil. The sunlight veil is built from four bands of constant brightness, one each for daylight and the civil, nautical and astronomical twilight zones. The moonlight veil instead varies in brightness with the Moon's illumination (brightest at full Moon, all but invisible near the new), and during a lunar eclipse it takes on a rust-red cast that deepens with the umbral magnitude. The layer control at the top right toggles the light veils on and off.
+Turning on the Sun or Moon layer also brings up its light veil. The sunlight veil is built from four bands of constant brightness, one each for daylight and the civil, nautical and astronomical twilight zones. The moonlight veil instead varies in brightness with the Moon's illumination (brightest at full Moon, all but invisible near the new), and during a lunar eclipse it takes on a rust-red cast that deepens with the umbral magnitude. The map layer control toggles the light veils on and off.
 
 <p align="center">
-  <img src="../docs/demo/moonlight.png" width="100%">
+  <img src="../docs/demo/lunar_eclipse_globe.png" width="100%">
 </p>
 
 ### Celestial Engravings
@@ -71,8 +78,8 @@ Turning on the Sun or Moon layer also brings up its light veil. The sunlight vei
 The Sun, the Moon, the planets and some comets (bodies that show a visible disc) appear on the map as engraving-style icons, drawn in the manner of the engraved plates the British optical-instrument maker and mapmaker [John Browning](https://en.wikipedia.org/wiki/John_Browning_(scientific_instrument_maker)) published in the *Monthly Notices of the Royal Astronomical Society* in 1870. Each disc subtends exactly its apparent diameter on the map and so changes with the body's distance from the Earth; the shadow across the disc is rendered from its phase angle. For Solar System bodies, the rendered size corresponds to apparent diameter as follows:
 
 - the Sun and Moon span at most about 0.53°, roughly 60 km projected onto the Earth's surface, about the size of a giant city;
-- Jupiter spans at most about 50″, roughly 1 km on the surface, about the size of a large neighbourhood;
-- Uranus spans at most about 4″, roughly 80 m on the surface, about the size of a regulation soccer pitch.
+- Jupiter spans at most about 50″, roughly 1.5 km on the surface, about the size of a large neighbourhood;
+- Uranus spans at most about 4″, roughly 120 m on the surface, about the size of a regulation soccer pitch.
 
 
 <p align="center">
@@ -81,18 +88,20 @@ The Sun, the Moon, the planets and some comets (bodies that show a visible disc)
 
 ### Body Trajectories
 
-The Planets & Comets layer offers a list of conjunction- and opposition-related events, with filters tied to particular bodies; clicking an event jumps to where the body sits at the moment it occurs. On arrival, the planet's or comet's path over the days around the event opens automatically, marking its position on successive dates at a set interval. Click a time label along the trajectory to jump to that instant. Beyond the Moon and the planets, the event list currently covers three of the larger asteroids (Ceres, Pallas, Vesta) and the bright comets discovered between 2000 and 2025 that reach apparent magnitude 6 or brighter (such as [Tsuchinshan–ATLAS](https://en.wikipedia.org/wiki/Comet_Tsuchinshan%E2%80%93ATLAS)).
+The Planets & Comets layer offers a list of conjunction- and opposition-related events, with filters tied to particular bodies; clicking an event jumps to where the body sits at the moment it occurs. On arrival, the planet's or comet's path over the days around the event opens automatically, marking its position on successive dates at a set interval. Click a time label along the trajectory to jump to that instant. Beyond the Moon and the planets, the event list currently covers three of the larger asteroids (Ceres, Pallas, Vesta) and a selection of comets. The comets include the bright ones discovered between 2000 and 2026 that reach apparent magnitude 6 or brighter (such as [Tsuchinshan–ATLAS](https://en.wikipedia.org/wiki/Comet_Tsuchinshan%E2%80%93ATLAS)), along with periodic comets such as Encke and Pons–Brooks.
 
 <p align="center">
-  <img src="../docs/demo/planet_trajectories.png" width="100%">
+  <img src="../docs/demo/planet_trajectories_perseids.png" width="100%">
 </p>
 
 ### Eclipse Interaction
 
 When an eclipse is under way, the map shows the pre-loaded envelope curves for its visibility range together with the real-time envelope ring for the instantaneous visibility range. Open the panel on the left for the 2000–2099 list of eclipses; open the panel on the right for the next eclipse visible from the selected location, along with the local circumstances of any eclipse currently in progress.
 
+A solar eclipse's real-time shadow is filled with engraving-style hatching. The penumbra is divided into steps of 0.2 in magnitude: the greater the magnitude, the denser the lines, with cross-hatching in the deepest zone and the umbra marked in gold. Clicking the eclipse layer button repeatedly cycles through iso-magnitude lines alone and no real-time shadow.
+
 <p align="center">
-  <img src="../docs/demo/total_solar_eclipse_envelope.png" width="100%">
+  <img src="../docs/demo/solar_eclipse_globe.png" width="100%">
 </p>
 
 The lunar-eclipse diagram is set against a **shadow map** of the Earth's penumbra and umbra, showing the Moon's passage through them. The solar-eclipse diagram is a **sky-track** of the Sun over the course of the event. Below each diagram are the altitude and azimuth of the Moon or Sun at greatest eclipse and at each contact.
@@ -104,12 +113,41 @@ The lunar-eclipse diagram is set against a **shadow map** of the Earth's penumbr
   <br>
 </p>
 
-### Auroral Oval, Light Pollution & Satellites
+### Pins & Data Cards
 
-Alongside the astronomical layers, the project integrates light-pollution, auroral-oval and satellite data, all of which can be overlaid at once. To keep the information from clashing, a layer-conflict mechanism closes incompatible layers automatically. The constellation and light-pollution layers, for instance, cannot be open together. The light-pollution and auroral-oval layers follow the colour conventions of their source sites. The satellite layer draws ground tracks in bronze-green, with the gold stretches marking where a satellite's flare may be seen from the ground. The light-pollution, aurora and satellite sections of the right-hand info panel give detailed observing information. The auroral-oval and satellite data are near-real-time forecasts: once the data are out of date, the layer is locked and greyed out.
+Click anywhere on the map to place a pin. With the relevant layers turned on, a data card for that place opens beside the pin, with one tab per layer when several are on. A closed card can be reopened with the button at the lower right of the pin. The cards currently available are:
+
+| Card | Contents |
+|---|---|
+| Eclipses | Eclipse diagram and timetable, the next eclipse visible from the place |
+| Cloud cover | Hourly cloud cover from three days back to seven days ahead, monthly and hourly climatology |
+| Light pollution | Zenith brightness year by year |
+| Aurora | Kp index for the past week and the next three days, 27-day outlook, visibility threshold for the place |
+| Meteor showers | Measured ZHR curve, altitude of the radiant |
+
+<p align="center">
+  <img src="../docs/demo/clouds_card.png" width="100%">
+</p>
+
+### Near-Earth Environment
+
+Alongside the astronomical layers, the project integrates light-pollution, cloud-cover, aurora and satellite data, which can be overlaid. To keep the information from clashing, a layer-conflict mechanism closes incompatible layers automatically. The constellation, light-pollution and cloud layers, for instance, exclude one another. The light-pollution and aurora layers follow the colour conventions of their source sites. The satellite layer draws ground tracks in bronze-green, with the gold stretches marking where a satellite's flare may be seen from the ground. The satellite section of the right-hand info panel lists the day's passes, while the data cards beside the pin give the observing information for light pollution, clouds and aurora. The aurora and satellite data are near-real-time forecasts: once the data are out of date, the layer is locked and greyed out.
 
 <p align="center">
   <img src="../docs/demo/multi_layers.png" width="100%">
+</p>
+
+The cloud layer chooses its data source from the selected time: geostationary satellite imagery from June 2021 to the present, a cloud forecast for the next three days, and a multi-year cloud climatology at any other time. Two climatologies are available, MODCF and ERA5: the former is given by month, and the latter is further divided by hour of the day.
+
+### Phone Layout
+
+On a phone the site opens in the globe view and the map fills the whole screen. Both layer controls and the two side panels merge into a drawer at the bottom, with three pages: layers, place and events. Drag the drawer up or down to switch between three heights. Tapping the map to place a pin raises it automatically and shows the information for that place.
+
+<p align="center">
+  <img src="../docs/demo/phone_globe.png" width="36%">
+  &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
+  <img src="../docs/demo/phone_layers.png" width="36%">
+  <br>
 </p>
 
 ## Datasets
@@ -170,7 +208,13 @@ The project's own code is released under the [**GNU General Public License v3.0*
 | Purpose | Component (version) | Author / Source | License |
 |---|---|---|---|
 | Map engine | [Leaflet](https://leafletjs.com/) 1.9.4 | Volodymyr Agafonkin | BSD-2-Clause |
-| Map tiles | [OpenStreetMap](https://www.openstreetmap.org/copyright) | OpenStreetMap community | ODbL |
+| Vector base-map rendering | [MapLibre GL JS](https://maplibre.org/) 5.9.0 | MapLibre | BSD-3-Clause |
+| Vector base-map rendering | [MapLibre GL Leaflet](https://github.com/maplibre/maplibre-gl-leaflet) 0.1.4 | MapLibre | ISC |
+| Map data | [OpenStreetMap](https://www.openstreetmap.org/copyright) | OpenStreetMap community | ODbL |
+| Map tiles | [CARTO Dark Matter](https://carto.com/basemaps) | CARTO | © CARTO |
+| Map tiles | [Stadia Alidade Smooth Dark](https://stadiamaps.com/) | Stadia Maps / OpenMapTiles | © Stadia Maps © OpenMapTiles |
+| Map tiles | [Esri Dark Gray Canvas](https://www.esri.com/) | Esri | © Esri |
+| Map tiles | [OpenFreeMap Dark](https://openfreemap.org/) | OpenFreeMap / OpenMapTiles | © OpenFreeMap © OpenMapTiles |
 | Day/night terminator | [Leaflet.Terminator](https://github.com/joergdietrich/Leaflet.Terminator) 1.1.0 | Jörg Dietrich | MIT |
 | Astronomy | [Astronomy Engine](https://github.com/cosinekitty/astronomy) 2.1.19 | Don Cross | MIT |
 | Solar position | [SunCalc](https://github.com/mourner/suncalc) 1.9.0 | Volodymyr Agafonkin | BSD-2-Clause |
@@ -185,7 +229,12 @@ The project's own code is released under the [**GNU General Public License v3.0*
 | Deep-sky objects | [OpenNGC](https://github.com/mattiaverga/OpenNGC) | Mattia Verga | CC BY-SA 4.0 |
 | Eclipses | [EclipseWise](https://www.eclipsewise.com/) | Fred Espenak | © Espenak |
 | Light pollution | [Light-pollution atlas](https://djlorenz.github.io/astronomy/lp/) | David J. Lorenz | © Lorenz |
+| Cloud climatology | [EarthEnv MODCF](https://www.earthenv.org/cloud) | Wilson & Jetz 2016 | CC BY-NC 4.0 |
+| Cloud climatology | [ERA5 monthly means](https://cds.climate.copernicus.eu/) | Copernicus Climate Change Service | Copernicus licence |
+| Satellite cloud imagery | [EUMETSAT](https://view.eumetsat.int/) | EUMETSAT | © EUMETSAT |
+| Cloud forecast | [Open-Meteo](https://open-meteo.com/) | Open-Meteo | CC BY 4.0 |
 | Aurora forecast | [NOAA SWPC](https://www.swpc.noaa.gov/) | NOAA | Public Domain |
+| Meteor shower flux | [Global Meteor Network](https://globalmeteornetwork.org/flux/) | Global Meteor Network | CC BY 4.0 |
 | Satellite propagation | [satellite.js](https://github.com/shashwatak/satellite-js) 5.0.0 | Shashwat Kandadai | MIT |
 | Satellite elements (TLEs) | [CelesTrak](https://celestrak.org/) | T. S. Kelso | Public Domain |
 | Place-name lookup | [GeoNames](https://www.geonames.org/) | GeoNames | CC BY 4.0 |
@@ -193,4 +242,5 @@ The project's own code is released under the [**GNU General Public License v3.0*
 | Latin fonts | [Spectral](https://fonts.google.com/specimen/Spectral) | Production Type | OFL |
 | CJK fonts | [Source Han Serif](https://github.com/adobe-fonts/source-han-serif) | Adobe | OFL |
 | Inscriptional font | [Cinzel](https://fonts.google.com/specimen/Cinzel) | Natanael Gama | OFL |
+| Tile archive reader | [PMTiles](https://github.com/protomaps/PMTiles) 4.5.0 | Protomaps | BSD-3-Clause |
 | Decompression | [Pako](https://github.com/nodeca/pako) 2.1.0 | Nodeca | MIT |

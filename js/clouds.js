@@ -85,6 +85,21 @@ const Clouds = (() => {
       return v00 * (1 - fx) * (1 - fy) + v10 * fx * (1 - fy) + v01 * (1 - fx) * fy + v11 * fx * fy;
     }
 
+    // RGBA of the forecast at a point; high cirrus takes an ice-blue tint.
+    function forecastColor(lat, lng) {
+      const cloud = sampleCloud(lat, lng, false);
+      const high = sampleCloud(lat, lng, true);
+      const a = Math.max(0, Math.min(220, Math.round(cloud * 2.0)));
+      if (high <= 50) return [255, 255, 255, a];
+      const blend = Math.min(1, (high - 50) / 50);
+      return [
+        Math.round(255 * (1 - blend * 0.3) + 199 * blend * 0.3),
+        Math.round(255 * (1 - blend * 0.2) + 210 * blend * 0.2),
+        255,
+        a,
+      ];
+    }
+
     const CloudLayer = L.GridLayer.extend({
       createTile: function (coords) {
         const tile = document.createElement('canvas');
@@ -107,20 +122,7 @@ const Clouds = (() => {
         for (let py = 0; py < size.y; py += STRIDE) {
           for (let px = 0; px < size.x; px += STRIDE) {
             const ll = map.unproject(L.point(tilePxX + px, tilePxY + py), z);
-            const cloud = sampleCloud(ll.lat, ll.lng, false);
-            const high = sampleCloud(ll.lat, ll.lng, true);
-            const a = Math.max(0, Math.min(220, Math.round(cloud * 2.0)));
-
-            // High cirrus → ice-blue tint
-            let r = 255,
-              g = 255,
-              b = 255;
-            if (high > 50) {
-              const blend = Math.min(1, (high - 50) / 50);
-              r = Math.round(255 * (1 - blend * 0.3) + 199 * blend * 0.3);
-              g = Math.round(255 * (1 - blend * 0.2) + 210 * blend * 0.2);
-              b = Math.round(255 * (1 - blend * 0.0) + 254 * blend * 0.0);
-            }
+            const [r, g, b, a] = forecastColor(ll.lat, ll.lng);
 
             for (let dy = 0; dy < STRIDE && py + dy < size.y; dy++) {
               for (let dx = 0; dx < STRIDE && px + dx < size.x; dx++) {
@@ -250,12 +252,35 @@ const Clouds = (() => {
       };
     }
 
+    // The globe shows ground beyond the edges of the flat map behind it: a whole hemisphere from
+    // afar, a margin on every side close up. The world grid has one fixed step, so that every
+    // request for it is the same one.
+    const GLOBE_WHOLE_ZOOM = 5;
+    const GLOBE_WHOLE_STEP = 13;
+
+    function forecastArea() {
+      const zoom = map.getZoom();
+      const onGlobe = typeof Globe !== 'undefined' && Globe.isOn();
+      if (onGlobe && zoom <= GLOBE_WHOLE_ZOOM) {
+        return { bounds: L.latLngBounds([-85, -180], [85, 180]), step: GLOBE_WHOLE_STEP };
+      }
+      return { bounds: onGlobe ? map.getBounds().pad(0.5) : map.getBounds(), step: gridStep(zoom) };
+    }
+
+    // Area of the request under way. MUST NOT be requested twice: the service limits concurrent
+    // requests. An answer for any other area is ignored.
+    let _asked = null;
+
     function fetchGrid() {
       if (!map.hasLayer(layer) || _tier !== 'fcst') return;
-      const bounds = map.getBounds();
-      const step = gridStep(map.getZoom());
+      const { bounds, step } = forecastArea();
+      const area = bounds.toBBoxString() + ':' + step;
+      if (area === _asked) return;
+      _asked = area;
 
       Weather.fetchCloudGrid(bounds, step, function (err, data) {
+        if (area !== _asked) return;
+        _asked = null;
         if (err) {
           console.warn('[Clouds] grid fetch failed:', err.message);
           return;
@@ -271,7 +296,7 @@ const Clouds = (() => {
       });
     }
 
-    map.on('moveend zoomend', function () {
+    map.on('moveend zoomend globeview', function () {
       if (!map.hasLayer(layer) || _tier !== 'fcst') return;
       clearTimeout(_fetchTimer);
       _fetchTimer = setTimeout(fetchGrid, 500);
@@ -314,8 +339,86 @@ const Clouds = (() => {
       return null;
     }
 
+    // The tiled tier now showing, in the globe's terms; null when it is the forecast or none.
+    function globeTiles() {
+      if (!map.hasLayer(layer) || !_tier || _tier === 'fcst') return null;
+      const ctl = _tier === 'sat' ? satCtl : climCtls[_climSource];
+      const { month, hour, opacity, maxNativeZoom } = ctl.layer.options;
+      return {
+        kind: 'cloud:' + (_tier === 'sat' ? 'sat' : _climSource),
+        key: _tier === 'sat' ? ctl.frame() : month + '-' + hour,
+        opacity,
+        onTop: true,
+        maxLevel: maxNativeZoom || Infinity,
+        tile: ({ x, y, z }) =>
+          new Promise((resolve) => ctl.layer.createTile(L.extend(L.point(x, y), { z }), (err, tile) => resolve(tile))),
+      };
+    }
+
+    // The forecast grid as one latitude-longitude picture, a few texels to a grid step so that its
+    // colours blend as they do in the tiles.
+    const TEXELS_PER_STEP = 4;
+
+    // Meridians converge towards the poles, where the grid points would show as a pinwheel. Average
+    // each row over the longitude that a step spans at the equator.
+    function smoothToPoles(img) {
+      const { width: w, height: h, data } = img;
+      const row = new Float32Array(w * 4);
+      for (let y = 0; y < h; y++) {
+        const cos = Math.sin(((y + 0.5) / h) * Math.PI);
+        const reach = Math.min(w >> 1, Math.round((TEXELS_PER_STEP / 2) * (1 / cos - 1)));
+        if (!reach) continue;
+        const line = data.subarray(y * w * 4, (y + 1) * w * 4);
+        row.fill(0);
+        for (let x = 0; x < w; x++) {
+          for (let k = -reach; k <= reach; k++) {
+            const from = ((x + k + w) % w) * 4;
+            for (let c = 0; c < 4; c++) row[x * 4 + c] += line[from + c];
+          }
+        }
+        for (let n = 0; n < row.length; n++) line[n] = row[n] / (2 * reach + 1);
+      }
+    }
+
+    let _picture = { grid: null, timeIdx: -1, canvas: null, box: null };
+
+    function globePicture() {
+      if (!map.hasLayer(layer) || _tier !== 'fcst' || !_grid) return null;
+      if (_picture.grid !== _grid || _picture.timeIdx !== _timeIdx) {
+        const { step, lat0, lng0, latIdx, lngIdx } = _grid;
+        const latEnd = latIdx[latIdx.length - 1];
+        const lngEnd = lngIdx[lngIdx.length - 1];
+        const world = lngEnd + step - lng0 >= 360;
+        const box = {
+          west: lng0,
+          east: world ? lng0 + 360 : lngEnd,
+          south: world ? -90 : lat0,
+          north: world ? 90 : latEnd,
+        };
+        const canvas = document.createElement('canvas');
+        const w = (canvas.width = Math.max(1, Math.round(((box.east - box.west) / step) * TEXELS_PER_STEP)));
+        const h = (canvas.height = Math.max(1, Math.round(((box.north - box.south) / step) * TEXELS_PER_STEP)));
+        const ctx = canvas.getContext('2d');
+        const img = ctx.createImageData(w, h);
+        for (let y = 0, o = 0; y < h; y++) {
+          const at = box.north - ((y + 0.5) / h) * (box.north - box.south);
+          const lat = Math.max(lat0, Math.min(latEnd, at));
+          for (let x = 0; x < w; x++, o += 4) {
+            const lng = box.west + ((x + 0.5) / w) * (box.east - box.west);
+            img.data.set(forecastColor(lat, lng), o);
+          }
+        }
+        if (world) smoothToPoles(img);
+        ctx.putImageData(img, 0, 0);
+        _picture = { grid: _grid, timeIdx: _timeIdx, canvas, box };
+      }
+      return Object.assign({ picture: _picture.canvas, opacity: fcstLayer.options.opacity }, _picture.box);
+    }
+
     _instance = {
       layer,
+      globeTiles,
+      globePicture,
       refresh: applyTier,
       destroy,
       sampleAt,

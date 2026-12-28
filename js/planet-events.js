@@ -77,16 +77,26 @@ const PlanetEvents = (() => {
     let start = 0;
     let end = 0;
 
-    function reseat() {
-      cursor = all.findIndex((e) => e._timeMs >= anchorMs);
+    // No upcoming event leaves the cursor past the end.
+    function seek(ms) {
+      cursor = all.findIndex((e) => e._timeMs >= ms);
       if (cursor === -1) cursor = all.length;
+    }
+
+    function recenter() {
       start = Math.max(0, cursor - INITIAL_BEFORE);
       end = Math.min(all.length, cursor + INITIAL_AFTER);
     }
 
-    reseat();
+    seek(anchorMs);
+    recenter();
 
     return {
+      seek,
+      recenter,
+
+      // Whether the window holds the cursor; past the last event counts when that event is loaded.
+      cursorLoaded: () => cursor >= start && (cursor < end || end === all.length),
       events: () => all.slice(start, end),
       total: () => all.length,
       cursorInWin: () => cursor - start,
@@ -116,7 +126,8 @@ const PlanetEvents = (() => {
         const anchor = all[Math.min(all.length - 1, (start + end) >> 1)];
         if (anchor) anchorMs = anchor._timeMs;
         all = pred ? _events.filter(pred) : _events;
-        reseat();
+        seek(anchorMs);
+        recenter();
       },
     };
   }

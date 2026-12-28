@@ -42,7 +42,8 @@ const CloudSat = (() => {
   }
 
   function repaint(tile, img, size, key) {
-    const ctx = tile.getContext('2d');
+    // Kept in memory: reading pixels back from the GPU would wait for its pending work.
+    const ctx = tile.getContext('2d', { willReadFrequently: true });
     ctx.drawImage(img, 0, 0, size.x, size.y);
     const frame = ctx.getImageData(0, 0, size.x, size.y);
     const d = frame.data;

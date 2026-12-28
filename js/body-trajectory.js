@@ -500,7 +500,6 @@ const BodyTrajectory = (function () {
     }
   }
 
-  // Close every open trajectory (the discrete-jump reset).
   function closeAll() {
     _active.forEach((st) => {
       _map.removeLayer(st.band);

@@ -215,24 +215,40 @@ const Eclipse = (() => {
     return _allSorted;
   }
 
-  // List controller: a window over the sorted events, with the cursor at the first event
-  // at or after the current TimeState.
+  // List controller: a window over the sorted events, with the cursor at the first event at or
+  // after `anchorMs` (default: the current TimeState).
   const INITIAL_BEFORE = 10;
   const INITIAL_AFTER = 10;
   const PAGE_SIZE = 20;
   const MAX_WINDOW = 60;
 
-  function makeListController() {
+  function makeListController(anchorMs = TimeState.current.getTime()) {
     const all = getAllSorted();
-    const nowMs = TimeState.current.getTime();
+
+    let cursor = 0;
+    let start = 0;
+    let end = 0;
 
     // No upcoming event leaves the cursor past the end.
-    let cursor = all.findIndex((e) => e._peakMs >= nowMs);
-    if (cursor === -1) cursor = all.length;
-    let start = Math.max(0, cursor - INITIAL_BEFORE);
-    let end = Math.min(all.length, cursor + INITIAL_AFTER);
+    function seek(ms) {
+      cursor = all.findIndex((e) => e._peakMs >= ms);
+      if (cursor === -1) cursor = all.length;
+    }
+
+    function recenter() {
+      start = Math.max(0, cursor - INITIAL_BEFORE);
+      end = Math.min(all.length, cursor + INITIAL_AFTER);
+    }
+
+    seek(anchorMs);
+    recenter();
 
     return {
+      seek,
+      recenter,
+
+      // Whether the window holds the cursor; past the last event counts when that event is loaded.
+      cursorLoaded: () => cursor >= start && (cursor < end || end === all.length),
       events: () => all.slice(start, end),
       total: () => all.length,
       cursorInWin: () => cursor - start,
@@ -563,27 +579,31 @@ const Eclipse = (() => {
     return null;
   }
 
+  const eventId = (e) => e._kind + '-' + e.date;
+
   // Turns the Eclipses overlay and browser on, recenters the browse list on the event and
-  // selects it.
+  // selects it. opts.resetTime false keeps the time; opts.restore re-creates a shared link's
+  // state: time, view and list filters stay as the link set them.
   function openEvent(event, opts) {
     if (!_pub || !_loaded || !event) return;
     const map = _pub.map,
       sel = _pub.selectEvent;
     const peakTime = event._kind === 'solar' ? event.peak && event.peak.time : event.times && event.times.peak;
-
-    // Moves "now" onto the event so the rebuilt list centers on it; opts.resetTime === false skips.
-    if (peakTime && TimeState.resetTo && (!opts || opts.resetTime !== false)) TimeState.resetTo(new Date(peakTime));
+    const restore = !!(opts && opts.restore);
+    const keepTime = restore || !!(opts && opts.resetTime === false);
+    if (peakTime && TimeState.resetTo && !keepTime) TimeState.resetTo(new Date(peakTime));
 
     // Reveal this kind before the list rebuilds, or the solar/lunar filter hides the event's card.
-    if (typeof Sidebar !== 'undefined' && Sidebar.setEclipseListFilter) Sidebar.setEclipseListFilter(event._kind);
+    if (!restore && typeof Sidebar !== 'undefined' && Sidebar.setEclipseListFilter)
+      Sidebar.setEclipseListFilter(event._kind);
     const wasOn = map.hasLayer(_pub.soloLayer) || map.hasLayer(_pub.eclipseListLayer);
     if (!map.hasLayer(_pub.soloLayer)) map.addLayer(_pub.soloLayer);
     if (!map.hasLayer(_pub.eclipseListLayer)) map.addLayer(_pub.eclipseListLayer);
     if (typeof Sidebar !== 'undefined' && Sidebar.onLayerToggle) Sidebar.onLayerToggle('eclipse-list', true);
 
-    // An already-open list keeps its old cursor; rebuild it onto the event.
-    if (wasOn && typeof Sidebar !== 'undefined' && Sidebar.showEclipseList) {
-      Sidebar.showEclipseList(makeListController(), sel);
+    // Rebuild the list with its cursor on the event, whose card receives the details.
+    if ((wasOn || keepTime) && typeof Sidebar !== 'undefined' && Sidebar.showEclipseList) {
+      Sidebar.showEclipseList(makeListController(new Date(peakTime).getTime()), sel);
     }
     sel(event, opts);
   }
@@ -945,6 +965,9 @@ const Eclipse = (() => {
     return mag != null ? name + ' ' + mag.toFixed(2) : name;
   }
 
+  // Set while curves are collected for the globe view, which has no world copies.
+  let _singleCopy = false;
+
   // Draws the curve once per world copy inside the map's −200…+520 longitude range.
   function addPolyline(pts, opts, layer, tooltip) {
     // smoothFactor 0: Leaflet's default of 1 drops ring vertices.
@@ -984,7 +1007,7 @@ const Eclipse = (() => {
     }
     if (!isFinite(lo)) return;
     const wMin = Math.ceil((LNG_WEST - hi) / 360);
-    const wMax = Math.floor((LNG_EAST - lo) / 360);
+    const wMax = _singleCopy ? wMin : Math.floor((LNG_EAST - lo) / 360);
     for (let w = wMin; w <= wMax; w++) {
       // Skip world copies outside the viewport; _curveViewport is null without a map, so all draw.
       if (_curveViewport) {
@@ -1712,8 +1735,17 @@ const Eclipse = (() => {
       const peakTime = isSolar ? e.peak.time : e.times.peak;
       const p1Iso = isSolar ? e.p1 : e.times && e.times.p1;
       const p4Iso = isSolar ? e.p4 : e.times && e.times.p4;
-      const doResetTime = !opts || opts.resetTime !== false;
-      if (doResetTime && p1Iso && p4Iso && TimeState.lockRange) {
+      const restore = !!(opts && opts.restore);
+      const doResetTime = !restore && (!opts || opts.resetTime !== false);
+      if (restore) {
+        // The slider spans the eclipse only while the time lies inside it, as after a selection.
+        const now = TimeState.current;
+        const [p1, p4] = [new Date(p1Iso), new Date(p4Iso)];
+        if (now >= p1 && now <= p4) {
+          TimeState.lockRange(p1, p4, new Date(peakTime));
+          TimeState.setTime(now);
+        }
+      } else if (doResetTime && p1Iso && p4Iso && TimeState.lockRange) {
         TimeState.lockRange(new Date(p1Iso), new Date(p4Iso), new Date(peakTime));
       } else if (doResetTime) {
         TimeState.resetTo(new Date(peakTime));
@@ -1780,7 +1812,33 @@ const Eclipse = (() => {
       });
     }
 
-    _pub = { map, soloLayer, eclipseListLayer, selectEvent, clearSelection, selected: () => _selectedEvent };
+    _pub = {
+      map,
+      soloLayer,
+      eclipseListLayer,
+      selectEvent,
+      clearSelection,
+      selected: () => _selectedEvent,
+      shadowMode: () => _shadowMode,
+      shadowGroup: () => _shadowGroup,
+    };
+
+    // The selected eclipse (ev=solar-2026-08-12); its layer travels in `layers`.
+    let _wantedId = null;
+    if (typeof AppState !== 'undefined') {
+      AppState.registerParam('ev', {
+        get: () => (_selectedEvent ? eventId(_selectedEvent) : _wantedId),
+        set: (id) => {
+          if (!map.hasLayer(eclipseListLayer)) return;
+          _wantedId = id;
+          ready(() => {
+            _wantedId = null;
+            const event = map.hasLayer(eclipseListLayer) && getAllSorted().find((e) => eventId(e) === id);
+            if (event) openEvent(event, { restore: true });
+          });
+        },
+      });
+    }
     return {
       soloLayer,
       eclipseListLayer,
@@ -1792,8 +1850,54 @@ const Eclipse = (() => {
     };
   }
 
+  // ---- Globe View Access ----
+
+  function liveShadowOn() {
+    return !!(_pub && _loaded && _pub.map.hasLayer(_pub.soloLayer) && _pub.shadowMode() !== 'none');
+  }
+
+  // Besselian elements and display mode of the solar shadow on the ground at `date`, or null.
+  function liveShadow(date) {
+    const event = liveShadowOn() ? findActiveSolar(date) : null;
+    return event ? { b: computeSolarShadow(date, event).b, mode: _pub.shadowMode() } : null;
+  }
+
+  // Magnitude labels of the live shadow, one per world copy.
+  function liveShadowMarkers() {
+    const group = _pub && _pub.shadowGroup();
+    return group ? group.getLayers().filter((l) => l instanceof L.Marker) : [];
+  }
+
+  // Where the Moon is up during a lunar eclipse, as a visibility range; null outside one.
+  function liveLunarRange(date) {
+    if (!liveShadowOn() || findActiveSolar(date) || !findActiveLunar(date)) return null;
+    const eq = Astronomy.Equator(Astronomy.Body.Moon, date, new Astronomy.Observer(0, 0, 0), false, true);
+    const lng = eq.ra * 15 - Astronomy.SiderealTime(date) * 15;
+    return { lat: eq.dec, lng, alt: -1.78, color: '#94a3b8', fill: 0, weight: 1, opacity: 0.55 };
+  }
+
+  // Contact curves of an event as Leaflet layers that are on no map, one world copy of each line.
+  function detachedCurves(event) {
+    const group = L.layerGroup();
+    const viewport = _curveViewport;
+    _curveViewport = null;
+    _singleCopy = true;
+    try {
+      if (event._kind === 'solar') drawSolarContactCurves(event, group);
+      else drawLunarContactCurves(event, group);
+    } finally {
+      _singleCopy = false;
+      _curveViewport = viewport;
+    }
+    return group.getLayers();
+  }
+
   return {
     init,
+    liveShadow,
+    liveShadowMarkers,
+    liveLunarRange,
+    detachedCurves,
     lunarRedness,
     ready,
     findActive,

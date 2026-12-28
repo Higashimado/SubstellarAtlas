@@ -43,7 +43,7 @@ const Sat = (() => {
   const COLOR_LIT = '#FFD700'; // gold, sunlight-reflection window
   const COLOR_LOCKED = '#888888'; // grey, outside TLE trust window
 
-  const GROUND_DARK_DEG = -6; // ground "dark enough" = civil twilight
+  const GROUND_DARK_DEG = -6; // end of civil twilight
   const BASE_WEIGHT = 1.8;
 
   // Satellite glyph; stroke=currentColor so CSS state classes recolour it.
@@ -60,7 +60,7 @@ const Sat = (() => {
   let _pane = null;
   let _layer = null;
   let _satrecs = [];
-  let _satGroups = {}; // noradId -> { lines, circles, markers, base styles }
+  let _satGroups = {}; // noradId -> { lines, circles, markers, look }
   let _rafPending = false;
   let _unsub = null;
   let _loading = null; // in-flight _loadData() promise (concurrency guard)
@@ -177,15 +177,23 @@ const Sat = (() => {
     return sunAlt < GROUND_DARK_DEG && sunAlt > -thetaH;
   }
 
-  // Ground track sampled around centerDate, each point tagged with its lit flag.
-  function _groundTrack(satrec, centerDate, ss, thetaH) {
+  // Subsolar point `dtSec` away from the instant of `ss`: the Sun moves 15° west per hour, and its
+  // declination drifts less than 0.02° over the half track.
+  function _shiftSubsolar(ss, dtSec) {
+    return ss && { lat: ss.lat, lng: ss.lng - dtSec / 240 };
+  }
+
+  // Ground track sampled around centerDate, each point tagged with its lit flag. ss is the
+  // subsolar point at centerDate.
+  function _groundTrack(satrec, centerDate, ss) {
     const points = [];
     const halfSteps = Math.floor(TRACK_STEPS / 2);
     for (let i = -halfSteps; i <= halfSteps; i++) {
       const t = new Date(centerDate.getTime() + i * TRACK_STEP_SEC * 1000);
       const pos = _propagate(satrec, t);
       if (!pos) continue;
-      const lit = _inLitWindow(_sunAltAt(pos.lat, pos.lng, ss), thetaH);
+      const sunAlt = _sunAltAt(pos.lat, pos.lng, _shiftSubsolar(ss, i * TRACK_STEP_SEC));
+      const lit = _inLitWindow(sunAlt, _horizonDip(pos.alt || 0));
       points.push({ lat: pos.lat, lng: pos.lng, lit });
     }
     return points;
@@ -240,19 +248,22 @@ const Sat = (() => {
 
   // ---- Hover Emphasis ----
 
+  const _trackStyle = (look, on) => ({
+    weight: on ? BASE_WEIGHT + 1.6 : BASE_WEIGHT,
+    opacity: on ? 1 : look.locked ? 0.45 : 0.9,
+  });
+
+  const _footprintStyle = (look, on) => ({
+    weight: on ? 2 : 1,
+    opacity: on ? 0.6 : look.locked ? 0.2 : 0.4,
+    fillOpacity: on ? 0.12 : look.locked ? 0.03 : 0.07,
+  });
+
   function _emphasize(noradId, on) {
     const grp = _satGroups[noradId];
     if (!grp) return;
-    for (const l of grp.lines) {
-      l.setStyle({ weight: on ? BASE_WEIGHT + 1.6 : BASE_WEIGHT, opacity: on ? 1 : grp.lineOpacity });
-    }
-    for (const c of grp.circles) {
-      c.setStyle({
-        weight: on ? 2 : 1,
-        opacity: on ? 0.6 : grp.circleOpacity,
-        fillOpacity: on ? 0.12 : grp.circleFill,
-      });
-    }
+    for (const l of grp.lines) l.setStyle(_trackStyle(grp.look, on));
+    for (const c of grp.circles) c.setStyle(_footprintStyle(grp.look, on));
     for (const m of grp.markers) {
       const el = m.getElement();
       if (el) el.classList.toggle('sat-hover', on);
@@ -288,6 +299,81 @@ const Sat = (() => {
     return out;
   }
 
+  // ---- Looks ----
+
+  let _looksMemo = { t: NaN, satrecs: null, list: [] };
+
+  // What every satellite shows at `date`, before any projection. The flat map and the globe both
+  // ask for the same instant, so the last answer is kept.
+  function _looks(date) {
+    const t = date.getTime();
+    if (_looksMemo.t === t && _looksMemo.satrecs === _satrecs) return _looksMemo.list;
+    const ss = typeof window.getSubsolarLatLng === 'function' ? window.getSubsolarLatLng(date) : null;
+    const list = [];
+    for (const entry of _satrecs) {
+      const { eff, locked } = _clampToWindow(date, entry.satrec);
+      const pos = _propagate(entry.satrec, eff);
+      if (!pos) {
+        list.push({ entry, eff, locked, pos: null });
+        continue;
+      }
+      const dip = _horizonDip(pos.alt || 0);
+      const lit = _inLitWindow(_sunAltAt(pos.lat, pos.lng, ss), dip);
+      const colorOf = (isLit) => (locked ? COLOR_LOCKED : isLit ? COLOR_LIT : COLOR_DEFAULT);
+      list.push({
+        entry,
+        eff,
+        locked,
+        pos,
+        color: colorOf(lit),
+        className: 'sat-marker' + (locked ? ' sat-locked' : lit ? ' sat-lit' : ''),
+        html: SAT_ICON_SVG + '<span class="sat-label">' + entry.label + '</span>',
+        footprintDeg: pos.alt ? dip : 0,
+        track: _segmentTrack(_unwrap(_groundTrack(entry.satrec, eff, ss))).map((seg) => ({
+          color: colorOf(seg.lit),
+          pts: seg.pts,
+        })),
+      });
+    }
+    _looksMemo = { t, satrecs: _satrecs, list };
+    return list;
+  }
+
+  // The same satellites for the globe, `hotId` being the one under the pointer; empty while the
+  // layer is off.
+  function globeShapes(date, hotId) {
+    if (!isOn()) return [];
+    return _looks(date)
+      .filter((look) => look.pos)
+      .map((look) => {
+        const { entry, pos } = look;
+        const hot = entry.noradId === hotId;
+        const ring = _footprintStyle(look, hot);
+        const line = _trackStyle(look, hot);
+        return {
+          id: entry.noradId,
+          label: entry.label,
+          lat: pos.lat,
+          lng: pos.lng,
+          hot,
+          html: '<div class="' + look.className + '">' + look.html + '</div>',
+          track: look.track.map((seg) => ({ pts: seg.pts, style: Object.assign({ color: seg.color }, line) })),
+          footprint: look.footprintDeg
+            ? {
+                lat: pos.lat,
+                lng: pos.lng,
+                alt: 90 - look.footprintDeg,
+                color: look.color,
+                fill: ring.fillOpacity,
+                weight: ring.weight,
+                opacity: ring.opacity,
+              }
+            : null,
+          onClick: (ev) => _showSatPopup(entry, look.eff, look.locked, ev.latlng),
+        };
+      });
+  }
+
   function _render(date) {
     if (!_layer || !_map) return;
     _layer.clearLayers();
@@ -305,36 +391,16 @@ const Sat = (() => {
       _spanE = Math.ceil(_b.getEast() + _vw);
     }
 
-    const ss = typeof window.getSubsolarLatLng === 'function' ? window.getSubsolarLatLng(date) : null;
     let anyLocked = false;
 
-    for (const entry of _satrecs) {
-      const { eff, locked } = _clampToWindow(date, entry.satrec);
+    for (const look of _looks(date)) {
+      const { entry, eff, locked, pos, color } = look;
       if (locked) anyLocked = true;
-
-      const pos = _propagate(entry.satrec, eff);
       if (!pos) continue; // genuinely decayed / propagation failed → skip
 
-      const thetaH = _horizonDip(pos.alt || 0);
-      const curLit = _inLitWindow(_sunAltAt(pos.lat, pos.lng, ss), thetaH);
-      const markerColorClass = locked ? 'sat-locked' : curLit ? 'sat-lit' : '';
+      const grp = (_satGroups[entry.noradId] = { lines: [], circles: [], markers: [], look });
 
-      const lineOpacity = locked ? 0.45 : 0.9;
-      const circleOpacity = locked ? 0.2 : 0.4;
-      const circleFill = locked ? 0.03 : 0.07;
-
-      const grp = (_satGroups[entry.noradId] = {
-        lines: [],
-        circles: [],
-        markers: [],
-        lineOpacity,
-        circleOpacity,
-        circleFill,
-      });
-
-      const track = _unwrap(_groundTrack(entry.satrec, eff, ss, thetaH));
-      for (const seg of _segmentTrack(track)) {
-        const color = locked ? COLOR_LOCKED : seg.lit ? COLOR_LIT : COLOR_DEFAULT;
+      for (const seg of look.track) {
         let lo = Infinity,
           hi = -Infinity;
         for (const pt of seg.pts) {
@@ -350,17 +416,14 @@ const Sat = (() => {
 
             // Visible track is non-interactive; a transparent wide casing (HitWidths.MIN) takes
             // the hover and stays out of grp.lines so _emphasize never restyles it.
-            const line = L.polyline(sub, {
-              color,
-              weight: BASE_WEIGHT,
-              opacity: lineOpacity,
-              pane: 'sat',
-              interactive: false,
-            });
+            const line = L.polyline(
+              sub,
+              Object.assign({ color: seg.color, pane: 'sat', interactive: false }, _trackStyle(look, false))
+            );
             line.addTo(_layer);
             grp.lines.push(line);
             const hit = L.polyline(sub, {
-              color,
+              color: seg.color,
               weight: HitWidths.MIN,
               opacity: 0,
               pane: 'sat',
@@ -373,11 +436,9 @@ const Sat = (() => {
         }
       }
 
-      const className = 'sat-marker' + (markerColorClass ? ' ' + markerColorClass : '');
-      const html = SAT_ICON_SVG + '<span class="sat-label">' + entry.label + '</span>';
       for (const off of GeoUtils.wrapOffsets(pos.lng, pos.lng)) {
         const marker = L.marker([pos.lat, pos.lng + off], {
-          icon: L.divIcon({ className, html, iconSize: [18, 18], iconAnchor: [9, 9] }),
+          icon: L.divIcon({ className: look.className, html: look.html, iconSize: [18, 18], iconAnchor: [9, 9] }),
           pane: 'sat',
           bubblingMouseEvents: false, // icon click shows card, never places observer
         });
@@ -390,19 +451,13 @@ const Sat = (() => {
         grp.markers.push(marker);
       }
 
-      if (pos.alt) {
-        const footprintRadius = EARTH_R * Math.acos(EARTH_R / (EARTH_R + pos.alt)) * 1000;
-        const color = locked ? COLOR_LOCKED : curLit ? COLOR_LIT : COLOR_DEFAULT;
+      if (look.footprintDeg) {
+        const radius = EARTH_R * look.footprintDeg * DEG2RAD * 1000;
         for (const off of GeoUtils.wrapOffsets(pos.lng, pos.lng)) {
-          const circle = L.circle([pos.lat, pos.lng + off], {
-            radius: footprintRadius,
-            color,
-            fillColor: color,
-            fillOpacity: circleFill,
-            weight: 1,
-            opacity: circleOpacity,
-            pane: 'sat',
-          });
+          const circle = L.circle(
+            [pos.lat, pos.lng + off],
+            Object.assign({ radius, color, fillColor: color, pane: 'sat' }, _footprintStyle(look, false))
+          );
           circle.addTo(_layer);
           grp.circles.push(circle);
           _bindHover(circle, entry.noradId);
@@ -575,10 +630,59 @@ const Sat = (() => {
     return midnightWall - off;
   }
 
+  const MIN_VISIBLE_MS = 60000;
   let _passCache = { key: null, passes: [] };
+
+  // Elevation, azimuth and reflection visibility of a satellite from a ground point at time t
+  // (ms), or null when propagation fails.
+  function _look(satrec, lat, lng, t) {
+    const when = new Date(t);
+    const pos = _propagate(satrec, when);
+    if (!pos) return null;
+    const obsGd = { longitude: lng * DEG2RAD, latitude: lat * DEG2RAD, height: 0 };
+    const look = satellite.ecfToLookAngles(obsGd, satellite.eciToEcf(pos.posVel.position, pos.gmst));
+    const el = look.elevation * RAD2DEG;
+    if (el <= 0) return { el, az: 0, visible: false };
+    const ss = typeof window.getSubsolarLatLng === 'function' ? window.getSubsolarLatLng(when) : null;
+    const visible =
+      _sunAltAt(pos.lat, pos.lng, ss) > -_horizonDip(pos.alt || 0) && // satellite sunlit
+      _sunAltAt(lat, lng, ss) < GROUND_DARK_DEG; // observer dark
+    return { el, az: (look.azimuth * RAD2DEG + 360) % 360, visible };
+  }
+
+  // Bisects the instant where test(t) changes between lo and hi to within `tol` (all ms). Returns
+  // the side on which the test equals its value at `hi`.
+  function _refineEdge(lo, hi, test, tol = 1000) {
+    const atHi = test(hi);
+    while (hi - lo > tol) {
+      const mid = (lo + hi) / 2;
+      if (test(mid) === atHi) hi = mid;
+      else lo = mid;
+    }
+    return hi;
+  }
+
+  // Moves the peak from the highest coarse sample to the instant where the elevation turns. A
+  // satellite near the zenith crosses about 1° per second.
+  function _refinePeak(cur, satrec, lat, lng, stepMs) {
+    const el = (t) => _look(satrec, lat, lng, t)?.el ?? 0;
+    const falling = (t) => el(t + 50) < el(t - 50);
+    const lo = Math.max(cur.start, cur.tMax - stepMs);
+    const hi = Math.min(cur.end, cur.tMax + stepMs);
+    const top = _look(satrec, lat, lng, _refineEdge(lo, hi, falling, 100));
+
+    // The sample stays when the day's edge cuts the pass before its peak.
+    if (top && top.el > cur.maxEl) {
+      cur.maxEl = top.el;
+      cur.azAtMax = top.az;
+    }
+  }
 
   function _pushPass(cur, passes, entry, minPeak) {
     if (cur.maxEl < minPeak) return;
+
+    // Below the panel's one-minute resolution a window would print as an empty interval.
+    if (cur.visStart != null && cur.visEnd - cur.visStart < MIN_VISIBLE_MS) cur.visStart = cur.visEnd = null;
     passes.push({
       label: entry.label,
       noradId: entry.noradId,
@@ -603,49 +707,64 @@ const Sat = (() => {
     const key = startUTC + '|' + lat.toFixed(2) + ',' + lng.toFixed(2) + '|' + epochKey;
     if (_passCache.key === key) return _passCache.passes;
 
-    const obsGd = { longitude: lng * DEG2RAD, latitude: lat * DEG2RAD, height: 0 };
-    const STEP_MS = 60000; // 60 s scan
+    const STEP_MS = 60000; // coarse scan; edges and peaks are refined
     const MIN_PEAK_EL = 10; // drop weak (low-culmination) passes
     const passes = [];
 
     for (const entry of _satrecs) {
+      const finish = (cur) => {
+        _refinePeak(cur, entry.satrec, lat, lng, STEP_MS);
+        _pushPass(cur, passes, entry, MIN_PEAK_EL);
+      };
+
+      const isUp = (t) => {
+        const l = _look(entry.satrec, lat, lng, t);
+        return !!l && l.el > 0;
+      };
+
+      const isVisible = (t) => {
+        const l = _look(entry.satrec, lat, lng, t);
+        return !!l && l.visible;
+      };
+
       let cur = null;
+      let wasVisible = false;
       for (let t = startUTC; t <= endUTC; t += STEP_MS) {
-        const when = new Date(t);
-        const pos = _propagate(entry.satrec, when);
-        if (!pos || !pos.posVel.position) {
-          if (cur) {
-            _pushPass(cur, passes, entry, MIN_PEAK_EL);
-            cur = null;
-          }
-          continue;
+        const prev = t - STEP_MS;
+        const l = _look(entry.satrec, lat, lng, t);
+        const up = !!l && l.el > 0;
+        const visible = up && l.visible;
+        const fromPrev = t > startUTC;
+
+        if (up && !cur) {
+          const start = fromPrev ? _refineEdge(prev, t, isUp) : t;
+          cur = { start, end: t, tMax: t, maxEl: 0, azAtMax: 0, visStart: null, visEnd: null };
         }
-        const ecf = satellite.eciToEcf(pos.posVel.position, pos.gmst);
-        const look = satellite.ecfToLookAngles(obsGd, ecf);
-        const elDeg = look.elevation * RAD2DEG;
-        if (elDeg > 0) {
-          const ss = typeof window.getSubsolarLatLng === 'function' ? window.getSubsolarLatLng(when) : null;
-          const thetaH = _horizonDip(pos.alt || 0);
-          const visible =
-            _sunAltAt(pos.lat, pos.lng, ss) > -thetaH && // satellite sunlit
-            _sunAltAt(lat, lng, ss) < GROUND_DARK_DEG; // observer dark
-          const az = (look.azimuth * RAD2DEG + 360) % 360;
-          if (!cur) cur = { start: t, end: t, maxEl: elDeg, azAtMax: az, visStart: null, visEnd: null };
-          cur.end = t;
-          if (elDeg > cur.maxEl) {
-            cur.maxEl = elDeg;
-            cur.azAtMax = az;
-          }
-          if (visible) {
-            if (cur.visStart == null) cur.visStart = t;
+        if (cur) {
+          if (visible !== wasVisible) {
+            const edge = fromPrev ? _refineEdge(prev, t, isVisible) : t;
+            if (visible && cur.visStart == null) cur.visStart = edge;
+            cur.visEnd = edge;
+          } else if (visible) {
             cur.visEnd = t;
           }
+        }
+        wasVisible = visible;
+
+        if (up) {
+          cur.end = t;
+          if (l.el > cur.maxEl) {
+            cur.tMax = t;
+            cur.maxEl = l.el;
+            cur.azAtMax = l.az;
+          }
         } else if (cur) {
-          _pushPass(cur, passes, entry, MIN_PEAK_EL);
+          cur.end = _refineEdge(prev, t, isUp);
+          finish(cur);
           cur = null;
         }
       }
-      if (cur) _pushPass(cur, passes, entry, MIN_PEAK_EL);
+      if (cur) finish(cur);
     }
     passes.sort((a, b) => a.start - b.start);
     _passCache = { key, passes };
@@ -813,6 +932,7 @@ const Sat = (() => {
     removeFrom,
     isOn,
     toggle,
+    globeShapes,
     getEpochInfo,
     isFreshForCurrentTime,
     getDayPasses,

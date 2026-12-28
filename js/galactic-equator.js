@@ -15,10 +15,21 @@ const GalacticEquator = (() => {
   const GAL_POLE_DEC_DEG = 27.12825;
 
   let _raDecTable = null;
+  let _tableFrameId = null;
 
-  function _sampleGreatCircle() {
-    const pRa = GAL_POLE_RA_DEG * RAD,
-      pDec = GAL_POLE_DEC_DEG * RAD;
+  // Of-date table for the date's sky frame, resampled when the frame changes.
+  function _tableAt(date) {
+    const frame = GeoUtils.skyFrame(date);
+    if (_tableFrameId !== frame.id) {
+      _raDecTable = _sampleGreatCircle(GeoUtils.ofDate(GAL_POLE_RA_DEG, GAL_POLE_DEC_DEG, frame));
+      _tableFrameId = frame.id;
+    }
+    return _raDecTable;
+  }
+
+  function _sampleGreatCircle([poleRa, poleDec]) {
+    const pRa = poleRa * RAD,
+      pDec = poleDec * RAD;
     const pz = { x: Math.cos(pDec) * Math.cos(pRa), y: Math.cos(pDec) * Math.sin(pRa), z: Math.sin(pDec) };
     const ref = Math.abs(pz.z) < 0.9 ? { x: 0, y: 0, z: 1 } : { x: 1, y: 0, z: 0 };
     const ux = ref.y * pz.z - ref.z * pz.y;
@@ -41,7 +52,7 @@ const GalacticEquator = (() => {
   }
 
   return createGreatCircleLayer({
-    sampleFn: () => _raDecTable || (_raDecTable = _sampleGreatCircle()),
+    sampleFn: _tableAt,
     colors: {
       line: '#b09cc4',
       lineDay: '#b898d4',

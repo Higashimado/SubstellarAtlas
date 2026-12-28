@@ -3,7 +3,7 @@
 **简体中文** · [繁體中文](../zh-Hant/README.md) · [English](../en/README.md) · [Français](../fr/README.md) · [Español](../es/README.md) · [Italiano](../it/README.md) · [日本語](../ja/README.md)
 
 <p align="center">
-  <img src="../docs/demo/constellation.png" width="100%">
+  <img src="../docs/demo/constellation_globe.png" width="100%">
 </p>
 
 **网站链接**：https://higashimado.github.io/SubstellarAtlas/
@@ -22,27 +22,32 @@
 
 现代测地学为天球与地球给出了一种更严谨的对应关系：```lat = Dec, lon = RA − GMST```．︀具体地说，将天体沿垂线投影到地球上，落得的地表点便是唯一的、可精确计算的星下点。相对于静置的世界地图，被投影的星图有如下特点：
 
-* 向西旋转：星图随天球自西向东以恒星日为周期旋转，与地球自身的自转方向恰好相反
+* 向西旋转：星图随天球自东向西以恒星日为周期旋转，与地球自身的自转方向恰好相反
 * 东西反向：使用者从星图外侧向下观察，与地面观测者从星空内侧向上的视角东西反向
 * 近大远小：天体呈现的是视觉大小而非真实大小，近处的月亮大小要远大于远处的行星
 
 ## 特色功能
 
-### 图层说明
+### 图层与视图
 
-地图图层采用暗色主题，默认为 [CARTO Dark Matter](https://github.com/cartodb/basemap-styles)，通过右上角的图层选项可切换 [Stadia Alidade Smooth Dark](https://docs.stadiamaps.com/map-styles/alidade-smooth-dark/)．
+界面顶部的左侧是数据图层选项，右侧依次是搜索框、定位按钮、地图图层选项和视图按钮。
 
-左上角的图层选项可用于切换网站开发/集成的数据图层，目前共有：
+数据图层选项用于切换网站开发/集成的数据图层，目前共有：
 
 | 类别 | 功能 |
 |---|---|
 | 星空/星座/星官 | 恒星、深空天体、银河、流星雨、星座/星官/星群、多语言标签、坐标参考线 |
 | 太阳/月亮 | 盘面绘制、相位渲染、日光/月光蒙版 |
 | 行星/彗星 | 盘面绘制、相位渲染、木卫/土卫、小行星、彗星、事件列表 |
-| 日月食 | 事件列表、见食范围、食况信息与食况图 |
+| 日月食 | 事件列表、见食范围、实时阴影、食况信息与食况图 |
 | 光污染 | 数据渲染（D.J. Lorenz） |
-| 极光卵 | 数据渲染（NOAA SWPC OVATION） |
+| 云量 | 数据渲染（EUMETSAT、Open-Meteo、EarthEnv MODCF、ECMWF ERA5） |
+| 极光 | 数据渲染（NOAA SWPC OVATION） |
 | 人造卫星 | 数据渲染（CelesTrak） |
+
+地图图层选项用于切换底图，并提供坐标格网和日月光蒙版的开关。底图采用暗色主题，默认为 [CARTO Dark Matter](https://github.com/cartodb/basemap-styles)，另可切换 [Stadia Alidade Smooth Dark](https://docs.stadiamaps.com/map-styles/alidade-smooth-dark/)、[Esri Dark Gray Canvas](https://www.esri.com/)、[OpenFreeMap Dark](https://openfreemap.org/) 等其他主题。
+
+视图按钮用于切换平面视图和球面视图。在球面视图中，地球悬于真实的星空之中：位于地球正面的天体以版画图标落在各自的星下点上，位于地球背面的天体则出现在地球后方的夜空里。拖动球面可转动地球，持续放大则会自动转入平面地图。
 
 ### 观测者罗盘
 
@@ -60,10 +65,10 @@
 
 ### 日月光蒙版
 
-在打开太阳、月亮图层时，日月光蒙版也随之自动打开。对于日光，蒙版以四层恒定的亮度叠加，分别对应白昼、民用曙光、航海曙光和天文曙光的可见范围。对于月光，蒙版的亮度则随月照亮度线性变化，满月时最亮，亏相时接近不可见。月食发生时，月光蒙版会随本影食分的大小而染上岩红色。右上角的图层选项提供了日月光蒙版的开关。
+在打开太阳、月亮图层时，日月光蒙版也随之自动打开。对于日光，蒙版以四层恒定的亮度叠加，分别对应白昼、民用曙光、航海曙光和天文曙光的可见范围。对于月光，蒙版的亮度则随月照亮度线性变化，满月时最亮，亏相时接近不可见。月食发生时，月光蒙版会随本影食分的大小而染上岩红色。地图图层选项提供了日月光蒙版的开关。
 
 <p align="center">
-  <img src="../docs/demo/moonlight.png" width="100%">
+  <img src="../docs/demo/lunar_eclipse_globe.png" width="100%">
 </p>
 
 ### 天体版画
@@ -71,8 +76,8 @@
 太阳、月亮、行星及部分彗星等可见盘面的天体在地图中以版画图标的形式展示，画风参考了英国光学仪器制造商兼制图师 [John Browning](https://en.wikipedia.org/wiki/John_Browning_(scientific_instrument_maker)) 在 1870 年发布于《皇家天文学会月报》上的版画插图。天体盘面在地图上所占的角度大小与其视直径严格一致，会随其相对地球的距离而发生变化。天体盘面上的阴影范围则按其相位角计算渲染。具体地，太阳系内天体在地图上的渲染大小与其视直径的对应关系为：
 
 - 太阳与月亮的视直径最大约 0.53°，投影到地球表面约 60 km，相当于一座巨型城市
-- 木星的视直径最大约 50″，投影到地球表面约 1 km，相当于一个大型社区
-- 天王星的视直径最大约 4″，投影到地球表面约 80 m，相当于一座标准足球场
+- 木星的视直径最大约 50″，投影到地球表面约 1.5 km，相当于一个大型社区
+- 天王星的视直径最大约 4″，投影到地球表面约 120 m，相当于一座标准足球场
 
 
 <p align="center">
@@ -81,18 +86,20 @@
 
 ### 天体轨迹
 
-行星与彗星图层提供了合冲相关的天文事件列表，并附有和特定天体相关的筛选器，点击对应事件可跳转到事件发生时天体所处的对应位置。跳转后，行星或彗星在事件发生前后的运行轨迹将自动打开，并按照特定间隔显示其在不同日期所处的位置。点击天体轨迹上的时间标签可以跳转到对应时刻。当前，收录到事件列表的天体除了月球、行星以外，还有三颗较大的小行星（谷神星、智神星、灶神星）以及 2000–2025 年间发现的视星等可达 6 等以上的明亮彗星（如 [Tsuchinshan-ATLAS 彗星](https://zh.wikipedia.org/wiki/%E7%B4%AB%E9%87%91%E5%B1%B1-%E9%98%BF%E7%89%B9%E6%8B%89%E6%96%AF%E5%BD%97%E6%98%9F) 等）
+行星与彗星图层提供了合冲相关的天文事件列表，并附有和特定天体相关的筛选器，点击对应事件可跳转到事件发生时天体所处的对应位置。跳转后，行星或彗星在事件发生前后的运行轨迹将自动打开，并按照特定间隔显示其在不同日期所处的位置。点击天体轨迹上的时间标签可以跳转到对应时刻。当前，收录到事件列表的天体除了月球、行星以外，还有三颗较大的小行星（谷神星、智神星、灶神星）和部分彗星。其中，彗星包含 2000–2026 年间发现的视星等可达 6 等以上的明亮彗星（如 [Tsuchinshan-ATLAS 彗星](https://zh.wikipedia.org/wiki/%E7%B4%AB%E9%87%91%E5%B1%B1-%E9%98%BF%E7%89%B9%E6%8B%89%E6%96%AF%E5%BD%97%E6%98%9F) 等），以及恩克、庞士-布鲁克斯等周期彗星。
 
 <p align="center">
-  <img src="../docs/demo/planet_trajectories.png" width="100%">
+  <img src="../docs/demo/planet_trajectories_perseids.png" width="100%">
 </p>
 
 ### 日月食交互
 
 日月食发生时，地图上会展示预载入的可见范围包络曲线，以及实时计算的瞬时可见范围包络圈。拉开左侧信息栏可见 2000–2099 年的日月食列表，拉开右侧信息栏则可见选定地点上下一次可见日月食的信息，以及正在发生的可见日月食的食况详情。
 
+日食的实时阴影以版画式的阴影线填充：半影区内每隔 0.2 食分为一档，食分越大，线条越密，深食区改用交叉线，本影则以金色标出。连续单击日月食图层按钮，可依次切换为仅显示等食分线或隐藏实时阴影。
+
 <p align="center">
-  <img src="../docs/demo/total_solar_eclipse_envelope.png" width="100%">
+  <img src="../docs/demo/solar_eclipse_globe.png" width="100%">
 </p>
 
 月食的食况图以**地影图**为背景，展示月亮穿过地球半影和本影的情况。日食的食况图则是事件期间太阳在天空中的**轨迹图**。食况图下方展示了极大时刻与各接触时刻，月亮或太阳的高度角和方位角。
@@ -104,12 +111,41 @@
   <br>
 </p>
 
-### 极光卵/光污染/人造卫星
+### 图针和数据卡片
 
-除天文图层外，本项目还集成了光污染、极光卵和人造卫星数据，并支持叠加展示。为避免信息干扰，部分图层间引入有冲突机制（例如，星座图层和光污染图层不可同时打开）。光污染图层和极光卵图层的颜色约定与数据源网站一致。卫星图层以铜绿色显示卫星轨迹，其中的金色段则是地面上可见卫星闪光的轨迹。右侧信息栏的光污染、极光和卫星板块则提供了详细的观测信息。极光卵和人造卫星数据均为近实时预测，数据超期后的图层会被锁定为灰色。
+单击地图任意地点可放置图针。在相应图层打开后，图针旁会展开该地点的数据卡片，多个图层同时打开时以标签页切换。卡片关闭后，可通过图针右下角的按钮重新展开。目前共有：
+
+| 卡片 | 内容 |
+|---|---|
+| 日月食 | 食况图与食程表、该地点下一次可见的日月食 |
+| 云量 | 前三日至后七日的逐时云量、气候态的逐月与逐时云量 |
+| 光污染 | 逐年天顶亮度 |
+| 极光 | 近一周及未来三日的 Kp 指数、27 日展望、该地点的可见阈值 |
+| 流星雨 | 实测 ZHR 曲线、辐射点高度角 |
+
+<p align="center">
+  <img src="../docs/demo/clouds_card.png" width="100%">
+</p>
+
+### 近地环境
+
+除天文图层外，本项目还集成了光污染、云量、极光和人造卫星数据，并支持叠加展示。为避免信息干扰，部分图层间引入有冲突机制（例如，星座、光污染与云量三个图层不可同时打开）。光污染图层和极光图层的颜色约定与数据源网站一致。卫星图层以铜绿色显示卫星轨迹，其中的金色段则是地面上可见卫星闪光的轨迹。右侧信息栏的卫星板块提供了当日的过境信息，光污染、云量和极光的观测信息则在图针旁的数据卡片中给出。极光和人造卫星数据均为近实时预测，数据超期后的图层会被锁定为灰色。
 
 <p align="center">
   <img src="../docs/demo/multi_layers.png" width="100%">
+</p>
+
+云量图层根据所选时刻自动切换数据来源：2021 年 6 月至今为静止卫星云图，未来三日为云量预报，其余时刻则为多年平均的云量气候态。气候态有 MODCF 与 ERA5 两种可选，前者按月给出，后者进一步细分到每日的各个时次。
+
+### 手机版布局
+
+在手机上，网站默认以球面视图打开，地图铺满整个屏幕，两类图层选项与左右两侧的信息栏合并为底部的抽屉面板，分为图层、地点、天象三页。上下拖动面板可在三种高度间切换，单击地图放置图针后，面板会自动升起并显示该地点的信息。
+
+<p align="center">
+  <img src="../docs/demo/phone_globe.png" width="36%">
+  &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
+  <img src="../docs/demo/phone_layers.png" width="36%">
+  <br>
 </p>
 
 ## 数据集
@@ -170,7 +206,13 @@
 | 用途 | 组件 (版本) | 作者 / 来源 | 许可 |
 |---|---|---|---|
 | 地图引擎 | [Leaflet](https://leafletjs.com/) 1.9.4 | Volodymyr Agafonkin | BSD-2-Clause |
-| 地图瓦片 | [OpenStreetMap](https://www.openstreetmap.org/copyright) | OpenStreetMap 社区 | ODbL |
+| 矢量底图渲染 | [MapLibre GL JS](https://maplibre.org/) 5.9.0 | MapLibre | BSD-3-Clause |
+| 矢量底图渲染 | [MapLibre GL Leaflet](https://github.com/maplibre/maplibre-gl-leaflet) 0.1.4 | MapLibre | ISC |
+| 地图数据 | [OpenStreetMap](https://www.openstreetmap.org/copyright) | OpenStreetMap 社区 | ODbL |
+| 地图瓦片 | [CARTO Dark Matter](https://carto.com/basemaps) | CARTO | © CARTO |
+| 地图瓦片 | [Stadia Alidade Smooth Dark](https://stadiamaps.com/) | Stadia Maps / OpenMapTiles | © Stadia Maps © OpenMapTiles |
+| 地图瓦片 | [Esri Dark Gray Canvas](https://www.esri.com/) | Esri | © Esri |
+| 地图瓦片 | [OpenFreeMap Dark](https://openfreemap.org/) | OpenFreeMap / OpenMapTiles | © OpenFreeMap © OpenMapTiles |
 | 蒙版分割 | [Leaflet.Terminator](https://github.com/joergdietrich/Leaflet.Terminator) 1.1.0 | Jörg Dietrich | MIT |
 | 天文计算 | [Astronomy Engine](https://github.com/cosinekitty/astronomy) 2.1.19 | Don Cross | MIT |
 | 太阳计算 | [SunCalc](https://github.com/mourner/suncalc) 1.9.0 | Volodymyr Agafonkin | BSD-2-Clause |
@@ -185,7 +227,12 @@
 | 深空天体 | [OpenNGC](https://github.com/mattiaverga/OpenNGC) | Mattia Verga | CC BY-SA 4.0 |
 | 日月食 | [EclipseWise](https://www.eclipsewise.com/) | Fred Espenak | © Espenak |
 | 光污染 | [光污染图集](https://djlorenz.github.io/astronomy/lp/) | David J. Lorenz | © Lorenz |
+| 云量气候态 | [EarthEnv MODCF](https://www.earthenv.org/cloud) | Wilson & Jetz 2016 | CC BY-NC 4.0 |
+| 云量气候态 | [ERA5 月平均](https://cds.climate.copernicus.eu/) | Copernicus Climate Change Service | Copernicus 许可 |
+| 卫星云图 | [EUMETSAT](https://view.eumetsat.int/) | EUMETSAT | © EUMETSAT |
+| 云量预报 | [Open-Meteo](https://open-meteo.com/) | Open-Meteo | CC BY 4.0 |
 | 极光预报 | [NOAA SWPC](https://www.swpc.noaa.gov/) | NOAA | 公有领域 |
+| 流星雨流量 | [Global Meteor Network](https://globalmeteornetwork.org/flux/) | Global Meteor Network | CC BY 4.0 |
 | 卫星轨道计算 | [satellite.js](https://github.com/shashwatak/satellite-js) 5.0.0 | Shashwat Kandadai | MIT |
 | 卫星轨道根数 | [CelesTrak](https://celestrak.org/) | T. S. Kelso | 公有领域 |
 | 地名检索 | [GeoNames](https://www.geonames.org/) | GeoNames | CC BY 4.0 |
@@ -193,4 +240,5 @@
 | 西文字体 | [Spectral](https://fonts.google.com/specimen/Spectral) | Production Type | OFL |
 | CJK 字体 | [Source Han Serif](https://github.com/adobe-fonts/source-han-serif) | Adobe | OFL |
 | 题铭字体 | [Cinzel](https://fonts.google.com/specimen/Cinzel) | Natanael Gama | OFL |
+| 瓦片归档读取 | [PMTiles](https://github.com/protomaps/PMTiles) 4.5.0 | Protomaps | BSD-3-Clause |
 | 数据解压 | [Pako](https://github.com/nodeca/pako) 2.1.0 | Nodeca | MIT |

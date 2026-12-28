@@ -366,9 +366,9 @@ const Ecliptic = (() => {
     // drifts with sidereal time, so a pan inside one ±180° wrap can still need a different copy.
     const offsets = _visibleOffsets(topPts0);
 
-    // The memo key MUST carry the day-veil flag (_adaptAt reads it) and the locale (labels are
-    // I18n lookups): either can change while the time and view stay put.
-    const _loc = typeof I18n !== 'undefined' ? I18n.getLocale() : '';
+    // The memo key MUST carry the day-veil flag (_adaptAt reads it) and the dictionary version
+    // (labels are I18n lookups): either can change while the time and view stay put.
+    const _dict = typeof I18n !== 'undefined' ? I18n.dictVersion() : 0;
     const _key =
       _tier +
       '|' +
@@ -382,7 +382,7 @@ const Ecliptic = (() => {
       '|' +
       (window._dayMaskVisible ? 1 : 0) +
       '|' +
-      _loc;
+      _dict;
     if (_key === _lastKey) return;
     _lastKey = _key;
 

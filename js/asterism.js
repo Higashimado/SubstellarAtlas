@@ -285,6 +285,7 @@ const Asterism = (() => {
   let _layer = null;
   let _visible = false;
   let _gmst = 0;
+  let _frame = null; // GeoUtils.skyFrame of the last build
   let _bayerIndex = null;
 
   // ---- Math Helpers ----
@@ -522,7 +523,10 @@ const Asterism = (() => {
     for (const a of ASTERISMS) {
       if (!a._resolved) continue;
 
-      const positions = a._resolved.map((s) => subStellar(s.ra, s.dec, _gmst));
+      const positions = a._resolved.map((s) => {
+        const p = GeoUtils.entryOfDate(s, s.ra, s.dec, _frame);
+        return subStellar(p._raD, p._decD, _gmst);
+      });
       const unwrapped = unwrapLons(positions);
       a._currentPositions = unwrapped;
 
@@ -691,6 +695,7 @@ const Asterism = (() => {
   function update(date) {
     if (!_layer || !_visible) return;
     _gmst = Astronomy.SiderealTime(date) * 15;
+    _frame = GeoUtils.skyFrame(date);
     updatePositions();
     refreshFit();
     _drift.reset(_gmst);
@@ -716,9 +721,10 @@ const Asterism = (() => {
   }
 
   // Time-change entry: translates the panes while the drift accepts the shift, else runs update.
+  // A translation cannot express precession, so a new sky frame also rebuilds.
   function step(date) {
     if (!_layer || !_visible) return;
-    if (!_drift.shift(Astronomy.SiderealTime(date) * 15)) {
+    if (GeoUtils.skyFrame(date) !== _frame || !_drift.shift(Astronomy.SiderealTime(date) * 15)) {
       update(date);
       return;
     }

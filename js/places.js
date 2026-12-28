@@ -15,7 +15,7 @@ const Places = (() => {
 
   // ---- Locale Helpers ----
 
-  const LANG_IDX = { en: 0, fr: 1, es: 2, ja: 3, 'zh-Hans': 4, 'zh-Hant': 5 };
+  const LANG_IDX = { en: 0, fr: 1, es: 2, ja: 3, 'zh-Hans': 4, 'zh-Hant': 5, it: 6 };
 
   function _langIndex() {
     if (typeof I18n === 'undefined') return 0;
@@ -273,7 +273,7 @@ const Places = (() => {
   // ---- Coordinate Parsing ----
 
   function _deg(axis) {
-    return `(?<${axis}_deg>[+-]?\\d+\\.\\d+)°?`;
+    return `(?<${axis}_deg>[+-]?\\d+(?:\\.\\d+)?)°?`;
   }
 
   function _degInt(axis) {
@@ -301,16 +301,24 @@ const Places = (() => {
     new RegExp(`^(?<ns>[NS])\\s*${_deg('lat')}[\\s,]+(?<ew>[EW])\\s*${_deg('lon')}$`, 'i'),
     // Decimal deg with direction suffix:  43.71°N 79.4°W
     new RegExp(`^${_deg('lat')}\\s*(?<ns>[NS])[\\s,]+${_deg('lon')}\\s*(?<ew>[EW])$`, 'i'),
-    // Plain numbers:  30.5388 114.3532  or  [30.5388, 114.3532]
-    new RegExp(`^\\[?(?<a_deg>[+-]?\\d+\\.\\d+)[\\s,]+(?<b_deg>[+-]?\\d+\\.\\d+)\\]?$`),
+    // Plain numbers:  30.5388 114.3532  or  [30.5388, 114.3532]  or  35, 139
+    /^\[?(?<a_deg>[+-]?\d+(?:\.\d+)?)[\s,]+(?<b_deg>[+-]?\d+(?:\.\d+)?)\]?$/,
   ];
 
   function _dmsToDecimal(deg, min, sec) {
     return parseFloat(deg) + parseFloat(min || 0) / 60 + parseFloat(sec || 0) / 3600;
   }
 
+  // Full-width forms (３５，１３９), the ideographic comma and the minus sign as ASCII.
+  function _toAscii(s) {
+    return s
+      .replace(/[\uff01-\uff5e]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0))
+      .replace(/\u3001/g, ',')
+      .replace(/\u2212/g, '-');
+  }
+
   function _parseCoords(query) {
-    const q = query.trim();
+    const q = _toAscii(query).trim();
     for (let i = 0; i < _COORD_REGEXES.length; i++) {
       const m = q.match(_COORD_REGEXES[i]);
       if (!m) continue;
@@ -423,6 +431,7 @@ const Places = (() => {
         input.setAttribute('aria-autocomplete', 'list');
         input.setAttribute('aria-controls', 'places-results');
         input.setAttribute('aria-label', _t('search.placeholder'));
+        input.placeholder = _t('search.placeholder');
 
         // The outer box holds two flex children, the scrollable option list and the credit footer,
         // so the footer never overlays results.
@@ -436,9 +445,17 @@ const Places = (() => {
         let composing = false;
         let debounceTimer = null;
         let queryId = 0;
+        let searching = false; // query `queryId` has no results yet
         let highlightIdx = -1;
+        let enterPending = false; // Enter came before the results it applies to
 
+        // Also abandons the search in flight, whose results would open the list again.
         function closeDropdown() {
+          clearTimeout(debounceTimer);
+          debounceTimer = null;
+          queryId++;
+          searching = false;
+          enterPending = false;
           wrap.hidden = true;
           list.innerHTML = '';
           input.setAttribute('aria-expanded', 'false');
@@ -447,13 +464,13 @@ const Places = (() => {
 
         function _fmtGeoCoord(lat, lon) {
           return (
-            Math.abs(lon).toFixed(3) +
-            '°' +
-            (lon >= 0 ? 'E' : 'W') +
-            ', ' +
             Math.abs(lat).toFixed(3) +
             '°' +
-            (lat >= 0 ? 'N' : 'S')
+            (lat >= 0 ? 'N' : 'S') +
+            ', ' +
+            Math.abs(lon).toFixed(3) +
+            '°' +
+            (lon >= 0 ? 'E' : 'W')
           );
         }
 
@@ -481,6 +498,11 @@ const Places = (() => {
         }
 
         function renderResults(results) {
+          if (enterPending && results.length) {
+            selectResult(results[0]);
+            return;
+          }
+          enterPending = false;
           list.innerHTML = '';
           if (results.length === 0) {
             const li = document.createElement('li');
@@ -583,6 +605,10 @@ const Places = (() => {
         }
 
         function doSearch() {
+          clearTimeout(debounceTimer);
+          debounceTimer = null;
+          const myId = ++queryId;
+          searching = true;
           const q = input.value.trim();
           if (!q) {
             closeDropdown();
@@ -590,16 +616,11 @@ const Places = (() => {
           }
 
           const coord = _parseCoords(q);
-          if (coord && !coord.ambiguous) {
-            renderResults([_coordResult(coord.lat, coord.lon)]);
+          if (coord) {
+            searching = false;
+            renderResults((coord.ambiguous ? coord.options : [coord]).map((o) => _coordResult(o.lat, o.lon)));
             return;
           }
-          if (coord && coord.ambiguous) {
-            renderResults(coord.options.map((o) => _coordResult(o.lat, o.lon)));
-            return;
-          }
-
-          const myId = ++queryId;
 
           // Celestial results, when their layers are active, precede place results.
           const celActive = typeof CelestialSearch !== 'undefined' && CelestialSearch.isActive();
@@ -614,7 +635,9 @@ const Places = (() => {
 
           Promise.all([celP, placeP]).then(([cel, places]) => {
             if (myId !== queryId) return;
+            searching = false;
             if (places === null && cel.length === 0) {
+              enterPending = false;
               const li = document.createElement('li');
               li.className = 'places-no-results';
               li.textContent = _t('search.unavailable');
@@ -651,10 +674,28 @@ const Places = (() => {
         // dropdown while the user selects the credit text. disableClickPropagation keeps
         // in-dropdown mousedowns from reaching document.
         document.addEventListener('mousedown', (e) => {
-          if (!wrap.hidden && !container.contains(e.target)) closeDropdown();
+          if (!container.contains(e.target)) closeDropdown();
         });
 
         input.addEventListener('keydown', (e) => {
+          // Keys that belong to an input method; 229 marks them in browsers that end the
+          // composition before the keydown.
+          if (e.isComposing || composing || e.keyCode === 229) return;
+          if (e.key === 'Escape') {
+            closeDropdown();
+            input.blur();
+            return;
+          }
+
+          // Enter takes the highlighted option, else the first. Results still to come for the
+          // typed text are taken when they arrive.
+          if (e.key === 'Enter' && (debounceTimer || searching || wrap.hidden)) {
+            e.preventDefault();
+            if (!input.value.trim()) return;
+            enterPending = true;
+            if (!searching || debounceTimer) doSearch();
+            return;
+          }
           const items = list.querySelectorAll('li[role="option"]');
           if (!items.length) return;
 
@@ -666,12 +707,7 @@ const Places = (() => {
             setHighlight(Math.max(highlightIdx - 1, 0));
           } else if (e.key === 'Enter') {
             e.preventDefault();
-            if (highlightIdx >= 0 && highlightIdx < items.length) {
-              items[highlightIdx].dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
-            }
-          } else if (e.key === 'Escape') {
-            closeDropdown();
-            input.blur();
+            items[Math.max(0, highlightIdx)].dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
           }
         });
 
@@ -692,6 +728,7 @@ const Places = (() => {
       _updatePlaceLine();
       if (_searchCtrl && _searchCtrl._input) {
         _searchCtrl._input.setAttribute('aria-label', _t('search.placeholder'));
+        _searchCtrl._input.placeholder = _t('search.placeholder');
       }
     });
   }
