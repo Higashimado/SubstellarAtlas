@@ -2915,7 +2915,13 @@ const Globe = (() => {
       const box = L.DomUtil.create('div', 'view-switch layer-toggle-control');
       _switch = L.DomUtil.create('button', 'layer-btn', box);
       _switch.type = 'button';
-      _switch.addEventListener('click', toggle);
+
+      // Stop the click here: toggle() redraws the icon, and Leaflet takes a click whose target has
+      // left the page for one on the map.
+      _switch.addEventListener('click', (e) => {
+        e.stopPropagation();
+        toggle();
+      });
       _switch.addEventListener('pointerenter', initGL); // a head start on the shaders
       L.DomEvent.disableClickPropagation(box);
       return box;
