@@ -1,5 +1,6 @@
 /**
  * pin-popup.js — Card that expands from the observer pin, with a tab of charts per data layer on.
+ * On a phone the same card stands in the sheet's place page.
  *
  * A provider is { id, tab, label(), active(), load(at), head(at, data), render(data, at),
  * credit(data), failed, and optionally quiet, dataKey(), frameKey(), placed(el) and act(what) }. A
@@ -8,7 +9,8 @@
  * is laid out. head returns { title, sub }, sub as HTML. A quiet provider does not open the card by
  * itself; a button beside the pin opens it, as it does a card that was closed.
  *
- * Public API (PinPopup): register, init, place, open, hasCard, sync, layerOn, ui
+ * Public API (PinPopup): register, init, place, open, hasCard, sync, offer, rehost, layerOn, viewing,
+ * onView, ui
  */
 
 const PinPopup = (() => {
@@ -30,14 +32,17 @@ const PinPopup = (() => {
 
   // Chart geometry in px. W fills the card's content width (CARD_W minus side padding).
   const W = CARD_W - 24;
-  const GUTTER = 24;
+  // Chart labels are set in the tick size, a rem, so their room follows the root font size.
+  const TICK_PX = 0.6875 * parseFloat(getComputedStyle(document.documentElement).fontSize);
+  // Wide enough for the longest row label ("Haut").
+  const GUTTER = Math.ceil(TICK_PX * 2.4) + 4;
   const PLOT_W = W - GUTTER - 4;
 
   // Space from a value label's baseline to the bar, line or band it names.
   const LABEL_GAP = 6;
 
   // Approximate rendered width of a value label: a Latin glyph 0.57 em, a CJK one 1 em.
-  function labelWidth(text, size = 9.5) {
+  function labelWidth(text, size = TICK_PX) {
     let w = 0;
     for (const ch of text) w += ch.charCodeAt(0) > 0x2e80 ? size : size * 0.57;
     return w;
@@ -45,7 +50,7 @@ const PinPopup = (() => {
 
   // The area a value label's glyphs cover, with a little room round it, for lines to stop short of.
   // Digits stand about three quarters of an em over the baseline.
-  function labelBox(x, baseline, text, size = 9.5, anchor = 'middle') {
+  function labelBox(x, baseline, text, size = TICK_PX, anchor = 'middle') {
     const w = labelWidth(text, size);
     const left = anchor === 'middle' ? x - w / 2 : anchor === 'end' ? x - w : x;
     return { x0: left - 2, x1: left + w + 2, y0: baseline - size * 0.75 - 1.5, y1: baseline + 1.5 };
@@ -77,10 +82,13 @@ const PinPopup = (() => {
     return typeof I18n !== 'undefined' && I18n.getLocale ? I18n.getLocale() : 'en';
   }
 
+  // A value that does not end in a degree sign leaves the room of one, so the digits of all rows
+  // end on one line.
   function row(label, value, tip) {
+    const cls = String(value).endsWith('°') ? 'value' : 'value cp-bare';
     return (
       `<div class="info-row"><span class="label"${glossAttr(tip)}>${label}</span>` +
-      `<span class="value">${value}</span></div>`
+      `<span class="${cls}">${value}</span></div>`
     );
   }
 
@@ -132,10 +140,9 @@ const PinPopup = (() => {
 
   const fmtDay = (ms) => formatter({ month: 'numeric', day: 'numeric' }).format(new Date(ms));
   const fmtTime = (ms) => formatter({ hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(ms));
-  const fmtDayTime = (ms) =>
-    formatter({ month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(
-      new Date(ms)
-    );
+
+  // Joined here because Intl puts a comma between the date and the time in several languages.
+  const fmtDayTime = (ms) => fmtDay(ms) + ' ' + fmtTime(ms);
 
   // Local hour 0-23 in the shown zone. Read in English, where the hour is a bare number; other
   // locales add a unit, such as "0时" (0 o'clock).
@@ -221,10 +228,15 @@ const PinPopup = (() => {
   // Keys for the timeline's shading and lines.
   function timelineLegend() {
     return (
-      `<span class="cp-key cp-key-nightbg"></span>${esc(_t('popup.legend.night'))}` +
-      `<span class="cp-key cp-key-now"></span>${esc(_t('popup.legend.now'))}` +
-      `<span class="cp-key cp-key-at"></span>${esc(_t('popup.legend.at'))}`
+      keyPair('cp-key-nightbg', _t('popup.legend.night')) +
+      keyPair('cp-key-now', _t('popup.legend.now')) +
+      keyPair('cp-key-at', _t('popup.legend.at'))
     );
+  }
+
+  // A swatch and its name, held together when the legend wraps.
+  function keyPair(cls, name) {
+    return `<span class="cp-pair"><span class="cp-key ${cls}"></span>${esc(name)}</span>`;
   }
 
   // A polyline per run of non-null points, so a gap in the data breaks the line.
@@ -295,20 +307,50 @@ const PinPopup = (() => {
     });
   }
 
+  // The tab of the card on the map, null while there is none, for panels that yield to it.
+  let _viewing = null;
+  const _viewers = [];
+
+  function setViewing(tab) {
+    if (tab === _viewing) return;
+    _viewing = tab;
+    _viewers.forEach((fn) => fn(tab));
+  }
+
   // Providers sharing a tab (the two cloud views) are never active together.
   function pick(active) {
     return active.find((p) => p.tab === _tab) || active.find((p) => !p.quiet) || active[0] || null;
   }
 
-  // Whether placing a pin now opens a card: some data layer whose card opens by itself is on.
-  function hasCard() {
-    return !!_map && activeProviders().some((p) => !p.quiet);
+  // ---- Host ----
+
+  // The element of the sheet's place page that holds the card on a phone; null where the card
+  // floats beside the pin.
+  function sheetHost() {
+    return typeof Sheet !== 'undefined' && Sheet.isOn() ? Sheet.cardHost() : null;
   }
 
-  // The button beside the pin stands wherever there is a card to open and none is open or opening.
+  function isShown() {
+    const host = sheetHost();
+    return host ? _body.parentNode === host : _map.hasLayer(_popup);
+  }
+
+  // Whether some data layer is on whose card opens by itself.
+  function autoCard() {
+    return activeProviders().some((p) => !p.quiet);
+  }
+
+  // Whether placing a pin now opens a card beside it. A sidebar that a new pin would open stays
+  // shut then; on a phone the card is part of that page, which opens.
+  function hasCard() {
+    return !!_map && !sheetHost() && autoCard();
+  }
+
+  // The button beside the pin stands wherever there is a card to open and none is in view.
   function offer() {
-    if (typeof Observer === 'undefined') return;
-    const can = !_at && !!window.currentObserverLatLng && activeProviders().length > 0;
+    if (typeof Observer === 'undefined' || !_map) return;
+    const inView = !!_at && (!sheetHost() || Sheet.cardInView());
+    const can = !inView && !!window.currentObserverLatLng && activeProviders().length > 0;
     Observer.offerCard(can ? open : null);
   }
 
@@ -406,13 +448,17 @@ const PinPopup = (() => {
       close();
       return;
     }
-    if (!_map.hasLayer(_popup)) _popup.openOn(_map);
+    const host = sheetHost();
+    if (host) {
+      if (_body.parentNode !== host) host.appendChild(_body);
+    } else if (!_map.hasLayer(_popup)) _popup.openOn(_map);
     else _popup.update();
+    setViewing(pick(activeProviders()).tab);
 
     // A card squeezed to fit a small room does not tell how tall the chart is.
     const panel = _body.querySelector('.pin-panel');
     const entry = _data.get(_shownKey);
-    const squeezed = _popup.getElement().style.getPropertyValue('--popup-room');
+    const squeezed = !host && _popup.getElement().style.getPropertyValue('--popup-room');
     if (panel && entry && !entry.error && !squeezed) _cardH[_shownKey] = panel.offsetHeight;
   }
 
@@ -423,28 +469,54 @@ const PinPopup = (() => {
     _data.clear();
     _loading.clear();
     offer();
+    setViewing(null);
+  }
+
+  // Takes the card off the screen, wherever it stands.
+  function detach() {
+    if (_popup && _map && _map.hasLayer(_popup)) _map.closePopup(_popup);
+    else if (_body && _body.parentNode) _body.remove();
   }
 
   function close() {
     reset();
-    if (_popup && _map && _map.hasLayer(_popup)) _map.closePopup(_popup);
+    detach();
   }
 
   function place(lat, lng) {
     // The old card goes at once; leaving it up while the new pin's data loads would show the old
     // charts at the old pin.
     close();
-    if (hasCard()) openAt(lat, lng);
+    if (_map && autoCard()) openAt(lat, lng);
   }
 
   function open() {
     const obs = window.currentObserverLatLng;
     if (!obs || !_map) return;
-    close();
 
-    // On a phone the raised sheet leaves too little room for the charts.
-    if (typeof Sheet !== 'undefined') Sheet.lower();
-    openAt(obs.lat, obs.lng);
+    // A card already in the sheet for this pin only has to be brought into view.
+    const same = !!sheetHost() && !!_at && _at.lat === obs.lat && _at.lng === obs.lng && isShown();
+    if (!same) {
+      close();
+      openAt(obs.lat, obs.lng);
+    }
+    if (sheetHost()) Sheet.showCard();
+  }
+
+  // Moves an open card between the map and the sheet as the layout changes.
+  let _moving = false;
+
+  function rehost() {
+    if (!_map) return;
+    if (_at && (_map.hasLayer(_popup) || _body.parentNode)) {
+      _moving = true;
+      detach();
+      _moving = false;
+      _popup.options.offset = pinOffset();
+      _popup.setLatLng([_at.lat, _at.lng]);
+      show();
+    }
+    offer();
   }
 
   function openAt(lat, lng) {
@@ -455,14 +527,17 @@ const PinPopup = (() => {
     _popup.options.offset = pinOffset();
     _popup.setLatLng([lat, lng]);
     load(p);
-    _wait = setTimeout(show, OPEN_WAIT);
+
+    // In the sheet the card has its place from the start, so the loading note goes up at once.
+    if (sheetHost()) show();
+    else _wait = setTimeout(show, OPEN_WAIT);
 
     // A card that opened before the gazetteer loaded gains its place name in the subtitle.
     if (typeof Places !== 'undefined' && Places.ensureLoaded) {
       const gen = _gen;
       Places.ensureLoaded().then(
         () => {
-          if (gen === _gen && _map.hasLayer(_popup)) render();
+          if (gen === _gen && isShown()) render();
         },
         () => {}
       );
@@ -485,7 +560,7 @@ const PinPopup = (() => {
     load(p);
 
     // Still waiting for the first read: the read or the wait timer opens the card.
-    if (!_map.hasLayer(_popup)) return;
+    if (!isShown()) return;
 
     if (keyOf(p) !== _shownKey || active.map((q) => q.tab).join(',') !== _tabsKey) show();
     else if (p.frameKey && p.frameKey() !== _frameKey) render();
@@ -506,7 +581,9 @@ const PinPopup = (() => {
     }).setContent(_body);
 
     // The close button, Esc, or another card opening.
-    _popup.on('remove', reset);
+    _popup.on('remove', () => {
+      if (!_moving) reset();
+    });
 
     // The clicks below re-render the card, which detaches the clicked element; Leaflet then can no
     // longer trace it back into the popup and would hand the click to the map as a new pin. The
@@ -555,13 +632,13 @@ const PinPopup = (() => {
     });
     if (TimeState.onTzChange) {
       TimeState.onTzChange(() => {
-        if (_at && _map.hasLayer(_popup)) render();
+        if (_at && isShown()) render();
       });
     }
 
     if (typeof I18n !== 'undefined' && I18n.subscribe) {
       I18n.subscribe(() => {
-        if (_at && _map.hasLayer(_popup)) show();
+        if (_at && isShown()) show();
       });
     }
   }
@@ -573,7 +650,11 @@ const PinPopup = (() => {
     open,
     hasCard,
     sync,
+    offer,
+    rehost,
     layerOn,
+    viewing: () => _viewing,
+    onView: (fn) => _viewers.push(fn),
     ui: {
       esc,
       glossAttr,
@@ -596,6 +677,7 @@ const PinPopup = (() => {
       nights,
       timeline,
       timelineLegend,
+      keyPair,
       runs,
     },
   };

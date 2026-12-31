@@ -51,7 +51,7 @@ const I18n = (() => {
   // Bump ?v= whenever any data/i18n/*/ui.json changes, or browsers keep serving the cached copy.
   // Every reader of ui.json goes through here so one bump reaches all of them.
   function dictUrl(locale) {
-    return 'data/i18n/' + locale + '/ui.json?v=1';
+    return 'data/i18n/' + locale + '/ui.json?v=2';
   }
 
   async function _loadDict(locale) {
@@ -106,7 +106,7 @@ const I18n = (() => {
       if (locale === FALLBACK) _fallbackDict = dict;
       _dictVersion++;
     }
-    document.documentElement.lang = _locale.startsWith('zh') ? 'zh' : _locale;
+    document.documentElement.lang = _locale;
     _subs.forEach((fn) => {
       try {
         fn(_locale);
@@ -140,7 +140,7 @@ const I18n = (() => {
   }
 
   function applyDOM() {
-    document.documentElement.lang = _locale.startsWith('zh') ? 'zh' : _locale;
+    document.documentElement.lang = _locale;
     document.querySelectorAll('[data-i18n]').forEach((el) => {
       el.textContent = t(el.dataset.i18n);
     });

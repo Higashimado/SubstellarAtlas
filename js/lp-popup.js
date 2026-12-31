@@ -128,11 +128,29 @@
     );
   }
 
+  // ---- Reading ----
+
+  // The shown atlas year in plain figures, ahead of the chart that compares the years.
+  function reading(points) {
+    const shown = mapYear();
+    const p = points.find((q) => q.year === shown) || points[points.length - 1];
+    const loc = typeof I18n !== 'undefined' ? I18n.getLocale() : 'en';
+    const mpsas = new Intl.NumberFormat(loc, { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(p.mpsas);
+    const gloss = typeof I18n !== 'undefined' ? I18n.glossAttr('lp_zone') : '';
+    return (
+      `<div class="info-block">` +
+      `<div class="cp-lp-read"><span class="cp-lp-mpsas">${mpsas} mag/arcsec²</span>` +
+      `<span class="cp-lp-zone"${gloss}>${esc(_t('tooltip.lp.level', { zone: p.zone }))}</span></div>` +
+      `</div>`
+    );
+  }
+
   // ---- Card ----
 
   function render(data) {
     if (data.out) return PinPopup.ui.note(_t('panel.lp.error.out_of_bounds'));
     return (
+      reading(data.points) +
       `<div class="info-block"><div class="info-block-title">` +
       `${esc(_t('popup.lp.chart'))}</div>` +
       chart(data.points) +

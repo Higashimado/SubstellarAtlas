@@ -33,6 +33,47 @@ const TimeState = (() => {
     _tzListeners.forEach((fn) => fn());
   }
 
+  // ---- Following Real Time ----
+
+  // While following, the clock is the real clock: it is advanced every second, but subscribers
+  // redraw the whole map only every _followStep() seconds (a divisor of 60, so minute readouts
+  // stay right). The seconds between reach the tick listeners alone.
+  let _following = false;
+  let _followTimer = null;
+  let _followStep = () => 1;
+  const _followSubs = [];
+  const _tickSubs = [];
+
+  function _setFollowing(on) {
+    if (on === _following) return;
+    _following = on;
+    if (on) _scheduleFollow();
+    else clearTimeout(_followTimer);
+    _followSubs.forEach((fn) => fn(on));
+  }
+
+  // Fires just after each whole second; nothing runs while the page is hidden.
+  function _scheduleFollow() {
+    clearTimeout(_followTimer);
+    if (!_following || document.hidden) return;
+    _followTimer = setTimeout(() => _followNow(false), 1005 - (Date.now() % 1000));
+  }
+
+  function _followNow(forceFull) {
+    const now = Date.now();
+    baseline = _clampWithFlag(new Date(now)).date;
+    offsetMinutes = 0;
+    if (forceFull || Math.floor(now / 1000) % _followStep() === 0) _notify(_compute());
+    else _tickSubs.forEach((fn) => fn(_compute()));
+    _scheduleFollow();
+  }
+
+  document.addEventListener('visibilitychange', () => {
+    if (!_following) return;
+    if (document.hidden) clearTimeout(_followTimer);
+    else _followNow(true);
+  });
+
   // ---- Valid Range ----
 
   // Every date mutation MUST go through _clampWithFlag; the supported window is
@@ -56,6 +97,7 @@ const TimeState = (() => {
   // Sets a new baseline with slider offset 0; notifies range subscribers if clamped.
   function _commitBaseline(date) {
     const r = _clampWithFlag(date);
+    _setFollowing(false);
     baseline = r.date;
     offsetMinutes = 0;
     _notify(_compute());
@@ -230,6 +272,9 @@ const TimeState = (() => {
     setTime(date) {
       // Keep the baseline unchanged: moving it would break locked-range slider centering.
       const r = _clampWithFlag(date);
+
+      // Re-setting the instant already shown is a redraw request and keeps the clock following.
+      if (Math.abs(r.date - _compute()) >= 1) _setFollowing(false);
       offsetMinutes = (r.date.getTime() - baseline.getTime()) / 60000;
       _notify(_compute());
       if (r.clamped) _notifyRange();
@@ -237,6 +282,7 @@ const TimeState = (() => {
 
     setOffset(minutes) {
       const r = _clampWithFlag(new Date(baseline.getTime() + minutes * 60000));
+      _setFollowing(false);
       offsetMinutes = (r.date.getTime() - baseline.getTime()) / 60000;
       _notify(_compute());
       if (r.clamped) _notifyRange();
@@ -271,9 +317,33 @@ const TimeState = (() => {
       _commitBaseline(new Date(date));
     },
 
-    /** Resets baseline to the real clock time. */
-    now() {
+    /** Sets the clock to the real time and keeps it there until it is moved. */
+    follow() {
+      this.stopPlayback();
       _commitBaseline(new Date());
+      _setFollowing(true);
+    },
+
+    stopFollowing() {
+      _setFollowing(false);
+    },
+
+    isFollowing() {
+      return _following;
+    },
+
+    /** `fn()` returns the seconds between full redraws while following. */
+    setFollowStep(fn) {
+      _followStep = fn;
+    },
+
+    onFollowChange(fn) {
+      _followSubs.push(fn);
+    },
+
+    /** Registers a callback for the followed seconds that skip the full redraw. */
+    onTick(fn) {
+      _tickSubs.push(fn);
     },
 
     // ---- Timezone ----
@@ -353,6 +423,7 @@ const TimeState = (() => {
     startPlayback(speed) {
       if (typeof speed === 'number') this._playSpeed = speed;
       if (this._playTimer) return;
+      _setFollowing(false);
 
       // Target frame period. A frame that outruns it is followed by an idle gap at least as
       // long as the frame itself.
@@ -476,6 +547,7 @@ const TimeState = (() => {
       if (!(from instanceof Date) || !(to instanceof Date)) return;
       if (to <= from) return;
       this._lockedRange = { from: new Date(from), to: new Date(to) };
+      _setFollowing(false);
 
       // Anchor at the caller's event peak, never the window midpoint: an eclipse is
       // asymmetric about greatest eclipse, so the midpoint shifts the live umbra off its ✶.

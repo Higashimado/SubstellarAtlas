@@ -12,7 +12,24 @@
       html {
         background: #1a1f24;
       }
+      html.night {
+        background: #0b0000;
+      }
     </style>
+
+    <!-- The stored display mode goes on before the first paint; js/display.js keeps it. -->
+    <script>
+      (function () {
+        var root = document.documentElement;
+        var mode = null;
+        try {
+          mode = localStorage.getItem('substellaratlas.display');
+        } catch (e) {}
+        if (mode === null && matchMedia('(prefers-contrast: more)').matches) mode = 'contrast';
+        if (mode === 'night' || mode === 'contrast') root.classList.add(mode);
+        if (mode === 'night') document.querySelector('meta[name="theme-color"]').content = '#140000';
+      })();
+    </script>
     <meta
       name="description"
       content="An open-source interactive visualization that projects the night sky onto Earth."
@@ -24,16 +41,19 @@
       content="An open-source interactive visualization that projects the night sky onto Earth."
     />
     <meta property="og:url" content="https://Higashimado.github.io/SubstellarAtlas/" />
-    <meta property="og:image" content="https://Higashimado.github.io/SubstellarAtlas/img/mark.svg" />
-    <meta name="twitter:card" content="summary" />
+    <meta property="og:image" content="https://Higashimado.github.io/SubstellarAtlas/img/share.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
     <link rel="icon" type="image/svg+xml" href="img/mark.svg" />
     <link rel="apple-touch-icon" href="img/icon-192.png" />
     <link rel="manifest" href="manifest.webmanifest" />
 
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.min.css" />
 
-    <link rel="stylesheet" href="css/tokens.css?v=1" />
-    <link rel="stylesheet" href="css/style.css?v=1" />
+    <link rel="stylesheet" href="css/fonts-cjk.css?v=1" />
+    <link rel="stylesheet" href="css/tokens.css?v=2" />
+    <link rel="stylesheet" href="css/style.css?v=2" />
   </head>
   <body>
     <div id="map"></div>
@@ -89,7 +109,8 @@
       <div class="rail-inner">
         <div class="rail-read">
           <div class="rail-time num" id="tc-fields">
-            <span class="tc-field" data-unit="y">
+            <span class="tc-group">
+              <span class="tc-field" data-unit="y">
               <span class="tc-zone-up"></span><span class="tc-zone-down"></span>
               <button
                 class="tc-step up"
@@ -115,8 +136,8 @@
                 type="button"
                 aria-hidden="true"
               ></button> </span
-            ><span class="tc-sep">-</span>
-            <span class="tc-field" data-unit="mo">
+              ><span class="tc-sep">-</span>
+              <span class="tc-field" data-unit="mo">
               <span class="tc-zone-up"></span><span class="tc-zone-down"></span>
               <button
                 class="tc-step up"
@@ -142,8 +163,8 @@
                 type="button"
                 aria-hidden="true"
               ></button> </span
-            ><span class="tc-sep">-</span>
-            <span class="tc-field" data-unit="d">
+              ><span class="tc-sep">-</span>
+              <span class="tc-field" data-unit="d">
               <span class="tc-zone-up"></span><span class="tc-zone-down"></span>
               <button
                 class="tc-step up"
@@ -169,9 +190,13 @@
                 type="button"
                 aria-hidden="true"
               ></button>
+              </span>
+              <input class="tc-pick" id="tc-pick-date" type="date" tabindex="-1" min="2000-01-01" max="2099-12-31" />
             </span>
             <span class="tc-gap">&nbsp;</span>
-            <span class="tc-field tc-time-col" data-unit="h">
+            <span class="tc-clock">
+            <span class="tc-group">
+              <span class="tc-field tc-time-col" data-unit="h">
               <span class="tc-zone-up"></span><span class="tc-zone-down"></span>
               <button
                 class="tc-step up"
@@ -197,8 +222,8 @@
                 type="button"
                 aria-hidden="true"
               ></button> </span
-            ><span class="tc-sep tc-time-col">:</span>
-            <span class="tc-field tc-time-col" data-unit="mi">
+              ><span class="tc-sep tc-time-col">:</span>
+              <span class="tc-field tc-time-col" data-unit="mi">
               <span class="tc-zone-up"></span><span class="tc-zone-down"></span>
               <button
                 class="tc-step up"
@@ -224,8 +249,8 @@
                 type="button"
                 aria-hidden="true"
               ></button> </span
-            ><span class="tc-sep tc-time-col">:</span>
-            <span class="tc-field tc-time-col" data-unit="s">
+              ><span class="tc-sep tc-time-col">:</span>
+              <span class="tc-field tc-time-col" data-unit="s">
               <span class="tc-zone-up"></span><span class="tc-zone-down"></span>
               <button
                 class="tc-step up"
@@ -251,6 +276,8 @@
                 type="button"
                 aria-hidden="true"
               ></button>
+              </span>
+              <input class="tc-pick" id="tc-pick-time" type="time" tabindex="-1" />
             </span>
             <span
               class="rail-tz"
@@ -262,33 +289,52 @@
               aria-label="时区"
               data-i18n-aria="time.timezone"
             >
-              <span class="rail-tz-label" id="tc-tz-label">UTC</span>
+              <span class="rail-tz-label" id="tc-tz-offset"></span>
             </span>
+            </span>
+
+            <!-- Raises the sheet of the phone layout (js/sheet.js); hidden elsewhere by CSS. -->
+            <button
+              class="rail-grip"
+              id="tc-grip"
+              type="button"
+              aria-label="调整面板高度"
+              data-i18n-aria="sheet.resize"
+              aria-expanded="false"
+            ></button>
           </div>
           <div class="rail-moon">
             <span id="tc-lunar">—</span>
             <span class="rail-dot" id="tc-phase-dot">·</span>
             <span id="tc-phase">—</span>
           </div>
+
+          <!-- Stands in for the line above on narrow screens; hidden on wide screens by CSS. -->
+          <span class="rail-moon-disc" id="tc-moon" role="img" tabindex="0">
+            <svg viewBox="-10 -10 20 20" width="17" height="17" aria-hidden="true">
+              <circle r="8" />
+              <path />
+            </svg>
+            <span class="rail-cell-label" id="tc-moon-label"></span>
+          </span>
         </div>
 
         <div
           class="scale"
           id="tc-track"
           role="slider"
+          tabindex="0"
           aria-valuemin="0"
-          aria-valuemax="24"
+          aria-valuemax="1439"
           aria-valuenow="0"
           aria-label="时刻"
           data-i18n-aria="time.of_day"
         >
-          <div class="scale-wash"></div>
-          <div class="scale-daylight"></div>
           <svg
             class="scale-sun-curve"
             id="tc-sun-curve"
             xmlns="http://www.w3.org/2000/svg"
-            viewBox="0 0 100 18"
+            viewBox="0 0 100 28"
             preserveAspectRatio="none"
           ></svg>
           <div class="scale-ticks"></div>
@@ -321,9 +367,34 @@
                 <button class="rail-rate" data-speed="360">360x</button>
                 <button class="rail-rate" data-speed="3600">3600x</button>
               </div>
+              <span class="rail-rate-sep"></span>
+              <span
+                class="rail-lang rail-skip"
+                id="tc-skip"
+                tabindex="0"
+                role="button"
+                aria-haspopup="listbox"
+                aria-expanded="false"
+              >
+                <span class="rail-lang-label" data-i18n="time.skip">Next event</span>
+              </span>
             </div>
             <span class="rail-rate-sep"></span>
             <div class="rail-zone-lang">
+              <button class="rail-mode" id="tc-mode" type="button">
+                <svg viewBox="0 0 20 20" width="17" height="17" aria-hidden="true">
+                  <g class="rail-mode-eye">
+                    <path d="M2 10c2-3.5 4.7-5.2 8-5.2s6 1.7 8 5.2c-2 3.5-4.7 5.2-8 5.2S4 13.5 2 10z" />
+                    <circle cx="10" cy="10" r="2.4" />
+                  </g>
+                  <g class="rail-mode-disc">
+                    <circle cx="10" cy="10" r="7" />
+                    <path d="M10 3a7 7 0 0 1 0 14z" fill="currentColor" />
+                  </g>
+                </svg>
+                <span class="rail-cell-label" id="tc-mode-label"></span>
+              </button>
+              <span class="rail-rate-sep"></span>
               <span
                 class="rail-lang"
                 id="tc-lang"
@@ -335,18 +406,47 @@
                 data-i18n-aria="time.language"
               >
                 <span class="rail-lang-label" id="tc-lang-label">中文</span>
+                <svg class="rail-lang-icon" viewBox="0 0 20 20" width="19" height="19" aria-hidden="true">
+                  <g class="rail-lang-serif">
+                    <path
+                      d="M4.77 1.2Q5.63 1.36 6.13 1.63Q6.64 1.91 6.88 2.24Q7.12 2.56 7.15 2.86Q7.17 3.16 7.02 3.36Q6.87 3.57 6.62 3.61Q6.37 3.65 6.07 3.44Q5.99 3.07 5.76 2.67Q5.54 2.27 5.25 1.91Q4.96 1.54 4.66 1.28ZM9.62 3.95Q9.27 5.54 8.58 6.88Q7.89 8.22 6.81 9.29Q5.72 10.36 4.15 11.14Q2.58 11.93 0.47 12.4L0.4 12.23Q2.8 11.42 4.41 10.21Q6.01 9 6.93 7.42Q7.85 5.83 8.17 3.95ZM10.19 2.88Q10.19 2.88 10.33 2.99Q10.47 3.11 10.68 3.28Q10.9 3.46 11.13 3.66Q11.36 3.86 11.54 4.02Q11.49 4.22 11.21 4.22H0.59L0.48 3.87H9.44ZM3.16 3.95Q3.59 5.54 4.38 6.75Q5.18 7.96 6.3 8.84Q7.41 9.72 8.78 10.31Q10.15 10.89 11.7 11.23L11.66 11.37Q11.23 11.42 10.91 11.68Q10.59 11.94 10.42 12.39Q8.94 11.92 7.74 11.22Q6.53 10.52 5.58 9.52Q4.64 8.51 3.98 7.17Q3.32 5.82 2.97 4.07Z"
+                    />
+                    <path
+                      d="M9.6 18.6V18.38L10.46 17.91L14.04 9.4H15.01L18.55 17.89L19.49 18.38V18.6H15.51V18.38L16.71 17.89L15.73 15.49H12.42L11.44 17.89L12.59 18.38V18.6ZM12.73 14.73H15.41L14.07 11.43Z"
+                    />
+                  </g>
+                  <g class="rail-lang-sans">
+                    <path
+                      d="M8.64 3.86 9.7 4.16Q8.94 6.35 7.75 7.94Q6.56 9.53 4.9 10.62Q3.23 11.7 1.04 12.4Q0.98 12.28 0.87 12.1Q0.76 11.92 0.63 11.74Q0.51 11.55 0.4 11.44Q2.55 10.84 4.15 9.85Q5.76 8.86 6.86 7.38Q7.97 5.91 8.64 3.86ZM3.34 3.92Q4.01 5.76 5.17 7.26Q6.32 8.76 7.95 9.82Q9.58 10.87 11.68 11.39Q11.57 11.5 11.43 11.67Q11.3 11.85 11.18 12.02Q11.06 12.2 10.98 12.34Q8.81 11.74 7.16 10.62Q5.51 9.49 4.34 7.87Q3.16 6.25 2.4 4.22ZM0.58 3.4H11.51V4.39H0.58ZM5.06 1.52 6.13 1.2Q6.41 1.63 6.67 2.15Q6.93 2.67 7.06 3.05L5.92 3.41Q5.82 3.04 5.57 2.5Q5.33 1.97 5.06 1.52Z"
+                    />
+                    <path
+                      transform="translate(1.4)"
+                      d="M9.6 18.6 12.68 9.4H14.16L17.25 18.6H15.87L14.32 13.53Q14.08 12.76 13.86 12Q13.65 11.23 13.42 10.45H13.37Q13.17 11.24 12.94 12Q12.72 12.76 12.48 13.53L10.93 18.6ZM11.27 15.89V14.86H15.54V15.89Z"
+                    />
+                  </g>
+                </svg>
               </span>
             </div>
           </div>
           <div class="rail-row2">
             <button class="rail-jump" data-jump="-1y">−1y</button>
-            <button class="rail-jump" data-jump="-1m">−1m</button>
+            <button class="rail-jump" data-jump="-1mo">−1m</button>
             <button class="rail-jump" data-jump="-1d">−1d</button>
             <button class="rail-jump" data-jump="-1h">−1h</button>
-            <button class="rail-jump rail-jump-now" data-jump="now" id="tc-now" data-i18n="time.now">Now</button>
+            <button class="rail-jump" data-jump="-10min">−10m</button>
+            <button
+              class="rail-jump rail-jump-now"
+              data-jump="now"
+              id="tc-now"
+              data-i18n="time.now"
+              aria-pressed="false"
+            >
+              Now
+            </button>
+            <button class="rail-jump" data-jump="+10min">+10m</button>
             <button class="rail-jump" data-jump="+1h">+1h</button>
             <button class="rail-jump" data-jump="+1d">+1d</button>
-            <button class="rail-jump" data-jump="+1m">+1m</button>
+            <button class="rail-jump" data-jump="+1mo">+1m</button>
             <button class="rail-jump" data-jump="+1y">+1y</button>
           </div>
         </div>
@@ -395,7 +495,7 @@
           />
         </svg>
       </button>
-      <div id="sidebar-left-content"></div>
+      <div id="sidebar-left-content" inert></div>
     </aside>
 
     <!-- ---- Right sidebar (clicked location info) ---- -->
@@ -419,7 +519,7 @@
           />
         </svg>
       </button>
-      <div id="sidebar-right-content"></div>
+      <div id="sidebar-right-content" inert></div>
     </aside>
 
     <!-- ---- Libraries ---- -->
@@ -441,63 +541,64 @@
     <script src="js/perf-probe.js?v=1"></script>
     <script src="js/canvas-budget.js?v=1"></script>
     <script src="js/canvas-refresh.js?v=1"></script>
-    <script src="js/i18n.js?v=1"></script>
-    <script src="js/glossary-tip.js?v=1"></script>
+    <script src="js/i18n.js?v=2"></script>
+    <script src="js/glossary-tip.js?v=2"></script>
     <script src="js/spectral.js?v=1"></script>
     <script src="js/fade.js?v=1"></script>
-    <script src="js/time.js?v=1"></script>
-    <script src="js/astro.js?v=1"></script>
+    <script src="js/time.js?v=2"></script>
+    <script src="js/astro.js?v=2"></script>
     <script src="js/lp.js?v=1"></script>
     <script src="js/weather.js?v=1"></script>
-    <script src="js/cloud-sat.js?v=1"></script>
+    <script src="js/cloud-sat.js?v=2"></script>
     <script src="js/cloud-clim.js?v=1"></script>
-    <script src="js/clouds.js?v=1"></script>
-    <script src="js/pin-popup.js?v=1"></script>
-    <script src="js/cloud-popup.js?v=1"></script>
-    <script src="js/cloud-forecast-popup.js?v=1"></script>
-    <script src="js/lp-popup.js?v=1"></script>
+    <script src="js/clouds.js?v=2"></script>
+    <script src="js/pin-popup.js?v=2"></script>
+    <script src="js/cloud-popup.js?v=2"></script>
+    <script src="js/cloud-forecast-popup.js?v=2"></script>
+    <script src="js/lp-popup.js?v=2"></script>
     <script src="js/aurora-popup.js?v=1"></script>
     <script src="js/flux-plot.js?v=1"></script>
-    <script src="js/meteor-popup.js?v=1"></script>
+    <script src="js/meteor-popup.js?v=2"></script>
     <script src="js/hit-widths.js?v=1"></script>
+    <script src="js/display.js?v=1"></script>
     <script src="js/geo-utils.js?v=1"></script>
-    <script src="js/places.js?v=1"></script>
-    <script src="js/celestial-search.js?v=1"></script>
+    <script src="js/places.js?v=2"></script>
+    <script src="js/celestial-search.js?v=2"></script>
     <script src="js/eclipse-glyph.js?v=1"></script>
-    <script src="js/sidebar.js?v=1"></script>
-    <script src="js/sheet.js?v=1"></script>
+    <script src="js/sidebar.js?v=2"></script>
+    <script src="js/sheet.js?v=2"></script>
     <script src="js/bessel-runtime.js?v=1"></script>
-    <script src="js/eclipse-shadow-fill.js?v=1"></script>
-    <script src="js/eclipse.js?v=1"></script>
-    <script src="js/eclipse-popup.js?v=1"></script>
-    <script src="js/planet-events.js?v=1"></script>
+    <script src="js/eclipse-shadow-fill.js?v=2"></script>
+    <script src="js/eclipse.js?v=2"></script>
+    <script src="js/eclipse-popup.js?v=2"></script>
+    <script src="js/planet-events.js?v=2"></script>
     <script src="js/luminosity.js?v=1"></script>
-    <script src="js/saturn-moons.js?v=1"></script>
-    <script src="js/planets.js?v=1"></script>
-    <script src="js/great-circle-layer.js?v=1"></script>
-    <script src="js/ecliptic.js?v=1"></script>
+    <script src="js/saturn-moons.js?v=2"></script>
+    <script src="js/planets.js?v=2"></script>
+    <script src="js/great-circle-layer.js?v=2"></script>
+    <script src="js/ecliptic.js?v=2"></script>
     <script src="js/lunar-path.js?v=1"></script>
     <script src="js/galactic-equator.js?v=1"></script>
-    <script src="js/body-trajectory.js?v=1"></script>
-    <script src="js/observer.js?v=1"></script>
+    <script src="js/body-trajectory.js?v=2"></script>
+    <script src="js/observer.js?v=2"></script>
     <script src="js/sky-canvas-layer.js?v=1"></script>
     <script src="js/body-canvas-layer.js?v=1"></script>
     <script src="js/veil-canvas-layer.js?v=1"></script>
     <script src="js/starlight-layer.js?v=1"></script>
-    <script src="js/dso-render.js?v=1"></script>
+    <script src="js/dso-render.js?v=2"></script>
     <script src="js/dso-canvas-layer.js?v=1"></script>
-    <script src="js/sky.js?v=1"></script>
-    <script src="js/asterism.js?v=1"></script>
-    <script src="js/aurora.js?v=1"></script>
-    <script src="js/sat.js?v=1"></script>
-    <script src="js/comet.js?v=1"></script>
-    <script src="js/asteroids.js?v=1"></script>
-    <script src="js/meteor.js?v=1"></script>
-    <script src="js/state.js?v=1"></script>
-    <script src="js/label-collider.js?v=1"></script>
-    <script src="js/globe-backdrop.js?v=1"></script>
-    <script src="js/globe.js?v=1"></script>
-    <script src="js/map.js?v=1"></script>
-    <script src="js/app.js?v=1"></script>
+    <script src="js/sky.js?v=2"></script>
+    <script src="js/asterism.js?v=2"></script>
+    <script src="js/aurora.js?v=2"></script>
+    <script src="js/sat.js?v=2"></script>
+    <script src="js/comet.js?v=2"></script>
+    <script src="js/asteroids.js?v=2"></script>
+    <script src="js/meteor.js?v=2"></script>
+    <script src="js/state.js?v=2"></script>
+    <script src="js/label-collider.js?v=2"></script>
+    <script src="js/globe-backdrop.js?v=2"></script>
+    <script src="js/globe.js?v=2"></script>
+    <script src="js/map.js?v=2"></script>
+    <script src="js/app.js?v=2"></script>
   </body>
 </html>

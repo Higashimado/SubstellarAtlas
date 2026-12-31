@@ -12,7 +12,7 @@
 
 const CloudForecastPopup = (() => {
   const _t = (k, p) => (typeof I18n !== 'undefined' ? I18n.t(k, p) : k);
-  const { esc, pct, GUTTER, PLOT_W, W, LABEL_GAP, whereStr, fmtDayTime } = PinPopup.ui;
+  const { esc, pct, GUTTER, PLOT_W, W, LABEL_GAP, whereStr, fmtDayTime, keyPair } = PinPopup.ui;
   const { nights, timeline, timelineLegend } = PinPopup.ui;
 
   const H = 3600000;
@@ -164,7 +164,7 @@ const CloudForecastPopup = (() => {
 
     let rowLabels = '';
     ['high', 'mid', 'low'].forEach((k, r) => {
-      rowLabels += `<text x="${GUTTER - 4}" y="${rowsTop + r * rowH + rowH - 1}" class="cp-tick cp-tick-small" text-anchor="end">${esc(_t('popup.fcst.layer.' + k))}</text>`;
+      rowLabels += `<text x="${GUTTER - 4}" y="${rowsTop + r * rowH + rowH - 1}" class="cp-tick" text-anchor="end">${esc(_t('popup.fcst.layer.' + k))}</text>`;
     });
 
     const svgH = bottom + 14;
@@ -201,7 +201,8 @@ const CloudForecastPopup = (() => {
       `<div class="info-block"><div class="info-block-title">` +
       `${esc(_t('popup.fcst.chart'))}</div>` +
       chart(data) +
-      `<div class="cp-legend">${timelineLegend()}<span class="cp-ramp-wrap">0${rampKey()}100%</span></div>` +
+      `<div class="cp-legend">${timelineLegend()}` +
+      `<span class="cp-ramp-wrap">0${rampKey()}100%</span></div>` +
       `</div>`
     );
   }

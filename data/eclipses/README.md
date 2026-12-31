@@ -21,10 +21,12 @@ data/eclipses/
 SolarEvent = {
   date:        "YYYY-MM-DD",
   kind:        "Total" | "Annular" | "Hybrid" | "Partial",
+  nonCentral?: true,               // total or annular although the shadow axis misses the Earth
   peak: {
     time:      ISO_UTC,            // moment of greatest eclipse
     lat:       number,             // sub-shadow point latitude
-    lng:       number              // sub-shadow point longitude
+    lng:       number,             // sub-shadow point longitude
+    gamma:     number              // signed, north positive
   },
   p1:          ISO_UTC,            // penumbra first touches the Earth
   p2, p3:      ISO_UTC | null,     // second and third contacts at the greatest point (central only)
@@ -32,7 +34,6 @@ SolarEvent = {
   centralDurationSec: number | null, // p3 − p2
   magnitude:   number,
   obscuration: number,             // 0..1
-  gamma:       number,
   saros:       number | null,
   _curves_url: string              // "events/<date>.json"
 }

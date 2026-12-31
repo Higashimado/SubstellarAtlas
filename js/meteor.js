@@ -119,7 +119,7 @@ const Meteor = (() => {
       '>' +
       _t('meteor.zhr') +
       '</span><span class="value">' +
-      s.zhr +
+      (s.variable ? _t('meteor.zhr_variable') : s.zhr) +
       '</span></div>' +
       '<div class="info-row"><span class="label"' +
       _glossAttr('velocity') +
@@ -219,34 +219,63 @@ const Meteor = (() => {
     }
   }
 
+  // The showers active at `date`, each with its radiant's sub-point, symbol and name.
+  function _visible(date) {
+    const solLon = solarLongitude(date);
+    return _showers
+      .filter((s) => isActive(s, solLon))
+      .map((s) => {
+        const { lat, lng: lon } = locate(s, date);
+        const color = zhrColor(s.zhr);
+
+        // Degrees of solar longitude from the peak.
+        let distFromPeak = Math.abs(solLon - s.sol_lon);
+        if (distFromPeak > 180) distFromPeak = 360 - distFromPeak;
+        const nearPeak = distFromPeak < 3;
+
+        const lblRaw = _displayName(s) + (nearPeak ? ' ' + _t('meteor.peak') : '');
+        const label = nearPeak && s.zhr >= 20 ? '<span style="color:' + color + '">' + lblRaw + '</span>' : lblRaw;
+        return { s, lat, lon, color, nearPeak, symbol: _meteorSvg(nearPeak, color), label };
+      });
+  }
+
+  function _onContextMenu(s, ev) {
+    if (window._showBodyContextMenu) {
+      window._showBodyContextMenu(ev, () => {
+        if (window.activateCelestialVis) window.activateCelestialVis(s.ra, s.dec);
+      });
+    } else if (window.activateCelestialVis) {
+      window.activateCelestialVis(s.ra, s.dec);
+    }
+  }
+
+  // Public: what the globe draws while the layer is on, with the same symbol, name and actions.
+  function globeShapes(date) {
+    if (!isOn()) return [];
+    return _visible(date).map(({ s, lat, lon, nearPeak, symbol, label }) => ({
+      id: 'meteor:' + s.code,
+      lat,
+      lng: lon,
+      symbol,
+      anchor: [7, 7],
+      reach: 7,
+      label,
+      labelClass: 'meteor-label' + (nearPeak ? ' meteor-peak' : ''),
+      gap: 10,
+      onClick: (latlng) => showSearchPopup(s, date, latlng),
+      onContextMenu: (ev) => _onContextMenu(s, ev),
+    }));
+  }
+
   function _render(date) {
     if (!_layer || !_map) return;
     _layer.clearLayers();
 
-    const solLon = solarLongitude(date);
-
-    for (const s of _showers) {
-      if (!isActive(s, solLon)) continue;
-
-      const { lat, lng: lon } = locate(s, date);
-      const color = zhrColor(s.zhr);
-
-      // Degrees of solar longitude from the peak.
-      let distFromPeak = Math.abs(solLon - s.sol_lon);
-      if (distFromPeak > 180) distFromPeak = 360 - distFromPeak;
-      const nearPeak = distFromPeak < 3;
-
-      const i18nKey = 'meteor.name.' + s.code;
-      const displayName = _t(i18nKey) !== i18nKey ? _t(i18nKey) : s.name;
-
-      const symHtml = _meteorSvg(nearPeak, color);
-      const lblRaw = displayName + (nearPeak ? ' ' + _t('meteor.peak') : '');
-      const lblText = nearPeak && s.zhr >= 20 ? '<span style="color:' + color + '">' + lblRaw + '</span>' : lblRaw;
-
+    for (const { s, lat, lon, nearPeak, symbol, label } of _visible(date)) {
       for (const offset of COPY_OFFSETS) {
         const symIcon = L.divIcon({
           className: 'meteor-marker' + (nearPeak ? ' meteor-peak' : ''),
-          html: symHtml,
+          html: symbol,
           iconSize: [14, 14],
           iconAnchor: [7, 7],
         });
@@ -254,49 +283,23 @@ const Meteor = (() => {
           icon: symIcon,
           pane: 'meteor-labels',
           interactive: true,
+          keyboard: false,
           bubblingMouseEvents: false,
         });
         symM.on('click', (ev) => {
           L.DomEvent.stopPropagation(ev);
-          _popupShower = s;
-          _popupOffset = offset;
-          _popupBuilder = function () {
-            return _buildPopupHTML(s, TimeState.current);
-          };
-          if (!_popup) {
-            _popup = L.popup({
-              className: 'sky-star-popup',
-              maxWidth: 250,
-              offset: [0, -6],
-              closeButton: true,
-              autoPan: false,
-            });
-            _popup.on('remove', () => {
-              _popupBuilder = null;
-              _popupShower = null;
-            });
-          }
-          _popup
-            .setLatLng([lat, lon + offset])
-            .setContent(_popupBuilder())
-            .openOn(_map);
+          showSearchPopup(s, TimeState.current, [lat, lon + offset]);
         });
         symM.on('contextmenu', (ev) => {
           L.DomEvent.stopPropagation(ev);
           if (ev.originalEvent) ev.originalEvent.preventDefault();
-          if (window._showBodyContextMenu) {
-            window._showBodyContextMenu(ev, () => {
-              if (window.activateCelestialVis) window.activateCelestialVis(s.ra, s.dec);
-            });
-          } else if (window.activateCelestialVis) {
-            window.activateCelestialVis(s.ra, s.dec);
-          }
+          _onContextMenu(s, ev);
         });
         _layer.addLayer(symM);
 
         const lblIcon = L.divIcon({
           className: 'meteor-label' + (nearPeak ? ' meteor-peak' : ''),
-          html: lblText,
+          html: label,
           iconSize: null,
           iconAnchor: [-10, 7],
         });
@@ -331,6 +334,24 @@ const Meteor = (() => {
     } catch (e) {
       console.warn('[meteor] load failed', e);
     }
+  }
+
+  // The first shower maximum at or after `date`, as { shower, date }; null without the catalogue.
+  async function nextPeak(date) {
+    if (!_showers.length) await _loadData();
+    let best = null;
+    for (const shower of _showers) {
+      const ahead = (((shower.sol_lon - solarLongitude(date)) % 360) + 360) % 360;
+      let ms = date.getTime() + (ahead / 0.985647) * 86400000;
+
+      // The Sun's rate varies by 3 %, so the mean-motion guess is refined.
+      for (let i = 0; i < 4; i++) {
+        const off = ((((shower.sol_lon - solarLongitude(new Date(ms))) % 360) + 540) % 360) - 180;
+        ms += (off / 0.985647) * 86400000;
+      }
+      if (ms >= date.getTime() && (!best || ms < best.date.getTime())) best = { shower, date: new Date(ms) };
+    }
+    return best;
   }
 
   function init(map) {
@@ -386,6 +407,8 @@ const Meteor = (() => {
     showSearchPopup,
     solarLongitude,
     activeAt,
+    nextPeak,
     displayName: _displayName,
+    globeShapes,
   };
 })();

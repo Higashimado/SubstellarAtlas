@@ -2,20 +2,24 @@
  * meteor-popup.js — pin card for meteor showers: the ZHR measured through the season, the altitude
  * of the radiant at the pin, and the total predicted for the next 24 hours.
  *
- * Shows one active shower at a time, the strongest first; unmeasured showers are left out.
- * Data sources: Global Meteor Network shower fluxes, published daily as plots and read by FluxPlot.
+ * Shows one active shower at a time, the measured ones first, the strongest leading. A shower
+ * without a measurement shows the catalogue's figures and needs no network.
+ * Data sources: Global Meteor Network shower fluxes, published daily as plots and read by FluxPlot;
+ * the IMO Working List of Visual Meteor Showers; the light-pollution atlas read by LightPollution.
+ * Moonlight on the zenith follows Krisciunas & Schaefer 1991 (PASP 103, 1033).
  */
 
 (() => {
   const _t = (k, p) => (typeof I18n !== 'undefined' ? I18n.t(k, p) : k);
   const { esc, GUTTER, W, LABEL_GAP, labelBox, hLine } = PinPopup.ui;
-  const { row, note, whereStr, fmtDay, fmtDayTime, midnights } = PinPopup.ui;
+  const { row, whereStr, fmtDay, fmtTime, fmtDayTime, midnights, nights } = PinPopup.ui;
 
   // Both sides carry an axis here: the rate on the left, the radiant's altitude on the right.
   const PLOT_W = W - 2 * GUTTER;
 
   const SITE_URL = 'https://globalmeteornetwork.org/flux/';
   const PLOTS_URL = SITE_URL + 'plots/';
+  const IMO_URL = 'https://www.imo.net/';
   const H = 3600000;
   const DAY = 24 * H;
   const YEAR_DAYS = 365.2422;
@@ -36,13 +40,16 @@
     return t;
   }
 
-  // Showers active at the shown instant, strongest first, each with the year of its maximum, by
-  // which the network files its plots.
+  // Showers active at the shown instant, strongest first, each with the instant of its maximum in
+  // this return and that year, by which the network files its plots.
   function seasons() {
     const date = TimeState.current;
     return Meteor.activeAt(date)
       .sort((a, b) => b.zhr - a.zhr)
-      .map((s) => ({ shower: s, year: new Date(timeOfSol(s.sol_lon, date.getTime())).getUTCFullYear() }));
+      .map((s) => {
+        const maxMs = timeOfSol(s.sol_lon, date.getTime());
+        return { shower: s, maxMs, year: new Date(maxMs).getUTCFullYear() };
+      });
   }
 
   const nearNow = () => Math.abs(TimeState.current.getTime() - Date.now()) < DAY / 2;
@@ -50,12 +57,6 @@
   // ---- Feeds ----
 
   const _kept = new Map();
-
-  // The listing last read, to tell without waiting whether any shower has a plot, and when it was
-  // last asked for.
-  let _listing = null;
-  let _askedAt = 0;
-  const ASK_AGAIN_MS = 5 * 60000;
 
   function keep(key, read) {
     const had = _kept.get(key);
@@ -82,24 +83,9 @@
           const out = new Map();
           const names = /href="(flux_([A-Z]{3})_sol(?:%3D|=)([\d.]+)-([\d.]+)_year_(\d{4})\.png)"/g;
           for (const m of html.matchAll(names)) out.set(m[2] + m[5], { file: m[1], sol0: +m[3], sol1: +m[4] });
-          _listing = out;
           return out;
         })
     );
-  }
-
-  // Whether a shower active at the shown instant has been measured. Unknown until the listing is
-  // in, which then brings the card up for offer.
-  function measured() {
-    if (_listing) return seasons().some((s) => _listing.has(s.shower.code + s.year));
-    if (Date.now() - _askedAt > ASK_AGAIN_MS) {
-      _askedAt = Date.now();
-      readListing().then(
-        () => PinPopup.sync(),
-        (err) => console.warn('[MeteorPopup] listing read failed:', err && err.message)
-      );
-    }
-    return false;
   }
 
   // Peak ZHR of all showers and the sporadic background over the next 24 hours, from the network's
@@ -303,6 +289,141 @@
     );
   }
 
+  // ---- Night Chart ----
+
+  // The night at the pin that is running at the shown instant, or else the next one, as
+  // [sunset, sunrise] in ms; null where the Sun does not set.
+  function comingNight(at) {
+    const t = TimeState.current.getTime();
+    const span = nights(at.lat, at.wlng, t - 1.5 * DAY, t + 2 * DAY).find((s) => s[1] > t);
+    if (!span) return null;
+    const [a, b] = span;
+    if (b - a <= DAY) return span;
+    const from = Math.max(a, t - DAY / 2);
+    return [from, from + DAY];
+  }
+
+  // The radiant's altitude through one night, for a shower with no measured curve. `tip` shows
+  // while the pointer is on the plot.
+  function nightChart(shower, at, [t0, t1], tip) {
+    const top = 6;
+    const h = 56;
+    const bottom = top + h;
+    const x = (t) => GUTTER + ((t - t0) / (t1 - t0)) * PLOT_W;
+
+    let grid = '';
+    for (const deg of [0, 45, 90]) {
+      const y = bottom - (deg / 90) * h;
+      grid +=
+        hLine(GUTTER, GUTTER + PLOT_W, y, 'cp-grid', []) +
+        `<text x="${GUTTER - 4}" y="${(y + 3).toFixed(1)}" class="cp-tick" text-anchor="end">${deg}°</text>`;
+    }
+    for (let t = Math.ceil(t0 / H) * H; t <= t1; t += H) {
+      const label = fmtTime(t);
+      if (parseInt(label, 10) % 3) continue;
+      const dx = x(t).toFixed(1);
+      grid +=
+        `<line x1="${dx}" x2="${dx}" y1="${top}" y2="${bottom}" class="cp-grid"/>` +
+        `<text x="${dx}" y="${bottom + 11}" class="cp-tick" text-anchor="middle">${label}</text>`;
+    }
+
+    const mark = (t, cls) =>
+      t >= t0 && t <= t1
+        ? `<line x1="${x(t).toFixed(1)}" x2="${x(t).toFixed(1)}" y1="${top}" y2="${bottom}" class="${cls}"/>`
+        : '';
+    const now = Date.now();
+    const shown = TimeState.current.getTime();
+    const marks = mark(now, 'cp-now-line') + (Math.abs(shown - now) > H / 2 ? mark(shown, 'cp-at-line') : '');
+
+    const svgH = bottom + 14;
+    return (
+      `<svg class="cp-chart" viewBox="0 0 ${W} ${svgH}" width="${W}" height="${svgH}">` +
+      altitudeHills(altitudeOf(shower, at, t0), t0, t1, x, bottom, h) +
+      grid +
+      marks +
+      (tip
+        ? `<rect x="${GUTTER}" y="${top}" width="${PLOT_W}" height="${h}" class="cp-hit" data-tip="${esc(tip)}"/>`
+        : '') +
+      `</svg>`
+    );
+  }
+
+  // ---- Expected Count ----
+
+  // The sky brightness at the pin's zenith without the Moon, in mag per square arcsecond; null
+  // offline and outside the atlas.
+  function readSky(at) {
+    if (typeof LightPollution === 'undefined') return Promise.resolve(null);
+    return new Promise((resolve) => {
+      setTimeout(resolve, 8000, null);
+      LightPollution.fetch(at.lat, at.wlng, LightPollution.yearFor(TimeState.current), (err, res) =>
+        resolve(err || !res || res.outOfBounds ? null : res.mpsas)
+      );
+    });
+  }
+
+  // Faintest star the naked eye makes out at the zenith at time t: the artificial and natural sky
+  // of the atlas plus moonlight, with sky brightness turned into a magnitude by the usual
+  // conversion for sky quality meters. Brightnesses add in nanolamberts.
+  function limitingMag(mpsas, at, t) {
+    const date = new Date(t);
+    let sky = 34.08 * Math.exp(20.7233 - 0.92104 * mpsas);
+    const moonAlt = bodyHorizontal(Astronomy.Body.Moon, date, at.lat, at.wlng).alt;
+    if (moonAlt > 0) {
+      const phase = Astronomy.Illumination(Astronomy.Body.Moon, date).phase_angle;
+      const z = ((90 - moonAlt) * Math.PI) / 180;
+      const dist = 90 - moonAlt; // the Moon's distance from the zenith, degrees
+      const light = 10 ** (-0.4 * (3.84 + 0.026 * phase + 4e-9 * phase ** 4));
+      const scatter = 10 ** 5.36 * (1.06 + Math.cos(z) ** 2) + 10 ** (6.15 - Math.max(10, dist) / 40);
+      const EXTINCTION = 0.172; // mag per air mass, V band
+      const airmass = 1 / Math.sqrt(1 - 0.96 * Math.sin(z) ** 2);
+      sky += scatter * light * 10 ** (-0.4 * EXTINCTION * airmass) * (1 - 10 ** (-0.4 * EXTINCTION));
+    }
+    const v = (20.7233 - Math.log(sky / 34.08)) / 0.92104;
+    return 7.93 - 5 * Math.log10(10 ** (4.316 - v / 5) + 1);
+  }
+
+  // ZHR as a function of time: the fitted measurements where they reach, else the catalogue's peak
+  // value through the night of the maximum and nothing on other nights.
+  function zhrAt(item, night) {
+    const season = item.season;
+    const runs = season ? fitRuns(season.points, season.t0, season.t1) : [];
+    const peakNight = !item.shower.variable && Math.abs(item.maxMs - (night[0] + night[1]) / 2) <= DAY / 2;
+    return (t) => {
+      const run = runs.find((r) => t >= r[0][0] && t <= r[r.length - 1][0]);
+      if (run) return run.find((p) => p[0] >= t)[1];
+      return peakNight ? item.shower.zhr : null;
+    };
+  }
+
+  // The most meteors an observer at the pin can expect to see in one clock hour of the coming
+  // night; null when an input is missing. Only hours with the Sun more than 12°
+  // down count.
+  function bestRate(item, at, mpsas) {
+    const night = comingNight(at);
+    if (mpsas === null || !night) return null;
+    const zhr = zhrAt(item, night);
+    const alt = altitudeOf(item.shower, at, night[0]);
+    let best = null;
+    for (let from = Math.ceil(night[0] / H) * H; from + H <= night[1]; from += H) {
+      const t = from + H / 2;
+      if (bodyHorizontal(Astronomy.Body.Sun, new Date(t), at.lat, at.wlng).alt > -12) continue;
+      const z = zhr(t);
+      if (z === null) continue;
+      const height = Math.max(0, Math.sin((alt(t) * Math.PI) / 180));
+      const rate = z * height * item.shower.r ** (limitingMag(mpsas, at, t) - 6.5);
+      if (best === null || rate > best) best = rate;
+    }
+    return best;
+  }
+
+  function expectedRow(item, at, mpsas) {
+    const best = bestRate(item, at, mpsas);
+    if (best === null) return '';
+    const rate = best < 0.5 ? '0' : best < 1 ? '&lt;1' : '≈ ' + Math.round(best);
+    return row(esc(_t('popup.meteor.expected')), rate, _t('popup.meteor.expected.tooltip'));
+  }
+
   // ---- Card ----
 
   // Block titles are set in capitals, which would turn the σ of a star's name into Σ.
@@ -315,6 +436,7 @@
   let _order = [];
   let _onShow = null;
   let _plotUrl = null; // the plot on show, which the credit links to
+  let _listed = true; // whether the network's listing could be read
 
   // ZHR measured nearest to the shown instant.
   function rateNow(item) {
@@ -341,7 +463,7 @@
   }
 
   // `total` is the row for all showers together, or empty.
-  function showerBlock(item, at, total) {
+  function showerBlock(item, at, total, mpsas) {
     const s = item.shower;
     const obs = GeoUtils.skyObservation(s.ra, s.dec, TimeState.current);
     let html =
@@ -354,7 +476,23 @@
         : '') +
       `</div>` +
       total +
-      (obs ? row(esc(_t('popup.meteor.radiant')), obs.alt.toFixed(1) + '°', _t('glossary.radiant_altitude')) : '');
+      (obs ? row(esc(_t('popup.meteor.radiant')), obs.alt.toFixed(1) + '°', _t('glossary.radiant_altitude')) : '') +
+      expectedRow(item, at, mpsas);
+    if (!item.season) {
+      const night = comingNight(at);
+      return (
+        html +
+        row('IMO ' + esc(_t('meteor.zhr')), s.variable ? esc(_t('meteor.zhr_variable')) : s.zhr, _t('glossary.zhr')) +
+        row(esc(_t('popup.meteor.max')), fmtDayTime(item.maxMs)) +
+        (night
+          ? nightChart(s, at, night, _listed ? _t('popup.meteor.no_curve') : '') +
+            `<div class="cp-legend cp-legend-pairs"><span class="cp-pair"><span class="cp-key cp-key-alt"></span>` +
+            `<span data-tip="${esc(_t('popup.meteor.hills.tooltip'))}">${esc(_t('popup.meteor.radiant'))}</span></span></div>`
+          : '') +
+        (_listed ? '' : `<div class="cp-note">${esc(_t('popup.meteor.unreachable'))}</div>`) +
+        `</div>`
+      );
+    }
     if (!item.season.points.length) {
       const text = esc(_t('popup.meteor.plot'));
       const link = `<a href="${esc(item.season.url)}" target="_blank" rel="noopener">${text}</a>`;
@@ -383,7 +521,7 @@
 
     // Showers come on with the sky layer, so placing a pin does not open this card by itself.
     quiet: true,
-    active: () => typeof Meteor !== 'undefined' && !!Meteor.isOn() && measured(),
+    active: () => typeof Meteor !== 'undefined' && !!Meteor.isOn() && Meteor.activeAt(TimeState.current).length > 0,
     dataKey: () =>
       seasons()
         .map((s) => s.shower.code + s.year)
@@ -392,27 +530,25 @@
     failed: 'popup.meteor.failed',
     act: step,
 
-    async load() {
+    async load(at) {
       _chosen = null;
+      const sky = readSky(at);
       const list = seasons();
       const near = TimeState.current.getTime();
       const wantTotal = nearNow();
-      const listing = await readListing();
 
-      // No measured shower: draw no card, and remove a loading note already shown.
-      if (!list.some((s) => listing.has(s.shower.code + s.year))) {
-        PinPopup.sync();
-        return { readAt: Date.now(), total: null, showers: [] };
-      }
-      const total = wantTotal ? await readTotal() : null;
+      // Offline the card still stands, on the catalogue's figures.
+      const listing = await readListing().catch((err) => {
+        console.warn('[MeteorPopup] listing read failed:', err && err.message);
+        return null;
+      });
+      const total = listing && wantTotal ? await readTotal() : null;
       const showers = [];
       for (const s of list) {
-        const entry = listing.get(s.shower.code + s.year);
-        if (!entry) continue;
-        const season = await readSeason(entry, near);
-        if (season) showers.push({ ...s, season });
+        const entry = listing && listing.get(s.shower.code + s.year);
+        showers.push({ ...s, season: entry ? await readSeason(entry, near) : null });
       }
-      return { readAt: _kept.get('listing').at, total, showers };
+      return { readAt: listing ? _kept.get('listing').at : null, total, showers, mpsas: await sky };
     },
 
     head(at) {
@@ -421,33 +557,36 @@
 
     render(data, at) {
       const total =
-        data.total == null
-          ? ''
-          : row(
-              esc(_t('popup.meteor.total')),
-              `<span class="cp-bare">${data.total}</span>`,
-              _t('popup.meteor.total.tooltip')
-            );
-      const list = data.showers
+        data.total == null ? '' : row(esc(_t('popup.meteor.total')), data.total, _t('popup.meteor.total.tooltip'));
+
+      // Measured showers first, by the rate at the shown instant; the rest keep their ZHR order.
+      const measured = data.showers
+        .filter((e) => e.season)
         .map((item) => ({ item, rate: rateNow(item) }))
         .sort((a, b) => b.rate - a.rate)
         .map((e) => e.item);
+      const list = measured.concat(data.showers.filter((e) => !e.season));
       _plotUrl = null;
-      if (!list.length) return (total && `<div class="info-block">${total}</div>`) + note(_t('popup.meteor.none'));
+      _listed = data.readAt !== null;
+      if (!list.length) return '';
       const item = list.find((e) => e.shower.code === _chosen) || list[0];
       _order = list.map((e) => e.shower.code);
       _onShow = item.shower.code;
-      _plotUrl = item.season.url;
-      return showerBlock(item, at, total);
+      _plotUrl = item.season ? item.season.url : null;
+      return showerBlock(item, at, total, data.mpsas);
     },
 
-    credit: (data) =>
-      (data && _plotUrl
-        ? `© <a href="${esc(_plotUrl)}" target="_blank" rel="noopener" data-tip="${esc(_t('popup.meteor.plot'))}">`
-        : `© <a href="${SITE_URL}" target="_blank" rel="noopener">`) +
-      'Global Meteor Network</a>' +
-      (data
-        ? ' ' + esc(_t('credits.updated', { time: new Date(data.readAt).toISOString().slice(11, 16) + ' UTC' }))
-        : ''),
+    credit: (data) => {
+      const gmn =
+        data && data.readAt !== null && (_plotUrl || data.total != null)
+          ? (_plotUrl
+              ? `<a href="${esc(_plotUrl)}" target="_blank" rel="noopener" data-tip="${esc(_t('popup.meteor.plot'))}">`
+              : `<a href="${SITE_URL}" target="_blank" rel="noopener">`) +
+            'Global Meteor Network</a> ' +
+            esc(_t('credits.updated', { time: new Date(data.readAt).toISOString().slice(11, 16) + ' UTC' }))
+          : '';
+      const imo = _plotUrl ? '' : `<a href="${IMO_URL}" target="_blank" rel="noopener">IMO</a>`;
+      return '© ' + [imo, gmn].filter(Boolean).join(' · ');
+    },
   });
 })();

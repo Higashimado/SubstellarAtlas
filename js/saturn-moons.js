@@ -149,6 +149,7 @@ const SaturnMoons = (() => {
       })
       .then((d) => {
         _data = d;
+        if (typeof Globe !== 'undefined') Globe.refresh();
       })
       .catch((e) => {
         console.warn('[saturn-moons] load failed', e);

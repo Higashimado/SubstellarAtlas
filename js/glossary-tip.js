@@ -11,6 +11,7 @@
   const MARGIN = 8; // px between the term and the card
   const EDGE = 8; // px of viewport edge padding
   const GRACE = 150; // ms the card lingers so the cursor can cross onto it
+  const TAP_LINGER = 1500; // ms the name of a tapped control stays
 
   let tip = null;
   let activeEl = null;
@@ -71,6 +72,14 @@
     // A data-gloss attribute gives a definition card; data-tip gives a compact chip (.is-label).
     const text = target.getAttribute('data-gloss') || target.getAttribute('data-tip');
     if (!text) return;
+
+    // A finger never leaves a control the way a cursor does, so the name of a tapped one goes by
+    // itself. A tile of the phone sheet prints its name and shows none.
+    const tapped = lastPointerType === 'touch' && !target.hasAttribute('data-gloss') && target.matches('button, a');
+    if (tapped && target.closest('.sheet-tiles')) {
+      hide();
+      return;
+    }
     cancelHide();
     activeEl = target;
     const el = ensureTip();
@@ -94,6 +103,7 @@
     el.style.left = '-9999px'; // render off-screen to measure before placing
     el.classList.add('is-visible');
     position(target);
+    if (tapped) hideTimer = setTimeout(hide, TAP_LINGER);
   }
 
   function hide() {
@@ -162,6 +172,15 @@
     window.addEventListener('scroll', hide, true);
     window.addEventListener('resize', hide, true);
   }
+
+  // `show` names a control whose tap or click has just changed its label. `refresh` re-reads the
+  // term the card stands on, for a label that changes under a resting pointer.
+  window.GlossaryTip = {
+    show,
+    refresh: (target) => {
+      if (target === activeEl) show(target);
+    },
+  };
 
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', init);

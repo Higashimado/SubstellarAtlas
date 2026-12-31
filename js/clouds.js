@@ -293,6 +293,7 @@ const Clouds = (() => {
         }
 
         fcstLayer.redraw();
+        if (typeof Globe !== 'undefined') Globe.refresh();
       });
     }
 
@@ -349,6 +350,7 @@ const Clouds = (() => {
         key: _tier === 'sat' ? ctl.frame() : month + '-' + hour,
         opacity,
         onTop: true,
+        softEdge: _tier === 'sat', // the composite stops short of the poles
         maxLevel: maxNativeZoom || Infinity,
         tile: ({ x, y, z }) =>
           new Promise((resolve) => ctl.layer.createTile(L.extend(L.point(x, y), { z }), (err, tile) => resolve(tile))),

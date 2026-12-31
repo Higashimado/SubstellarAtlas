@@ -4,7 +4,7 @@
 
 function bootTimeControl() {
   const tzAnchor = document.getElementById('tc-tz');
-  const tzLabel = document.getElementById('tc-tz-label');
+  const tzOffset = document.getElementById('tc-tz-offset');
   const fieldsBox = document.getElementById('tc-fields');
 
   // Six segmented inputs, keyed by unit. FIELD_ORDER fixes tab / auto-advance
@@ -17,15 +17,16 @@ function bootTimeControl() {
   });
   const lunarEl = document.getElementById('tc-lunar');
   const phaseEl = document.getElementById('tc-phase');
+  const moonEl = document.getElementById('tc-moon');
+  const moonLabel = document.getElementById('tc-moon-label');
   const track = document.getElementById('tc-track');
   const cursor = document.getElementById('tc-cursor');
 
   const playBtn = document.getElementById('tc-play');
   const speedBox = document.getElementById('tc-speed');
   const nowBtn = document.getElementById('tc-now');
+  const skipAnchor = document.getElementById('tc-skip');
 
-  const scaleWash = track.querySelector('.scale-wash');
-  const scaleDaylight = track.querySelector('.scale-daylight');
   const scaleSunCurve = document.getElementById('tc-sun-curve');
   const scaleTicks = track.querySelector('.scale-ticks');
   const scaleLabels = document.getElementById('tc-labels');
@@ -227,8 +228,8 @@ function bootTimeControl() {
     }).formatToParts(date);
     const name = parts.find((p) => p.type === 'timeZoneName')?.value || 'UTC';
 
-    // Normalise "GMT+8" / "GMT-05:30" → "UTC+8" / "UTC-5:30"
-    return name.replace(/^GMT/, 'UTC').replace(/^UTC$/, 'UTC+0');
+    // "GMT+8" → "UTC+8".
+    return 'UTC' + (name.replace(/^(GMT|UTC)/, '') || '+0');
   }
 
   const _t =
@@ -276,57 +277,37 @@ function bootTimeControl() {
     return Array.from({ length: 12 }, (_, i) => _t('lunar.month.' + (i + 1)));
   }
 
-  function getLunarPhaseLabel_zh(lunarDay) {
-    const anchors = {
-      1: _t('lunar.anchor.new_moon'),
-      8: _t('lunar.anchor.first_quarter'),
-      15: _t('lunar.anchor.full_moon'),
-      23: _t('lunar.anchor.last_quarter'),
-    };
-    if (anchors[lunarDay]) return anchors[lunarDay];
-    const anchorDays = [1, 8, 15, 23];
-    let prev = anchorDays.filter((d) => d < lunarDay).pop();
-    if (!prev) prev = 23;
-    const diff = lunarDay - prev > 0 ? lunarDay - prev : lunarDay + 30 - prev;
-    return _t('lunar.day_after', { anchor: anchors[prev], n: CN_NUMS[diff] || diff });
+  // The phase follows the instant; only the lunar date beside it is the civil one.
+  function phaseLabel_zh(phase) {
+    const anchors = ['new_moon', 'first_quarter', 'full_moon', 'last_quarter'];
+    const anchor = _t('lunar.anchor.' + anchors[phase.quarter]);
+    return phase.days ? _t('lunar.day_after', { anchor, n: CN_NUMS[phase.days] }) : anchor;
   }
 
   function lunarLabels(date) {
     const p = tzPartsAt(date);
-    const useZhJa = typeof I18n !== 'undefined' && I18n.isZhOrJa();
-
-    if (useZhJa) {
-      try {
-        if (!window.Lunar) return { md: '—', phase: '—' };
-        const solar = Solar.fromYmd(p.y, p.mo, p.d);
-        const lunar = solar.getLunar();
-        const stem = lunar.getYearInGanZhi();
-        const cnMonths = getCnMonths();
-        const month = cnMonths[lunar.getMonth() - 1] || lunar.getMonthInChinese() + '月';
-        const day = lunar.getDayInChinese();
-        const md = `${stem}年${month}${day}`;
-        const lunarDay = lunar.getDay();
-        const phase = getLunarPhaseLabel_zh(lunarDay);
-        const anchorKey = { 1: 'new', 8: 'first_quarter', 15: 'full', 23: 'last_quarter' };
-        const phaseKey =
-          anchorKey[lunarDay] ||
-          (window.SunCalc && typeof moonPhaseKey === 'function'
-            ? moonPhaseKey(SunCalc.getMoonIllumination(date).phase)
-            : null);
-        return { md, phase, phaseKey };
-      } catch (e) {
-        return { md: '—', phase: '—' };
-      }
-    }
+    const phase = moonPhaseAt(date);
 
     // Non-zh/ja locales: moon age in #tc-lunar and phase name in #tc-phase, so each has its own
     // hover target.
-    if (!window.SunCalc) return { md: '—', phase: '—' };
-    const illum = SunCalc.getMoonIllumination(date);
-    const ageDays = Math.round(illum.phase * 29.53);
-    const phaseName = typeof moonPhaseName === 'function' ? moonPhaseName(illum.phase) : '';
-    const md = _t('time.moon_age', { days: ageDays });
-    return { md, phase: phaseName };
+    if (typeof I18n !== 'undefined' && !I18n.isZhOrJa()) {
+      const md = _t('time.moon_age', { days: Math.floor(phase.age) });
+      return { md, short: md, phase: _t('moonphase.' + phase.key), phaseKey: phase.key };
+    }
+
+    try {
+      if (!window.Lunar) return { md: '—', short: '—', phase: '—' };
+      const solar = Solar.fromYmd(p.y, p.mo, p.d);
+      const lunar = solar.getLunar();
+      const stem = lunar.getYearInGanZhi();
+      const cnMonths = getCnMonths();
+      const month = cnMonths[lunar.getMonth() - 1] || lunar.getMonthInChinese() + '月';
+      const day = lunar.getDayInChinese();
+      const short = month + day;
+      return { md: `${stem}年${short}`, short, phase: phaseLabel_zh(phase), phaseKey: phase.key };
+    } catch (e) {
+      return { md: '—', short: '—', phase: '—' };
+    }
   }
 
   function renderTicksAndLabels() {
@@ -364,7 +345,33 @@ function bootTimeControl() {
     _resizeTimer = setTimeout(renderTicksAndLabels, 150);
   });
 
+  // ---- Sun Curve ----
+
+  // The Sun's height through the shown day: over the horizon line by day, under it at night. The
+  // needle's dot rides on it as the Sun.
+  const HORIZON_Y = 16;
+  const DAY_RISE = 14;
+  const NIGHT_DROP = 10; // less than by day, to stay clear of the hour labels
+  const SUNRISE_ALT = -0.833; // upper limb on the horizon, with refraction
+  const CIVIL_ALT = -6; // the needle's candlelight has turned to moonlight here
+  const DAY_MS = 86400000;
+  const CURVE_STEP = 600000;
   let _lastScaleKey = '';
+
+  function axisPlace() {
+    return (
+      window.currentObserverLatLng ||
+      (window.appMap && window.appMap.getCenter && window.appMap.getCenter()) || { lat: 35, lng: 105 }
+    );
+  }
+
+  const sunAlt = (ms, at) => (SunCalc.getPosition(new Date(ms), at.lat, at.lng).altitude * 180) / Math.PI;
+
+  // By the sine of the altitude, so that a low winter Sun still rises visibly.
+  function sunY(altDeg) {
+    const s = Math.sin(((altDeg - SUNRISE_ALT) * Math.PI) / 180);
+    return HORIZON_Y - s * (s > 0 ? DAY_RISE : NIGHT_DROP);
+  }
 
   function pctOfLocalTime(date) {
     const p = tzPartsAt(date);
@@ -372,103 +379,80 @@ function bootTimeControl() {
   }
 
   function renderScale(date) {
-    const obs = window.currentObserverLatLng ||
-      (window.appMap && window.appMap.getCenter && window.appMap.getCenter()) || { lat: 35, lng: 105 };
     if (!window.SunCalc) return;
-
+    const at = axisPlace();
     const p = tzPartsAt(date);
-    const key = p.y + '-' + p.mo + '-' + p.d + '|' + obs.lat.toFixed(2) + ',' + obs.lng.toFixed(2);
+    const key = [p.y, p.mo, p.d, TimeState.timezone, at.lat.toFixed(2), at.lng.toFixed(2)].join();
     if (key === _lastScaleKey) return;
     _lastScaleKey = key;
 
-    const midnightISO = `${p.y}-${String(p.mo).padStart(2, '0')}-${String(p.d).padStart(2, '0')} 00:00:00`;
-    const midnightUTC = TimeState.parseISO(midnightISO);
-    if (!midnightUTC) return;
+    const midnight = TimeState.parseISO(
+      `${p.y}-${String(p.mo).padStart(2, '0')}-${String(p.d).padStart(2, '0')} 00:00:00`
+    );
+    if (!midnight) return;
+    const t0 = midnight.getTime();
 
-    const t = SunCalc.getTimes(midnightUTC, obs.lat, obs.lng);
+    // A day with a clock change is 23 or 25 hours long; its instants then go by the clock, as the
+    // needle does, and an hour that comes twice is drawn once.
+    const after = tzPartsAt(new Date(t0 + DAY_MS));
+    const plain = after.h === 0 && after.mi === 0;
+    const pct = (ms) => (plain ? ((ms - t0) / DAY_MS) * 100 : pctOfLocalTime(new Date(ms)));
+    const t1 = plain ? t0 + DAY_MS : t0 + DAY_MS + (after.h > 12 ? 24 - after.h : -after.h) * 3600000;
 
-    // Night wash: cool gradient over 0→nightEnd and night→100.
-    if (t.nightEnd && !isNaN(t.nightEnd) && t.night && !isNaN(t.night)) {
-      const a = pctOfLocalTime(t.nightEnd);
-      const b = pctOfLocalTime(t.night);
-      scaleWash.style.background = `linear-gradient(90deg,
-           rgba(28,40,60,.20) 0%, rgba(40,56,82,.14) ${a.toFixed(1)}%, transparent ${a.toFixed(1)}%,
-           transparent ${b.toFixed(1)}%, rgba(40,56,82,.14) ${b.toFixed(1)}%, rgba(28,40,60,.20) 100%)`;
-    } else {
-      const midAlt = SunCalc.getPosition(midnightUTC, obs.lat, obs.lng).altitude;
-      scaleWash.style.background = midAlt < -0.314 ? 'rgba(28,40,60,.16)' : 'transparent';
+    const points = [];
+    for (let ms = t0; ms <= t1; ms += CURVE_STEP) {
+      const x = ms === t1 ? 100 : pct(ms);
+      if (!points.length || x > points.at(-1).x) points.push({ x, alt: sunAlt(ms, at) });
     }
-
-    const mid0 = midnightUTC.getTime();
-    const stops = [];
-    const altSamples = [];
-    for (let i = 0; i <= 48; i++) {
-      const sample = new Date(mid0 + (i / 48) * 86400000);
-      const altDeg = (SunCalc.getPosition(sample, obs.lat, obs.lng).altitude * 180) / Math.PI;
-      const frac = altDeg >= 0 ? 1 : altDeg <= -18 ? 0 : (altDeg + 18) / 18;
-      stops.push(`rgba(231,227,218,${(0.06 * frac).toFixed(4)}) ${((i / 48) * 100).toFixed(1)}%`);
-      altSamples.push({ pct: (i / 48) * 100, altDeg });
-    }
-    scaleDaylight.style.background = `linear-gradient(90deg, ${stops.join(', ')})`;
-    renderSunCurve(altSamples);
+    renderSunCurve(points);
   }
 
-  function renderSunCurve(samples) {
-    while (scaleSunCurve.firstChild) scaleSunCurve.removeChild(scaleSunCurve.firstChild);
-    const segments = [];
-    let cur = [];
-    for (let i = 0; i < samples.length; i++) {
-      const s = samples[i];
-      if (s.altDeg > 0) {
-        if (cur.length === 0 && i > 0) {
-          const prev = samples[i - 1];
-          const f = -prev.altDeg / (s.altDeg - prev.altDeg);
-          cur.push({ pct: prev.pct + f * (s.pct - prev.pct), altDeg: 0 });
+  function renderSunCurve(points) {
+    const isUp = (q) => q.alt > SUNRISE_ALT;
+    const runs = [];
+    points.forEach((q, i) => {
+      const prev = points[i - 1];
+      if (!prev || isUp(prev) !== isUp(q)) {
+        const run = { day: isUp(q), points: [] };
+        if (prev) {
+          const x = prev.x + ((SUNRISE_ALT - prev.alt) / (q.alt - prev.alt)) * (q.x - prev.x);
+          const crossing = { x, alt: SUNRISE_ALT };
+          runs.at(-1).points.push(crossing);
+          run.points.push(crossing);
         }
-        cur.push(s);
-      } else if (cur.length > 0) {
-        const prev = samples[i - 1];
-        const f = prev.altDeg / (prev.altDeg - s.altDeg);
-        cur.push({ pct: prev.pct + f * (s.pct - prev.pct), altDeg: 0 });
-        segments.push(cur);
-        cur = [];
+        runs.push(run);
       }
-    }
-    if (cur.length > 0) segments.push(cur);
+      runs.at(-1).points.push(q);
+    });
 
-    const NS = 'http://www.w3.org/2000/svg';
-    for (const seg of segments) {
-      const pts = seg.map((p) => {
-        const y = 18 - (Math.min(p.altDeg, 90) / 90) * 13; // clamp peak to y=5, the band top
-        return `${p.pct.toFixed(2)},${y.toFixed(2)}`;
-      });
-      const d = `M${pts.join(' L')}`;
-      const path = document.createElementNS(NS, 'path');
-      path.setAttribute('d', d);
-      scaleSunCurve.appendChild(path);
+    const line = (pts) => pts.map((q) => `${q.x.toFixed(2)},${sunY(q.alt).toFixed(2)}`).join(' L');
+    let svg = '';
+    for (const { day, points: pts } of runs) {
+      const name = day ? 'day' : 'night';
+      const ends = [pts[0].x, pts.at(-1).x].map((x) => x.toFixed(2));
+      svg += `<path class="sun-fill-${name}" d="M${ends[0]},${HORIZON_Y} L${line(pts)} L${ends[1]},${HORIZON_Y} Z"/>`;
+      svg += `<path class="sun-${name}" d="M${line(pts)}"/>`;
     }
+    scaleSunCurve.innerHTML = svg;
   }
 
+  // A candle on the horizon line: the stem runs from it to the Sun, up by day and down at night.
   // One SVG holds line and dot so both share the same x.
   function refreshCursor(date) {
     const p = tzPartsAt(date);
-    const frac = (p.h + p.mi / 60 + p.s / 3600) / 24;
-    const W = track.clientWidth || 0;
-    const H = track.clientHeight || 30;
-    const xc = (frac * W).toFixed(2);
-    cursor.setAttribute('width', W);
-    cursor.setAttribute('height', H);
+    const hhmm = String(p.h).padStart(2, '0') + ':' + String(p.mi).padStart(2, '0');
+    track.setAttribute('aria-valuenow', p.h * 60 + p.mi);
+    track.setAttribute('aria-valuetext', hhmm);
+    const x = pctOfLocalTime(date).toFixed(3) + '%';
+    const alt = window.SunCalc ? sunAlt(date.getTime(), axisPlace()) : 90;
+    const y = sunY(alt).toFixed(2);
+    const dark = Math.min(1, Math.max(0, (SUNRISE_ALT - alt) / (SUNRISE_ALT - CIVIL_ALT)));
+    cursor.style.setProperty('--moonlit', (dark * 100).toFixed(1) + '%');
     cursor.innerHTML =
-      `<line x1="${xc}" y1="2" x2="${xc}" y2="18" stroke="#b0946b" stroke-width="1.2" vector-effect="non-scaling-stroke" ` +
-      `style="filter:drop-shadow(0 0 2px rgba(176,148,107,0.4))"/>` +
-      `<circle cx="${xc}" cy="-0.5" r="2.5" fill="#b0946b" ` +
-      `style="filter:drop-shadow(0 0 3px rgba(176,148,107,0.9)) drop-shadow(0 0 6px rgba(176,148,107,0.6)) drop-shadow(0 0 11px rgba(176,148,107,0.35))"/>`;
+      `<line x1="${x}" y1="${HORIZON_Y}" x2="${x}" y2="${y}"/>` + `<circle cx="${x}" cy="${y}" r="2.5"/>`;
   }
 
-  function setTimeOfDayFromTrack(clientX) {
-    const rect = track.getBoundingClientRect();
-    const f = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
-    const totalSec = Math.min(86399, Math.round(f * 86400));
+  function setTimeOfDay(totalSec) {
     const h = Math.floor(totalSec / 3600);
     const mi = Math.floor((totalSec % 3600) / 60);
     const s = totalSec % 60;
@@ -480,11 +464,33 @@ function bootTimeControl() {
     if (utc) TimeState.setTime(utc);
   }
 
+  function setTimeOfDayFromTrack(clientX) {
+    const rect = track.getBoundingClientRect();
+    const f = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
+    setTimeOfDay(Math.min(86399, Math.round(f * 86400)));
+  }
+
+  // Arrows move a minute, Page keys an hour, Home and End reach the ends of the day.
+  const TRACK_KEYS = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1, PageDown: -60, PageUp: 60 };
+  track.addEventListener('keydown', (e) => {
+    if (!(e.key in TRACK_KEYS) && e.key !== 'Home' && e.key !== 'End') return;
+    e.preventDefault();
+    if (TimeState.isPlaying()) {
+      TimeState.stopPlayback();
+      syncPlayBtn(false);
+    }
+    const p = tzPartsAt(TimeState.current);
+    let min = p.h * 60 + p.mi;
+    if (e.key === 'Home') min = 0;
+    else if (e.key === 'End') min = 1439;
+    else min = Math.min(1439, Math.max(0, min + TRACK_KEYS[e.key]));
+    setTimeOfDay(min * 60);
+  });
+
   let dragging = false;
   track.addEventListener('pointerdown', (e) => {
     dragging = true;
     track.setPointerCapture(e.pointerId);
-    scaleDaylight.style.opacity = '1';
     setTimeOfDayFromTrack(e.clientX);
   });
   track.addEventListener('pointermove', (e) => {
@@ -495,11 +501,9 @@ function bootTimeControl() {
     try {
       track.releasePointerCapture(e.pointerId);
     } catch (_) {}
-    scaleDaylight.style.opacity = '0';
   });
   track.addEventListener('pointercancel', () => {
     dragging = false;
-    scaleDaylight.style.opacity = '0';
   });
 
   function syncPlayBtn(isPlaying) {
@@ -521,6 +525,21 @@ function bootTimeControl() {
     return Object.fromEntries(FIELD_ORDER.map((k) => [k, String(p[k]).padStart(FIELD_LEN[k], '0')]));
   }
 
+  // The disc that carries the lunar line on narrow screens; its name holds the words.
+  function refreshMoon(date, lab) {
+    const { d, turn } = Planets.moonLitShape(date, 8);
+    const lit = moonEl.querySelector('path');
+    lit.setAttribute('d', d);
+    lit.setAttribute('transform', `rotate(${turn.toFixed(1)})`);
+
+    const name = [lab.md, lab.phase].filter(Boolean).join(' · ');
+    if (moonEl.dataset.tip === name) return;
+    moonEl.dataset.tip = name;
+    moonEl.setAttribute('aria-label', name);
+    moonLabel.textContent = lab.short;
+    GlossaryTip.refresh(moonEl);
+  }
+
   function refreshDisplay(date) {
     const d = date || TimeState.current;
 
@@ -530,7 +549,7 @@ function bootTimeControl() {
     FIELD_ORDER.forEach((k) => {
       if (F[k] !== document.activeElement) F[k].value = texts[k];
     });
-    tzLabel.textContent = tzOffsetLabel(d);
+    tzOffset.textContent = tzOffsetLabel(d);
     const lab = lunarLabels(d);
     lunarEl.textContent = lab.md;
     phaseEl.textContent = lab.phase;
@@ -543,26 +562,30 @@ function bootTimeControl() {
       lunarEl.removeAttribute('data-gloss');
     }
 
-    // For zh/ja the phase label follows lunar-calendar anchors (day 8 = 上弦 = first quarter), so the
-    // glossary key MUST come from lab.phaseKey; re-deriving it from SunCalc diverges on boundary
-    // days and mismatches name and definition.
-    const _glossPhaseKey =
-      lab.phaseKey ||
-      (typeof SunCalc !== 'undefined' && SunCalc.getMoonIllumination && typeof moonPhaseKey === 'function'
-        ? moonPhaseKey(SunCalc.getMoonIllumination(d).phase)
-        : null);
-    if (lab.phase && _glossPhaseKey && typeof I18n !== 'undefined') {
-      phaseEl.dataset.gloss = I18n.gloss('moonphase.' + _glossPhaseKey);
+    if (lab.phase && lab.phaseKey && typeof I18n !== 'undefined') {
+      phaseEl.dataset.gloss = I18n.gloss('moonphase.' + lab.phaseKey);
     } else {
       phaseEl.removeAttribute('data-gloss');
     }
     const lunarDot = document.getElementById('tc-phase-dot');
     if (lunarDot) lunarDot.style.display = lab.phase ? '' : 'none';
     phaseEl.style.display = lab.phase ? '' : 'none';
+    refreshMoon(d, lab);
     refreshCursor(d);
     renderScale(d);
   }
   TimeState.subscribe((date) => refreshDisplay(date || TimeState.current));
+  TimeState.onTick(refreshDisplay);
+  TimeState.onFollowChange((on) => nowBtn.setAttribute('aria-pressed', String(on)));
+
+  // Seconds between map redraws while following: about the time the terminator takes to move a
+  // pixel at the current zoom. Satellites cross pixels every second.
+  TimeState.setFollowStep(() => {
+    if (typeof AppState !== 'undefined' && AppState.isLayerOn('sat')) return 1;
+    const zoom = window.appMap ? window.appMap.getZoom() : 4;
+    const perPixel = 337.5 / Math.pow(2, zoom);
+    return [15, 10, 5, 2].find((s) => s <= perPixel) || 1;
+  });
 
   function showTimeToast(msg) {
     let toast = document.getElementById('time-toast');
@@ -628,12 +651,11 @@ function bootTimeControl() {
   // Returns false for the one-shot "Now" (and no-op) so attachHoldRepeat won't repeat it.
   function _railJump(jump) {
     if (jump === 'now') {
-      TimeState.stopPlayback();
+      TimeState.follow();
       syncPlayBtn(false);
-      TimeState.now();
       return false;
     }
-    const m = jump.match(/^([+-])(\d+)([ymwdh])$/);
+    const m = jump.match(/^([+-])(\d+)(y|mo|w|d|h|min)$/);
     if (!m) return false;
     const sign = m[1] === '+' ? 1 : -1;
     const amount = parseInt(m[2], 10) * sign;
@@ -641,7 +663,7 @@ function bootTimeControl() {
       case 'y':
         TimeState.adjustYears(amount);
         break;
-      case 'm':
+      case 'mo':
         TimeState.adjustMonths(amount);
         break;
       case 'w':
@@ -653,8 +675,68 @@ function bootTimeControl() {
       case 'h':
         TimeState.adjustHours(amount);
         break;
+      case 'min':
+        TimeState.adjustMinutes(amount);
+        break;
     }
   }
+
+  // Unit letters are words of the interface language, so the labels are built here. Month and
+  // minute may share a letter, told apart by their place in the row; the spoken name is in full.
+  const UNIT_NAMES = { y: 'year', mo: 'month', d: 'day', h: 'hour', min: 'minute' };
+
+  function _labelJumps() {
+    document.querySelectorAll('.rail-jump[data-jump]').forEach((btn) => {
+      const m = btn.dataset.jump.match(/^([+-])(\d+)(y|mo|d|h|min)$/);
+      if (!m) return;
+      const amount = (m[1] === '+' ? '+' : '−') + m[2];
+      btn.textContent = amount + _t('time.unit.' + m[3]);
+      btn.setAttribute('aria-label', amount + ' ' + _t('time.field.' + UNIT_NAMES[m[3]]));
+    });
+  }
+
+  // ---- Quick Jumps ----
+
+  function _stopForJump() {
+    TimeState.stopPlayback();
+    syncPlayBtn(false);
+  }
+
+  // Each jump goes to the first such event after the time on the clock.
+  const SKIPS = {
+    solar: () => {
+      Eclipse.ready(() => {
+        const after = TimeState.current.getTime() + 60000;
+        const ev = Eclipse.getAllSorted().find((e) => e._kind === 'solar' && e._peakMs > after);
+        if (!ev) return showTimeToast(_t('time.range.limit'));
+        _stopForJump();
+        Eclipse.openEvent(ev);
+      });
+    },
+    full_moon: () => {
+      const hit = Astronomy.SearchMoonPhase(180, new Date(TimeState.current.getTime() + 60000), 40);
+      if (!hit) return;
+      _stopForJump();
+      TimeState.resetTo(hit.date);
+    },
+    meteor: async () => {
+      const next = await Meteor.nextPeak(new Date(TimeState.current.getTime() + 60000));
+      if (!next) return;
+      await CelestialSearch.ensureLoaded();
+      _stopForJump();
+      TimeState.resetTo(next.date);
+
+      // The search's own path wakes the sky layer, flies to the radiant and names the shower.
+      CelestialSearch.select({ kind: 'meteor', refKey: next.shower.code }, window.appMap);
+    },
+  };
+
+  createRailSelect(skipAnchor, {
+    align: 'right',
+    getOptions: () => Object.keys(SKIPS).map((k) => ({ value: k, label: _t('time.skip.' + k) })),
+    getCurrent: () => null,
+    onSelect: (k) => SKIPS[k](),
+  });
 
   const railRow = document.querySelector('.rail-row2');
   if (railRow) attachHoldRepeat(railRow, '.rail-jump[data-jump]', (btn) => _railJump(btn.dataset.jump));
@@ -752,6 +834,50 @@ function bootTimeControl() {
     else refreshDisplay();
   }
 
+  // ---- System Pickers ----
+
+  // On a touch screen a native date and time input lie over the fields, so that a tap opens the
+  // system's picker. They take the clock's value as they are tapped, not on every tick, which would
+  // move an open picker. A new value rebuilds the field's inside, so it waits until the finger is up:
+  // given earlier, it would cut off a drag that began there, or the click of a tap.
+  const pickDate = document.getElementById('tc-pick-date');
+  const pickTime = document.getElementById('tc-pick-time');
+
+  function _fillPickers() {
+    const t = fieldTexts(TimeState.current);
+    pickDate.value = `${t.y}-${t.mo}-${t.d}`;
+    pickTime.value = `${t.h}:${t.mi}`;
+  }
+
+  function _commitPicked(input) {
+    if (!input.value) return;
+    const t = fieldTexts(TimeState.current);
+    const day = input === pickDate ? input.value : `${t.y}-${t.mo}-${t.d}`;
+    const clock = input === pickTime ? input.value.slice(0, 5) + ':00' : `${t.h}:${t.mi}:${t.s}`;
+    const utc = TimeState.parseISO(day + ' ' + clock);
+    if (!utc) return;
+    if (TimeState.isPlaying()) {
+      TimeState.stopPlayback();
+      syncPlayBtn(false);
+    }
+    const year = +day.slice(0, 4);
+    if (year < 2000 || year > 2099) showTimeToast(_t('time.range.limit'));
+    TimeState.setTime(TimeState.clampDate(utc));
+  }
+
+  [pickDate, pickTime].forEach((input) => {
+    input.addEventListener('touchend', _fillPickers);
+    input.addEventListener('change', () => _commitPicked(input));
+    input.addEventListener('click', () => {
+      _fillPickers(); // a mouse sends no touch
+      try {
+        input.showPicker();
+      } catch (_) {
+        input.focus();
+      }
+    });
+  });
+
   // Writes the clock into the focused field, which refreshDisplay leaves alone.
   function _repaintFocusedField() {
     const k = FIELD_ORDER.find((key) => F[key] === document.activeElement);
@@ -796,6 +922,7 @@ function bootTimeControl() {
         TimeState.stopPlayback();
         syncPlayBtn(false);
       }
+      TimeState.stopFollowing(); // the clock must not move under a value being typed
       el.select();
     });
     el.addEventListener('blur', _commitFields);
@@ -841,6 +968,8 @@ function bootTimeControl() {
   // Accessible labels for the fields + steppers (re-applied on locale change).
   const _FIELD_KEY = { y: 'year', mo: 'month', d: 'day', h: 'hour', mi: 'minute', s: 'second' };
   function _applyFieldAria() {
+    pickDate.setAttribute('aria-label', _t('time.field.date'));
+    pickTime.setAttribute('aria-label', _t('time.of_day'));
     FIELD_ORDER.forEach((k) => {
       const name = _t('time.field.' + _FIELD_KEY[k]);
       F[k].setAttribute('aria-label', name);
@@ -861,12 +990,15 @@ function bootTimeControl() {
       await I18n.init(I18n.detectLocale());
       TimeState.initTimezone(I18n.getLocale());
       I18n.applyDOM();
+      Display.nameButton();
       _applyFieldAria();
+      _labelJumps();
       syncLangLabel();
     }
     I18n.subscribe(function () {
       I18n.applyDOM();
       syncLangLabel();
+      _labelJumps();
       refreshDisplay(TimeState.current);
       syncPlayBtn(TimeState.isPlaying());
       if (typeof Sky !== 'undefined') Sky.setLocale(I18n.getLocale());
@@ -876,6 +1008,13 @@ function bootTimeControl() {
     setSpeed(60);
     syncPlayBtn(false);
     refreshDisplay(TimeState.current);
+
+    // Without an observer the curve is that of the map's centre, also while the time stands still.
+    window.appMap.on('moveend globeview', () => {
+      if (window.currentObserverLatLng) return;
+      refreshCursor(TimeState.current);
+      renderScale(TimeState.current);
+    });
     const root = document.documentElement;
     root.classList.add('is-restoring');
     if (typeof AppState !== 'undefined') {
@@ -895,6 +1034,9 @@ function bootTimeControl() {
         // Phones start on the globe; without WebGL 2 the flat map stays.
         if (typeof Sheet !== 'undefined' && Sheet.isOn() && typeof Globe !== 'undefined') Globe.show(true);
       }
+
+      // A link without a time opens on the present and stays with it.
+      if (!new URLSearchParams(location.search).has('t')) TimeState.follow();
       AppState.startWatching();
     }
 
@@ -923,9 +1065,8 @@ function bootTimeControl() {
     // The narrow bar wraps, so its height also changes with the webfont and the language.
     if (window.ResizeObserver) new ResizeObserver(_syncRailHeight).observe(document.getElementById('time-bar'));
 
-    // Toolbar anti-collision: the search box yields first, layer icons last. The rail's Priority+
-    // pass MUST measure against a CONSTANT reserve holding the search at its FLOOR width; a live
-    // reading feeds the search's shrinking back into the icon count and oscillates.
+    // Toolbar anti-collision: the search box narrows to a readable width, then layer icons move into
+    // the flyout, and only with few icons left does the box shrink further.
     function _syncToolbarCompact() {
       // The rail runs first because its right edge is the reference the search
       // width below is derived from.
@@ -953,8 +1094,8 @@ function bootTimeControl() {
       const railLeft = root.getBoundingClientRect().left;
       input.style.setProperty('--search-focus', Math.round(searchRight - railLeft) + 'px');
 
-      // `.toolbar-compact` means the search is squeezed below full width; it switches focus-expand
-      // to a leftward map overlay.
+      // `.toolbar-compact` means the search is squeezed below full width; a focused one then grows
+      // leftward over the rail.
       document.documentElement.classList.toggle('toolbar-compact', restW < FULL_W);
     }
     _syncToolbarCompact();
@@ -963,17 +1104,19 @@ function bootTimeControl() {
 
     // Attribution anti-crowding: drop the sister-project link when the row spans over 2/3 of the
     // viewport. MUST measure with the link shown (class cleared first); measuring the collapsed
-    // row oscillates on every resize tick.
+    // row oscillates on every resize tick. On a phone the row may take the full width, and past that the
+    // GitHub icon goes as well; the site guide always stays.
     function _syncAttrCompact() {
       const row = document.querySelector('.attr-row');
       if (!row) return;
       const root = document.documentElement;
       root.classList.remove('attr-crowded');
-      const crowded = row.getBoundingClientRect().width > (window.innerWidth * 2) / 3;
-      root.classList.toggle('attr-crowded', crowded);
+      const room = root.classList.contains('phone') ? window.innerWidth : (window.innerWidth * 2) / 3;
+      root.classList.toggle('attr-crowded', row.getBoundingClientRect().width > room);
     }
 
     _syncAttrCompact();
+    window.__syncAttr = _syncAttrCompact; // for js/sheet.js, on a change of layout
     window.addEventListener('resize', _syncAttrCompact);
 
     // Label widths are locale-dependent, so the threshold has to be re-tested on a

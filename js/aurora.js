@@ -29,6 +29,9 @@ const Aurora = (() => {
   // Cells below this probability (%) are model noise and are not painted.
   const AURORA_MIN = 3;
 
+  // Opacity ramps up over this many percent above the floor, so the oval has no hard rim.
+  const AURORA_FEATHER = 9;
+
   const OPACITY = 0.85;
 
   // Beyond this distance from the observation time the overlay desaturates.
@@ -68,7 +71,8 @@ const Aurora = (() => {
     }
 
     const tA = Math.min(v / AURORA_OPAQUE, 1);
-    const a = (0.1 + tA * 0.7) * 255;
+    const u = Math.min((v - AURORA_MIN + 1) / AURORA_FEATHER, 1);
+    const a = (0.1 + tA * 0.7) * u * u * (3 - 2 * u) * 255;
     return [Math.round(r), Math.round(g), Math.round(b), Math.round(a)];
   }
 
@@ -217,6 +221,7 @@ const Aurora = (() => {
       _recomputeValid();
       _redraw();
       _syncCard();
+      if (typeof Globe !== 'undefined') Globe.refresh();
     } catch (e) {
       console.warn('[aurora] OVATION fetch failed', e);
     }
@@ -292,6 +297,7 @@ const Aurora = (() => {
     globePicture,
     sampleAt,
     getObservationTime,
+    isValid: () => _valid,
     colorFor,
   };
 })();

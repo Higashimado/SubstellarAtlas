@@ -119,7 +119,7 @@
     const ly = above >= top + 8 ? above : below <= top + h - 2 ? below : top + 9;
     const rangeText = `${Math.round(cur.min)}%–${Math.round(cur.max)}%`;
     const range = `<text x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" class="cp-range-label" text-anchor="middle">${rangeText}</text>`;
-    const boxes = [labelBox(lx, ly, rangeText, 10.5)];
+    const boxes = [labelBox(lx, ly, rangeText)];
 
     return (
       `<svg class="cp-chart" viewBox="0 0 ${W} ${top + h + 16}" width="${W}" height="${top + h + 16}">` +

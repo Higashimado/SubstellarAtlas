@@ -287,6 +287,10 @@ const CelestialSearch = (() => {
       const w = Math.max(0, 12 - (c.h != null ? c.h : 12));
       if (c.name) add(c.name, 'comet', key, w + 1);
       if (c.designation) add(c.designation, 'comet', key, w);
+      for (const lang of LANGS) {
+        const localized = _ui[lang] && _ui[lang]['comet.name.' + c.designation];
+        if (localized) add(localized, 'comet', key, w + 1);
+      }
     }
 
     // Asteroids: name + catalog number + symbol (for ⚳⚴⚵⚶) + per-language names.
@@ -364,7 +368,7 @@ const CelestialSearch = (() => {
         add(e.date.slice(0, 4), 'eclipse', refKey, 3);
         add('eclipse', 'eclipse', refKey, 1);
         add(grp, 'eclipse', refKey, 1);
-        const kindKey = (e.kind || '').toLowerCase();
+        const kindKey = Eclipse.typeKey(e);
         for (const lang of LANGS) {
           const typeName = _ui[lang] && _ui[lang]['eclipse.type.' + grp + '.' + kindKey];
           if (typeName) add(typeName, 'eclipse', refKey, 5);
@@ -420,7 +424,7 @@ const CelestialSearch = (() => {
         return d.common ? d.common : label;
       }
       case 'comet':
-        return _refs.comet[refKey].name || refKey;
+        return (typeof Comet !== 'undefined' && Comet.displayName(_refs.comet[refKey], _ui[loc])) || refKey;
       case 'asteroid': {
         const a = _refs.asteroid[refKey];
         if (!a) return refKey;
@@ -442,7 +446,7 @@ const CelestialSearch = (() => {
         const e = _refs.eclipse[refKey];
         if (!e) return refKey;
         const grp = e._kind === 'solar' ? 'solar' : 'lunar';
-        const kindKey = (e.kind || '').toLowerCase();
+        const kindKey = Eclipse.typeKey(e);
         const typeName = (_ui[loc] && _ui[loc]['eclipse.type.' + grp + '.' + kindKey]) || e.kind || '';
         const date = Sidebar.eclipseLocalDate(e);
         return typeName ? date + ' ' + typeName : date;
@@ -466,8 +470,10 @@ const CelestialSearch = (() => {
         const m = d.messier ? 'M' + parseInt(d.messier, 10) : '';
         return [m, d.id].filter((x) => x && x !== _displayName(kind, refKey)).join(' · ');
       }
-      case 'comet':
-        return _refs.comet[refKey].designation || '';
+      case 'comet': {
+        const desig = _refs.comet[refKey].designation || '';
+        return _displayName(kind, refKey).includes(desig) ? '' : desig;
+      }
       case 'asteroid':
         return '';
       case 'satellite': {

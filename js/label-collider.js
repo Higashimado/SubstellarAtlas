@@ -80,6 +80,41 @@
     return false;
   }
 
+  // ---- Keep-Outs ----
+
+  // Text the colliding labels give way to but that is never hidden itself. It ranks just under
+  // the body names, which stay with their discs.
+  const KEEP_OUT_PRIORITY = 99;
+  let _keepOutSel = '';
+
+  function addKeepOut(selector) {
+    _keepOutSel = _keepOutSel ? _keepOutSel + ', ' + selector : selector;
+  }
+
+  // ---- Screen Furniture ----
+
+  // Controls and panels drawn over the map. A body name that would run into one, or off the right
+  // edge, moves to the other side of its disc.
+  const CHROME_SEL = '.leaflet-top > .leaflet-control, .attr-row, .time-bar, .sidebar, .sheet';
+  const BODY_CLASS = 'body-symbol-label';
+
+  function _intersects(a, b) {
+    return !(a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top);
+  }
+
+  // Returns the rect the label ends up in, or null when neither side of the disc is clear.
+  function _clearOfChrome(el, r, chrome) {
+    const blocked = (q) => q.right > window.innerWidth || chrome.some((c) => _intersects(q, c));
+    if (!blocked(r)) return r;
+
+    // The left margin holds the disc radius plus gap, so this mirrors the label about the disc.
+    const dx = -(2 * _measureSize(el).mx + r.width);
+    const q = { left: r.left + dx, right: r.right + dx, top: r.top, bottom: r.bottom };
+    if (q.left < 0 || blocked(q)) return null;
+    el.style.translate = dx + 'px';
+    return q;
+  }
+
   // ---- Sweep ----
 
   let _pending = false;
@@ -182,11 +217,13 @@
     }
     const t0 = typeof performance !== 'undefined' && performance.now ? performance.now() : 0;
 
-    const nodes = document.querySelectorAll(SELECTOR);
+    // The globe places its own names; a screen rect there says nothing about the flat map's daylight.
+    const nodes = Array.from(document.querySelectorAll(SELECTOR)).filter((el) => !el.closest('.globe-mark'));
     if (nodes.length === 0) return;
 
     for (let i = 0; i < nodes.length; i++) {
       nodes[i].classList.remove(HIDDEN_CLASS, VEIL_HIDDEN_CLASS);
+      nodes[i].style.translate = '';
     }
 
     // Subsolar point is computed once per sweep (getSubsolarLatLng is un-memoised). Daylight
@@ -228,10 +265,13 @@
 
     const VW = window.innerWidth;
     const VH = window.innerHeight;
+    const chrome = Array.from(document.querySelectorAll(CHROME_SEL), (el) => el.getBoundingClientRect()).filter(
+      (c) => c.width > 0 && c.height > 0
+    );
     const items = [];
     for (let i = 0; i < nodes.length; i++) {
       const el = nodes[i];
-      const r = _screenRect(el);
+      let r = _screenRect(el);
       if (r.width <= 0 || r.height <= 0) continue;
 
       // Wrap copies outside the viewport, on any side, contribute nothing.
@@ -244,9 +284,22 @@
       }
       const prio = priorityFor(el);
       if (prio < 0) continue;
+      if (el.classList.contains(BODY_CLASS)) {
+        r = _clearOfChrome(el, r, chrome);
+        if (!r) {
+          el.classList.add(HIDDEN_CLASS);
+          continue;
+        }
+      }
       items.push({ el, r, prio });
     }
     if (items.length === 0) return;
+    if (_keepOutSel) {
+      document.querySelectorAll(_keepOutSel).forEach((el) => {
+        const r = el.getBoundingClientRect();
+        if (r.width > 0 && r.height > 0) items.push({ el, r, prio: KEEP_OUT_PRIORITY, keepOut: true });
+      });
+    }
 
     // Highest priority is placed first; later overlapping items lose.
     items.sort((a, b) => b.prio - a.prio);
@@ -255,10 +308,6 @@
     const grid = new Map(); // key "x|y" → indices into `placed`
     const placed = [];
     const losers = [];
-
-    function intersects(a, b) {
-      return !(a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top);
-    }
 
     for (let i = 0; i < items.length; i++) {
       const it = items[i];
@@ -270,13 +319,13 @@
       const y1 = Math.floor((r.bottom - 0.001) / CELL);
       let hit = false;
 
-      for (let gy = y0; gy <= y1 && !hit; gy++) {
+      for (let gy = y0; gy <= y1 && !hit && !it.keepOut; gy++) {
         for (let gx = x0; gx <= x1 && !hit; gx++) {
           const key = gx + '|' + gy;
           const bucket = grid.get(key);
           if (!bucket) continue;
           for (let k = 0; k < bucket.length; k++) {
-            if (intersects(r, placed[bucket[k]].r)) {
+            if (_intersects(r, placed[bucket[k]].r)) {
               hit = true;
               break;
             }
@@ -336,6 +385,10 @@
 
     // Everything except a pure pan can change label text or move the map element.
     map.on('zoomend resize overlayadd overlayremove layeradd layerremove', _invalidateSizes);
+    // A panel or sheet that slides open or shut frees or covers names without moving the map.
+    document.addEventListener('transitionend', (e) => {
+      if (e.target.matches && e.target.matches(CHROME_SEL)) schedule();
+    });
     _refreshContainerOffset();
     schedule();
   }
@@ -361,5 +414,5 @@
   }
 
   // _runNow bypasses rAF, which is throttled in unfocused iframes; production code uses schedule().
-  window.LabelCollider = { init, schedule, _runNow: _runSweep, collectRects };
+  window.LabelCollider = { init, schedule, addKeepOut, _runNow: _runSweep, collectRects };
 })();

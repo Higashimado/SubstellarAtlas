@@ -436,6 +436,17 @@ const Planets = (() => {
     return Math.atan2(sinPA, cosPA);
   }
 
+  // Outline of the lit part of a disc of radius R at phase angle i, its lit limb at (R, 0). The
+  // second arc runs (0,R)→(0,−R); sweep=1 bulges left (gibbous, lit > 50%) and sweep=0 bulges right
+  // (crescent, lit < 50%). At b = 0 (quarter) it is a vertical line.
+  function litPathOf(R, i) {
+    const b = R * Math.cos(i);
+    const r = R.toFixed(2);
+    const top = (-R).toFixed(2);
+    const sweep = b >= 0 ? 1 : 0;
+    return `M0,${top} A${r},${r} 0 0 1 0,${r} A${Math.abs(b).toFixed(2)},${r} 0 0 ${sweep} 0,${top} Z`;
+  }
+
   // Suffix that keeps SVG clipPath ids unique.
   let _iconId = 0;
 
@@ -497,34 +508,11 @@ const Planets = (() => {
     if (hit) return hit;
 
     const sz = 2 * R;
-    const b = R * Math.cos(i);
-    const absB = Math.abs(b);
-
-    // The second arc runs (0,R)→(0,−R); sweep=1 bulges left (gibbous, lit > 50%) and sweep=0
-    // bulges right (crescent, lit < 50%). At b = 0 (quarter) it is a vertical line.
-    const sweep = b >= 0 ? 1 : 0;
 
     // The unrotated lit limb sits at (R, 0); rotating by χ − π/2 puts it at (R·sin χ, −R·cos χ).
     const degLit = (chi - Math.PI / 2) * DEG;
 
-    const litPath =
-      'M0,' +
-      (-R).toFixed(2) +
-      ' A' +
-      R.toFixed(2) +
-      ',' +
-      R.toFixed(2) +
-      ' 0 0 1 0,' +
-      R.toFixed(2) +
-      ' A' +
-      absB.toFixed(2) +
-      ',' +
-      R.toFixed(2) +
-      ' 0 0 ' +
-      sweep +
-      ' 0,' +
-      (-R).toFixed(2) +
-      ' Z';
+    const litPath = litPathOf(R, i);
 
     const id = 'ph' + ++_iconId;
     const minXY = -R;
@@ -720,6 +708,15 @@ const Planets = (() => {
     const i = rad(illum.phase_angle);
     const chi = positionAngle(bodyPos.alpha, bodyPos.delta, sunPos.alpha, sunPos.delta);
     return buildPhasedEngravingIcon(bodyId, sizePx, 1, i, chi).html;
+  }
+
+  // The lit part of a plain Moon disc of radius R as the sky shows it, north up and east at the
+  // left: its outline and the angle to turn it by. The Moon on the map has east at the right.
+  function moonLitShape(date, R) {
+    const moon = bodyPosition(date, Astronomy.Body.Moon);
+    const sun = bodyPosition(date, Astronomy.Body.Sun);
+    const i = rad(Astronomy.Illumination(Astronomy.Body.Moon, date).phase_angle);
+    return { d: litPathOf(R, i), turn: -90 - deg(positionAngle(moon.alpha, moon.delta, sun.alpha, sun.delta)) };
   }
 
   // The Moon as it looks at this moment: phase, tilt and any eclipse shadow.
@@ -1797,10 +1794,8 @@ const Planets = (() => {
         let phaseVal = ill.phase_angle.toFixed(1) + '°';
         if (id === 'moon') {
           try {
-            const phaseDeg = Astronomy.MoonPhase(date);
-            const _mpFrac = phaseDeg / 360;
-            phaseVal +=
-              ' (<span' + _glossAttr('moonphase.' + moonPhaseKey(_mpFrac)) + '>' + moonPhaseName(_mpFrac) + '</span>)';
+            const slug = 'moonphase.' + moonPhaseAt(date).key;
+            phaseVal += ' (<span' + _glossAttr(slug) + '>' + _t(slug) + '</span>)';
           } catch (_) {}
         }
         phaseRow =
@@ -2037,6 +2032,7 @@ const Planets = (() => {
     bodyAngularDiamArcsec,
     buildEventDiskIcon,
     buildEngravingIconLOD,
+    moonLitShape,
     globeArt,
     getSearchLatLng,
     getBodyRaDec,

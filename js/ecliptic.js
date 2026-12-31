@@ -228,7 +228,7 @@ const Ecliptic = (() => {
 
   function _placeEclipticLabel(lat, lng, angleDeg, text, date) {
     const a = _adaptAt(lat, lng, date);
-    const font = 'font-family:var(--font-serif);font-size:15px;letter-spacing:0.05em;';
+    const font = 'font-family:var(--font-map);font-size:15px;letter-spacing:0.05em;';
     const halo = 'text-shadow:0 0 6px ' + a.halo + ',0 0 3px ' + a.halo + ',0 0 1.5px ' + a.halo + ';';
     const html =
       '<span style="color:' +
@@ -253,7 +253,7 @@ const Ecliptic = (() => {
     const a = _adaptAt(lat, lng, date);
 
     // --font-inscription carries both the degree figures and CJK solar-term names.
-    const font = 'font-family:var(--font-inscription);font-size:12px;letter-spacing:0.05em;';
+    const font = 'font-family:var(--font-map-num);font-size:12px;letter-spacing:0.05em;';
     const halo = 'text-shadow:0 0 6px ' + a.halo + ',0 0 3px ' + a.halo + ',0 0 1.5px ' + a.halo + ';';
     const html =
       '<span style="color:' +

@@ -290,16 +290,13 @@ const Asteroids = (() => {
     _openPopup(a, latlng, offset);
   }
 
-  function _render(date) {
-    if (!_layer || !_map) return;
-    _layer.clearLayers();
-    _markers = [];
-
+  // The asteroids drawn at `date`, each with what its dot, engraving and name need.
+  function _visible(date) {
     const jd = jdFromDate(date);
     const earth = earthPosition(jd);
     const cutoff = _cutoff();
-
     const zoom = _map.getZoom();
+    const out = [];
 
     for (const a of _asteroids) {
       try {
@@ -307,118 +304,172 @@ const Asteroids = (() => {
         if (st.mag > cutoff) continue; // fainter than the naked-eye/zoom limit
 
         const { lat, lng: lon } = GeoUtils.subStellarPoint(st.rd.ra, st.rd.dec, date);
-        const radius = _pointRadius(st.mag);
-        const showLabel = st.mag <= LABEL_MAG_MAX;
 
         // Ceres/Vesta/Pallas get a high-zoom engraving icon crossfade.
         const isMain = a.num === 1 || a.num === 2 || a.num === 4;
         const hasEngraving =
           isMain && typeof Planets !== 'undefined' && typeof Planets.buildEngravingIconLOD === 'function';
-        const astId = a.name.toLowerCase();
 
         // Ground footprint (km) subtended by the disk, then screen px via Lum.footprintPx.
         const fpKm = hasEngraving && a.diamKm ? (EARTH_R_KM * a.diamKm) / (st.rd.dist * AU_KM) : 0;
         const fpPx = fpKm ? Math.round(Lum.footprintPx(zoom, fpKm, lat) * AST_DISK_MAGNIFY) : 0;
         const reveal = fpPx ? Lum.smoothstep(AST_REVEAL_FP_LO, AST_REVEAL_FP_HI, fpPx) : 0;
 
-        // Shared contextmenu handler so both dot and engraving marker behave identically.
-        const onCtxMenu = (ev) => {
-          L.DomEvent.stopPropagation(ev);
-          if (ev.originalEvent) ev.originalEvent.preventDefault();
-          if (window._showBodyContextMenu) {
-            // Trajectory is supported for the three main-belt bodies (Ceres/Vesta/Pallas).
-            const extraItems = isMain
-              ? [
-                  {
-                    label: _t('sky.menu.trajectory'),
-                    onClick: () => {
-                      if (typeof BodyTrajectory !== 'undefined') BodyTrajectory.toggle(astId);
-                    },
-                  },
-                ]
-              : [];
-            window._showBodyContextMenu(
-              ev,
-              () => {
-                if (window.activateCelestialVis) window.activateCelestialVis(st.rd.ra, st.rd.dec);
+        // Engraving icon: fades in as the apparent-diameter footprint grows.
+        const astId = a.name.toLowerCase();
+        const icon = reveal > 0.01 ? Planets.buildEngravingIconLOD(astId, fpPx, reveal) : null;
+        const radius = _pointRadius(st.mag);
+        out.push({ a, st, isMain, astId, fpPx, reveal, icon, radius, lat, lon });
+      } catch (e) {
+        /* skip failed propagation */
+      }
+    }
+    return out;
+  }
+
+  // Shared by the dot and the engraving marker.
+  function _onContextMenu({ st, isMain, astId }, ev) {
+    if (window._showBodyContextMenu) {
+      // Trajectory is supported for the three main-belt bodies (Ceres/Vesta/Pallas).
+      const extraItems = isMain
+        ? [
+            {
+              label: _t('sky.menu.trajectory'),
+              onClick: () => {
+                if (typeof BodyTrajectory !== 'undefined') BodyTrajectory.toggle(astId);
               },
-              extraItems
-            );
-          } else if (window.activateCelestialVis) {
-            window.activateCelestialVis(st.rd.ra, st.rd.dec);
-          }
-        };
+            },
+          ]
+        : [];
+      window._showBodyContextMenu(
+        ev,
+        () => {
+          if (window.activateCelestialVis) window.activateCelestialVis(st.rd.ra, st.rd.dec);
+        },
+        extraItems
+      );
+    } else if (window.activateCelestialVis) {
+      window.activateCelestialVis(st.rd.ra, st.rd.dec);
+    }
+  }
 
-        for (const offset of COPY_OFFSETS) {
-          const latlng = [lat, lon + offset];
+  // The dot and engraving of one asteroid as HTML centred on its point, for the globe.
+  function _symbolHtml({ icon, radius, reveal }) {
+    const box = (w, h) =>
+      'position:absolute;width:' + w + 'px;height:' + h + 'px;left:' + -w / 2 + 'px;top:' + -h / 2 + 'px;';
+    const size = (2 * radius).toFixed(1);
+    const dot =
+      '<div style="' +
+      box(+size, +size) +
+      'border-radius:50%;background:#d8cfbf;opacity:' +
+      (0.95 * (1 - reveal)).toFixed(3) +
+      '"></div>';
+    return icon ? dot + '<div style="' + box(icon.width, icon.height) + '">' + icon.html + '</div>' : dot;
+  }
 
-          // Dot: always rendered but fades out as the engraving icon fades in.
-          const dot = L.circleMarker(latlng, {
+  // Public: what the globe draws while the layer is on, with the same symbol, name and actions.
+  function globeShapes(date) {
+    if (!isOn()) return [];
+    return _visible(date).map((v) => {
+      const { a, st, fpPx, reveal, icon, radius, lat, lon } = v;
+      return {
+        id: 'asteroid:' + a.num,
+        lat,
+        lng: lon,
+        mag: st.mag,
+        color: '#d8cfbf',
+        symbol: _symbolHtml(v),
+        anchor: [0, 0],
+        reach: Math.max(6, icon ? icon.width / 2 : radius),
+        label: st.mag <= LABEL_MAG_MAX ? a.name : null,
+        labelClass: 'asteroid-label',
+        gap: 8 + Math.round(reveal * fpPx * 0.5),
+        glow: true,
+        onClick: (latlng) => showSearchPopup(a, date, latlng),
+        onContextMenu: (ev) => _onContextMenu(v, ev),
+      };
+    });
+  }
+
+  function _render(date) {
+    if (!_layer || !_map) return;
+    _layer.clearLayers();
+    _markers = [];
+
+    for (const v of _visible(date)) {
+      const { a, fpPx, reveal, icon, radius, lat, lon } = v;
+      const onCtxMenu = (ev) => {
+        L.DomEvent.stopPropagation(ev);
+        if (ev.originalEvent) ev.originalEvent.preventDefault();
+        _onContextMenu(v, ev);
+      };
+
+      for (const offset of COPY_OFFSETS) {
+        const latlng = [lat, lon + offset];
+
+        // Dot: always rendered but fades out as the engraving icon fades in.
+        const dot = L.circleMarker(latlng, {
+          pane: 'sky-stars',
+          radius,
+          color: '#d8cfbf',
+          weight: 0,
+          fillColor: '#d8cfbf',
+          fillOpacity: 0.95 * (1 - reveal),
+          interactive: reveal < 0.99,
+          bubblingMouseEvents: false,
+        });
+
+        dot.on('click', (ev) => {
+          L.DomEvent.stopPropagation(ev);
+          _openPopup(a, latlng, offset);
+        });
+        dot.on('contextmenu', onCtxMenu);
+        _layer.addLayer(dot);
+        _markers.push(dot);
+
+        if (icon) {
+          const { html, width, height } = icon;
+          const engIcon = L.divIcon({
+            className: '',
+            html,
+            iconSize: [width, height],
+            iconAnchor: [Math.round(width / 2), Math.round(height / 2)],
+          });
+          const engM = L.marker(latlng, {
+            icon: engIcon,
             pane: 'sky-stars',
-            radius,
-            color: '#d8cfbf',
-            weight: 0,
-            fillColor: '#d8cfbf',
-            fillOpacity: 0.95 * (1 - reveal),
-            interactive: reveal < 0.99,
+            interactive: true,
+            keyboard: false,
             bubblingMouseEvents: false,
           });
 
-          dot.on('click', (ev) => {
+          engM.on('click', (ev) => {
             L.DomEvent.stopPropagation(ev);
             _openPopup(a, latlng, offset);
           });
-          dot.on('contextmenu', onCtxMenu);
-          _layer.addLayer(dot);
-          _markers.push(dot);
-
-          // Engraving icon: fades in as the apparent-diameter footprint grows.
-          if (reveal > 0.01) {
-            const { html, width, height } = Planets.buildEngravingIconLOD(astId, fpPx, reveal);
-            const engIcon = L.divIcon({
-              className: '',
-              html,
-              iconSize: [width, height],
-              iconAnchor: [Math.round(width / 2), Math.round(height / 2)],
-            });
-            const engM = L.marker(latlng, {
-              icon: engIcon,
-              pane: 'sky-stars',
-              interactive: true,
-              keyboard: false,
-              bubblingMouseEvents: false,
-            });
-
-            engM.on('click', (ev) => {
-              L.DomEvent.stopPropagation(ev);
-              _openPopup(a, latlng, offset);
-            });
-            engM.on('contextmenu', onCtxMenu);
-            _layer.addLayer(engM);
-            _markers.push(engM);
-          }
-
-          if (showLabel) {
-            // Shift label right to clear the engraving icon when fully revealed.
-            const labelOffX = -(8 + Math.round(reveal * fpPx * 0.5));
-            const lblIcon = L.divIcon({
-              className: 'asteroid-label',
-              html: a.name,
-              iconSize: null,
-              iconAnchor: [labelOffX, 5],
-            });
-            const lblM = L.marker(latlng, {
-              icon: lblIcon,
-              pane: 'small-body-labels',
-              interactive: false,
-              keyboard: false,
-            });
-            _layer.addLayer(lblM);
-            _markers.push(lblM);
-          }
+          engM.on('contextmenu', onCtxMenu);
+          _layer.addLayer(engM);
+          _markers.push(engM);
         }
-      } catch (e) {
-        /* skip failed propagation */
+
+        if (v.st.mag <= LABEL_MAG_MAX) {
+          // Shift label right to clear the engraving icon when fully revealed.
+          const labelOffX = -(8 + Math.round(reveal * fpPx * 0.5));
+          const lblIcon = L.divIcon({
+            className: 'asteroid-label',
+            html: a.name,
+            iconSize: null,
+            iconAnchor: [labelOffX, 5],
+          });
+          const lblM = L.marker(latlng, {
+            icon: lblIcon,
+            pane: 'small-body-labels',
+            interactive: false,
+            keyboard: false,
+          });
+          _layer.addLayer(lblM);
+          _markers.push(lblM);
+        }
       }
     }
   }
@@ -540,5 +591,6 @@ const Asteroids = (() => {
     showSearchPopup,
     computeRaDec,
     isDotVisible,
+    globeShapes,
   };
 })();

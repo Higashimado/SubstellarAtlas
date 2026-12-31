@@ -32,7 +32,7 @@ La géodésie moderne donne à ce lien une forme rigoureuse : ```lat = Dec, lon 
 
 ### Couches et vues
 
-Le sélecteur de couches de données se trouve en haut à gauche de la page. En haut à droite figurent, dans l'ordre, la barre de recherche, le bouton de localisation, le sélecteur de couches de la carte et le bouton de vue.
+Le sélecteur de couches de données se trouve en haut à gauche de la page. En haut à droite figurent, dans l'ordre, la barre de recherche, le bouton de localisation, le sélecteur de couches de la carte et le bouton de vue. Une fois une épingle placée, un bouton qui y ramène apparaît à gauche du bouton de localisation.
 
 Le sélecteur de couches de données active les couches développées et intégrées par le site :
 
@@ -59,7 +59,7 @@ La **boussole de l'observateur** est un outil pour lire les azimuts des corps c�
 - l'enveloppe annuelle des trajectoires quotidiennes du Soleil ;
 - les azimuts actuels des planètes visibles dans le ciel.
 
-Un clic sur une icône ou une étiquette de la boussole étend son **rayon d'azimut**. Lorsque la boussole est affichée, un clic sur le point substellaire d'un corps trace le grand cercle reliant le lieu de l'observateur à ce point. Le panneau d'information à droite donne des renseignements détaillés sur le lieu ainsi que les données d'observation du jour pour le Soleil, la Lune et les planètes ; un clic sur une heure dans le panneau de données mène à cet instant.
+Un clic sur une icône ou une étiquette de la boussole étend son **rayon d'azimut**. Lorsque la boussole est affichée, un clic sur le point substellaire d'un corps trace le grand cercle reliant le lieu de l'observateur à ce point. Le panneau d'information à droite donne des renseignements détaillés sur le lieu ainsi que les données d'observation du jour pour le Soleil, la Lune et les planètes ; un clic sur une heure dans le panneau de données mène à cet instant, et un clic sur « Heure locale » règle l'horloge sur le fuseau horaire du lieu.
 
 <p align="center">
   <img src="../docs/demo/compass_sunrise.png" width="100%">
@@ -88,7 +88,7 @@ Le Soleil, la Lune, les planètes et certaines comètes (les corps qui présente
 
 ### Trajectoires des corps
 
-La couche Planètes et Comètes propose une liste d'événements liés aux conjonctions et aux oppositions, avec des filtres associés à des corps particuliers ; un clic sur un événement mène à l'endroit où se trouve le corps à l'instant où il se produit. À l'arrivée, la trajectoire de la planète ou de la comète au fil des jours entourant l'événement s'ouvre automatiquement, marquant sa position aux dates successives à un intervalle donné. Un clic sur une étiquette temporelle le long de la trajectoire mène à cet instant. Au-delà de la Lune et des planètes, la liste d'événements couvre actuellement trois des plus grands astéroïdes (Cérès, Pallas, Vesta) et une sélection de comètes. Celle-ci comprend les comètes brillantes découvertes entre 2000 et 2026 qui atteignent la magnitude apparente 6 ou davantage (telles que [Tsuchinshan–ATLAS](https://fr.wikipedia.org/wiki/Com%C3%A8te_Tsuchinshan-ATLAS)), ainsi que des comètes périodiques comme Encke et Pons-Brooks.
+La couche Planètes et Comètes propose une liste d'événements liés aux conjonctions et aux oppositions, avec des filtres associés à des corps particuliers. Une fois l'épingle placée, « Visibles ici » ne retient que les événements observables depuis ce lieu la nuit concernée. Un clic sur un événement mène à l'endroit où se trouve le corps à l'instant où il se produit. À l'arrivée, la trajectoire de la planète ou de la comète au fil des jours entourant l'événement s'ouvre automatiquement, marquant sa position aux dates successives à un intervalle donné. Un clic sur une étiquette temporelle le long de la trajectoire mène à cet instant. Au-delà de la Lune et des planètes, la liste d'événements couvre actuellement trois des plus grands astéroïdes (Cérès, Pallas, Vesta) et une sélection de comètes. Celle-ci comprend les comètes brillantes découvertes entre 2000 et 2026 qui atteignent la magnitude apparente 6 ou davantage (telles que [Tsuchinshan–ATLAS](https://fr.wikipedia.org/wiki/Com%C3%A8te_Tsuchinshan-ATLAS)), ainsi que des comètes périodiques comme Encke et Pons-Brooks.
 
 <p align="center">
   <img src="../docs/demo/planet_trajectories_perseids.png" width="100%">
@@ -96,7 +96,7 @@ La couche Planètes et Comètes propose une liste d'événements liés aux conjo
 
 ### Interaction avec les éclipses
 
-Pendant une éclipse, la carte affiche les courbes enveloppes préchargées de sa zone de visibilité ainsi que l'anneau enveloppe calculé en temps réel pour la zone de visibilité instantanée. Le panneau de gauche présente la liste des éclipses de 2000 à 2099 ; le panneau de droite présente la prochaine éclipse visible depuis le lieu sélectionné, ainsi que les circonstances locales de toute éclipse en cours.
+Pendant une éclipse, la carte affiche les courbes enveloppes préchargées de sa zone de visibilité ainsi que l'anneau enveloppe calculé en temps réel pour la zone de visibilité instantanée. Le panneau de gauche présente la liste des éclipses de 2000 à 2099, que « Visibles ici » permet de filtrer une fois l'épingle placée ; le panneau de droite présente la prochaine éclipse visible depuis le lieu sélectionné, ainsi que les circonstances locales de toute éclipse en cours.
 
 L'ombre en temps réel d'une éclipse de Soleil est remplie de hachures façon gravure. La pénombre est divisée en paliers de 0,2 de magnitude : plus la magnitude est grande, plus les traits sont serrés, avec des hachures croisées dans la zone la plus profonde, et l'ombre est marquée en or. Des clics successifs sur le bouton de la couche des éclipses n'affichent plus que les lignes d'égale magnitude, puis masquent l'ombre en temps réel.
 
@@ -123,7 +123,7 @@ Un clic n'importe où sur la carte y place une épingle. Lorsque les couches con
 | Couverture nuageuse | Couverture nuageuse horaire de trois jours en arrière à sept jours en avant, climatologie mensuelle et horaire |
 | Pollution lumineuse | Luminosité du zénith année par année |
 | Aurore | Indice Kp de la semaine écoulée et des trois prochains jours, perspectives à 27 jours, seuil de visibilité du lieu |
-| Pluies de météores | Courbe du ZHR mesuré, hauteur du radiant |
+| Pluies de météores | Courbe du ZHR mesuré, hauteur du radiant, nombre de météores attendus par heure pour la nuit |
 
 <p align="center">
   <img src="../docs/demo/clouds_card.png" width="100%">
@@ -141,7 +141,7 @@ La couche de nuages choisit sa source de données selon l'instant sélectionné 
 
 ### Disposition sur téléphone
 
-Sur téléphone, le site s'ouvre dans la vue en globe et la carte occupe tout l'écran. Les deux sélecteurs de couches et les panneaux latéraux se réunissent dans un tiroir en bas de l'écran, réparti en trois pages : calques, lieu et événements. Faire glisser le tiroir vers le haut ou vers le bas permet de passer entre trois hauteurs. Toucher la carte pour y placer une épingle le fait monter automatiquement et affiche les informations du lieu.
+Sur téléphone, le site s'ouvre dans la vue en globe et la carte occupe tout l'écran. Les deux sélecteurs de couches et les panneaux latéraux se réunissent dans un tiroir en bas de l'écran, réparti en trois pages : calques, lieu et événements. Faire glisser le tiroir vers le haut ou vers le bas permet de passer entre trois hauteurs. Toucher la carte pour y placer une épingle le fait monter automatiquement et affiche les informations du lieu et la fiche de données. Quand le tiroir est replié, le nom du lieu s'affiche au-dessus de l'épingle. La flèche à droite de la barre temporelle ouvre les pas de temps, les vitesses de lecture et le saut au prochain événement, avec en dessous la phase lunaire, le mode d'affichage et la langue. En orientation paysage, le tiroir se place à droite de l'écran.
 
 <p align="center">
   <img src="../docs/demo/phone_globe.png" width="36%">

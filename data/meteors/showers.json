@@ -60,6 +60,7 @@
     "start_sol": 24.4,
     "end_sol": 38.1,
     "zhr": 5,
+    "variable": true,
     "v": 18,
     "r": 2,
     "parent": "26P/Grigg-Skjellerup"
@@ -99,6 +100,7 @@
     "start_sol": 90,
     "end_sol": 100.5,
     "zhr": 5,
+    "variable": true,
     "v": 18,
     "r": 2.2,
     "parent": "7P/Pons-Winnecke"
@@ -255,6 +257,7 @@
     "start_sol": 232,
     "end_sol": 243.1,
     "zhr": 5,
+    "variable": true,
     "v": 65,
     "r": 2.4,
     "parent": null
@@ -268,6 +271,7 @@
     "start_sol": 237,
     "end_sol": 253.2,
     "zhr": 5,
+    "variable": true,
     "v": 15,
     "r": 2.8,
     "parent": "289P/Blanpain"

@@ -29,7 +29,9 @@ const GlobeBackdrop = (() => {
   let _linking = null;
   let _stars = null; // { vao, upTo: star count by stored magnitude }
   let _milky = null;
-  let _loadedAt = null;
+  let _milkyAt = null;
+  let _starsAt = null;
+  let _loadStars = null; // set until the first frame has asked for the star points
 
   // ---- Shaders ----
 
@@ -221,17 +223,27 @@ const GlobeBackdrop = (() => {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
   }
 
-  // Show the stars and the diffuse light together, once both have loaded.
-  async function load(onLoad) {
+  async function loadMilky(onLoad) {
     const img = new Image();
     img.src = MILKY_URL;
     try {
-      const [packed] = await Promise.all([
-        fetch(STARS_URL).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error('HTTP ' + r.status)))),
-        img.decode(),
-      ]);
-      uploadStars(decodeStars(pako.ungzip(new Uint8Array(packed)).slice()));
+      await img.decode();
       uploadMilky(img);
+    } catch (err) {
+      console.error('[globe-backdrop]', err.message);
+      return;
+    }
+    onLoad();
+  }
+
+  // The star points are the largest file of the globe view, so they are fetched only once a first
+  // frame stands, and fade in over it.
+  async function loadStars(onLoad) {
+    try {
+      const packed = await fetch(STARS_URL).then((r) =>
+        r.ok ? r.arrayBuffer() : Promise.reject(new Error('HTTP ' + r.status))
+      );
+      uploadStars(decodeStars(pako.ungzip(new Uint8Array(packed)).slice()));
     } catch (err) {
       console.error('[globe-backdrop]', err.message);
       return;
@@ -244,11 +256,23 @@ const GlobeBackdrop = (() => {
     _canvas.className = 'globe-backdrop';
     root.prepend(_canvas);
     _gl = _canvas.getContext('webgl2', { alpha: false, antialias: false });
-    if (_gl) {
-      _linking = [startProgram(VS_SCREEN, FS_SKY), startProgram(VS_STAR, FS_STAR)];
-      load(onLoad);
-    }
+    if (_gl) start(onLoad);
+
+    // Its own context is lost and restored apart from the globe's.
+    _canvas.addEventListener('webglcontextlost', (e) => {
+      e.preventDefault();
+      _programs = _linking = _stars = _milky = _loadStars = null;
+    });
+    _canvas.addEventListener('webglcontextrestored', () => start(onLoad));
     return _canvas;
+  }
+
+  // Also after a loss, when nothing uploaded before is left.
+  function start(onLoad) {
+    _programs = _stars = _milky = _milkyAt = _starsAt = null;
+    _linking = [startProgram(VS_SCREEN, FS_SKY), startProgram(VS_STAR, FS_STAR)];
+    loadMilky(onLoad);
+    _loadStars = () => loadStars(onLoad);
   }
 
   // ---- Drawing ----
@@ -267,7 +291,7 @@ const GlobeBackdrop = (() => {
   // cam and view are the globe's; toEarth takes J2000 directions to the Earth-fixed frame.
   function draw(cam, view, toEarth) {
     const gl = _gl;
-    if (!gl) return false;
+    if (!gl || gl.isContextLost()) return false;
     if (_linking) {
       const [sky, star] = _linking.map(finishProgram);
       _programs = sky && star ? { sky, star } : null;
@@ -283,9 +307,19 @@ const GlobeBackdrop = (() => {
     }
     gl.viewport(0, 0, w, h);
 
-    const ready = _stars && _milky;
-    if (ready && _loadedAt == null) _loadedAt = performance.now();
-    const shown = ready ? Math.min(1, (performance.now() - _loadedAt) / FADE_MS) : 0;
+    // Run after this frame has reached the screen.
+    if (_loadStars) {
+      const start = _loadStars;
+      _loadStars = null;
+      requestAnimationFrame(() => setTimeout(start));
+    }
+
+    const now = performance.now();
+    if (_milky && _milkyAt == null) _milkyAt = now;
+    if (_stars && _starsAt == null) _starsAt = now;
+    const fade = (since) => (since == null ? 0 : Math.min(1, (now - since) / FADE_MS));
+    const milkyShown = fade(_milkyAt);
+    const starsShown = fade(_starsAt);
 
     // Row-major J2000 → view. GL reads it column by column and so receives the inverse; the star
     // shader multiplies from the left to undo that.
@@ -297,28 +331,30 @@ const GlobeBackdrop = (() => {
       gl.uniform2f(at.uCenter, cam.cx * cam.dpr, (cam.H - cam.cy) * cam.dpr);
       gl.uniform1f(at.uDpr, cam.dpr);
       gl.uniform1f(at.uSlope, slopeOf(Math.hypot(w, h)));
-      gl.uniform1f(at.uShown, shown);
       gl.uniformMatrix3fv(at.uToSky, false, toView);
       return at;
     };
 
     const sky = use(_programs.sky);
+    gl.uniform1f(sky.uShown, milkyShown);
     gl.uniform1f(sky.uR, cam.limb * cam.dpr);
     gl.disable(gl.BLEND);
     gl.bindTexture(gl.TEXTURE_2D, _milky);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
-    if (!ready) return false;
+    const fading = (_milky != null && milkyShown < 1) || (_stars != null && starsShown < 1);
+    if (!_stars) return fading;
 
     // A small window packs the same stars closer; drop the faintest to keep their density.
     const faintest = MAG_MAX + Math.min(0, 5 * Math.log10(Math.hypot(cam.W, cam.H) / FULL_WINDOW_PX));
     const star = use(_programs.star);
+    gl.uniform1f(star.uShown, starsShown);
     gl.uniform2f(star.uSize, w, h);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE);
     gl.bindVertexArray(_stars.vao);
     gl.drawArrays(gl.POINTS, 0, _stars.upTo[Math.max(0, Math.round((faintest + 1.5) * 10))]);
     gl.bindVertexArray(null);
-    return shown < 1;
+    return fading;
   }
 
   return { mount, draw, place };

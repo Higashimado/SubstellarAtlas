@@ -43,13 +43,20 @@ const EclipseShadowFill = (function () {
 
   // Per-pattern alpha lookup over one period in device px: a line through index 0 with a box
   // filter one CSS px wide, measured perpendicular to the 45° line.
-  function alphaLut(pat, dpr) {
+  // The hatch keeps its pixel spacing, so it covers ever more of the view on the way in. Its ink
+  // thins from zoom 3 to 6; the umbra stays the strongest mark.
+  function hatchStrength(pat, zoom) {
+    const t = Math.min(Math.max((zoom - 3) / 3, 0), 1);
+    return 1 - t * (1 - (pat.ink === 'gold' ? 0.7 : 0.36));
+  }
+
+  function alphaLut(pat, dpr, strength) {
     const P = Math.max(3, Math.round(pat.period * dpr));
     const lut = new Uint8Array(P);
     for (let s = 0; s < P; s++) {
       const dist = Math.min(s, P - s) / Math.SQRT2;
       const cov = Math.max(0, Math.min(1, dpr / 2 + 0.5 - dist));
-      lut[s] = Math.round((pat.base + pat.amp * cov) * 255);
+      lut[s] = Math.round((pat.base + pat.amp * cov) * strength * 255);
     }
     return lut;
   }
@@ -95,7 +102,8 @@ const EclipseShadowFill = (function () {
     const sinD = Math.sin(b.d_rad),
       cosD = Math.cos(b.d_rad);
 
-    const luts = PATTERNS.map((p) => alphaLut(p, dpr));
+    const zoom = _map.getZoom();
+    const luts = PATTERNS.map((p) => alphaLut(p, dpr, hatchStrength(p, zoom)));
     const periods = luts.map((l) => l.length);
     const rgbs = PATTERNS.map((p) => RGB[p.ink]);
 

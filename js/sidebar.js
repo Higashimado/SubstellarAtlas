@@ -55,6 +55,12 @@ const Sidebar = (() => {
   const elRight = () => document.getElementById('sidebar-right');
   const contentLeft = () => document.getElementById('sidebar-left-content');
   const contentRight = () => document.getElementById('sidebar-right-content');
+
+  // The "visible here" switches of the two event lists, and the place they were last applied to.
+  let _eclHere = false;
+  let _pevHere = false;
+  let _herePlaced = '';
+  let _hereTimer = null;
   const elFor = (side) => (side === 'left' ? elLeft() : elRight());
 
   // Left handle follows the eclipse/planets/moon layers, right follows the observer pin or lock.
@@ -74,6 +80,7 @@ const Sidebar = (() => {
       leftEl.dataset.hasContent = eclipseOn || planetsOn || moonOn || sidebarState.left.open ? 'true' : 'false';
     if (rightEl) rightEl.dataset.hasContent = pinOn || sidebarState.right.open ? 'true' : 'false';
     if (typeof Sheet !== 'undefined') Sheet.setClaims(eclipseOn || planetsOn || moonOn, pinOn);
+    _syncHere();
   }
 
   function setSidebar(side, open, source = 'auto') {
@@ -82,6 +89,8 @@ const Sidebar = (() => {
     if (open && typeof Sheet !== 'undefined' && Sheet.declines(side, source)) return;
 
     aside.dataset.state = open ? 'open' : 'closed';
+    const content = document.getElementById('sidebar-' + side + '-content');
+    if (content) content.inert = !open;
     const toggle = aside.querySelector('.sidebar-toggle');
     if (toggle) toggle.setAttribute('aria-expanded', String(open));
 
@@ -263,13 +272,15 @@ const Sidebar = (() => {
     return TimeState.formatTime(date, false);
   }
 
-  // A labelled info row; `tip` becomes a data-gloss hover card on the label.
+  // A labelled info row; `tip` becomes a data-gloss hover card on the label. A closing degree sign
+  // hangs past the edge, so the digits end where those of the times above and below end.
   function row(label, value, tip = '', valueClass = 'data-value') {
     const titleAttr = _glossTip(tip);
+    const shown = value.replace(/°$/, '<span class="deg-hang">°</span>');
     return (
       `<div class="info-row">` +
       `<span class="label"${titleAttr}>${label}</span>` +
-      `<span class="value ${valueClass}">${value}</span>` +
+      `<span class="value ${valueClass}">${shown}</span>` +
       `</div>`
     );
   }
@@ -584,14 +595,37 @@ const Sidebar = (() => {
     return panelId !== 'sun' && window.matchMedia('(max-width: 768px)').matches;
   }
 
-  function section(panelId, headerHtml, bodyHtml) {
-    const collapsed = _isCollapsed(panelId);
+  // A panel yields to the card on the map that shows the same thing: it folds to its header and a
+  // state line, unless the reader has opened it by hand. The fold is never stored.
+  function _yields(panelId) {
+    return typeof PinPopup !== 'undefined' && PinPopup.viewing() === panelId && _loadCollapse()[panelId] !== false;
+  }
+
+  function _foldFor(panel) {
+    const id = panel.dataset.panel;
+    const yields = _yields(id);
+    const collapsed = yields || _isCollapsed(id);
+    panel.classList.toggle('panel-yielded', yields);
+    panel.classList.toggle('panel-collapsed', collapsed);
+    panel.querySelector('.panel-toggle').setAttribute('aria-expanded', String(!collapsed));
+  }
+
+  if (typeof PinPopup !== 'undefined')
+    PinPopup.onView(() => {
+      const panel = contentRight() && contentRight().querySelector('.panel[data-panel="eclipse"]');
+      if (panel) _foldFor(panel);
+    });
+
+  function section(panelId, headerHtml, bodyHtml, stateHtml = '') {
+    const yields = !!stateHtml && _yields(panelId);
+    const collapsed = yields || _isCollapsed(panelId);
     return (
-      `<div class="sidebar-section panel ${collapsed ? 'panel-collapsed' : ''}" data-panel="${panelId}">` +
+      `<div class="sidebar-section panel${collapsed ? ' panel-collapsed' : ''}${yields ? ' panel-yielded' : ''}" data-panel="${panelId}">` +
       `<button class="panel-toggle" type="button" aria-expanded="${!collapsed}">` +
       `<span class="panel-chevron" aria-hidden="true">▾</span>` +
       headerHtml +
       `</button>` +
+      (stateHtml ? `<div class="panel-state">${stateHtml}</div>` : '') +
       `<div class="panel-body">${bodyHtml}</div>` +
       `</div>`
     );
@@ -606,6 +640,7 @@ const Sidebar = (() => {
         const id = panel.dataset.panel;
         const nowCollapsed = !panel.classList.contains('panel-collapsed');
         panel.classList.toggle('panel-collapsed', nowCollapsed);
+        panel.classList.remove('panel-yielded');
         btn.setAttribute('aria-expanded', String(!nowCollapsed));
         const state = _loadCollapse();
         state[id] = nowCollapsed;
@@ -621,7 +656,7 @@ const Sidebar = (() => {
 
     let body = '';
 
-    // Today's above-horizon passes; reflection-visible ones are highlighted gold.
+    // Today's above-horizon passes; reflection-visible ones fill the Visible column.
     const passes = fresh && Sat.getDayPasses && _lat != null ? Sat.getDayPasses(_lat, _lng, TimeState.current) : [];
     if (fresh && _lat != null) {
       if (passes.length) {
@@ -631,7 +666,7 @@ const Sidebar = (() => {
           const visible = p.visStart != null;
           const visWin = visible ? timeRangeJump(new Date(p.visStart), new Date(p.visEnd)) : '';
           rows +=
-            `<tr${visible ? ' class="sat-pass-visible"' : ''}>` +
+            '<tr>' +
             `<td class="sp-name sp-jump" data-sat-id="${p.noradId}">${p.label}</td>` +
             `<td class="sp-time">${win}</td>` +
             `<td class="sp-vis">${visWin}</td>` +
@@ -764,32 +799,35 @@ const Sidebar = (() => {
     return `<td class="ecl-ct-az">${az}°</td>` + `<td class="ecl-ct-dir">${compass}</td>`;
   }
 
-  // "+34°" altitude cell; negative values use −. A horizon marker sits at apparent altitude 0,
-  // so forceVisible clamps its bisection residue to read +0°.
-  function _altCell(h, forceVisible) {
+  // Apparent altitude of the Sun's or Moon's centre while its upper limb is on the horizon.
+  const LIMB_ALT = -0.27;
+
+  // "+34°" altitude cell; negative values use −. A horizon marker has the centre a quarter degree
+  // under the horizon, which reads as an unsigned 0°.
+  function _altCell(h, horizon) {
     if (!h || isNaN(h.alt)) return `<td class="ecl-ct-alt"></td>`;
-    const alt = forceVisible && Math.abs(h.alt) < 0.5 ? 0 : h.alt;
-    const a = Math.round(alt);
-    const altStr = (a < 0 ? '−' : '+') + Math.abs(a) + '°';
+    const a = Math.round(h.alt);
+    const altStr = horizon ? '0°' : (a < 0 ? '−' : '+') + Math.abs(a) + '°';
     return `<td class="ecl-ct-alt">${altStr}</td>`;
   }
 
   // Contact table for an in-progress eclipse. defs entries are [labelKey, Date|null, glossSlug?,
-  // opts?]; a null date (e.g. C2/C3 of a partial) is skipped. opts.forceVisible marks a horizon
-  // marker (apparent altitude ~0) that stays a click-to-jump row instead of dimming as below.
+  // opts?]; a null date (e.g. C2/C3 of a partial) is skipped. opts.horizon marks a rise or set
+  // row, which stays click-to-jump instead of dimming as below.
   function _eclContactTable(defs, body, lat, lng) {
     const haveAzEl = typeof Astronomy !== 'undefined' && typeof bodyHorizontal === 'function';
     const rows = defs
       .map(([labelKey, date, glossSlug, opts]) => {
         if (!date || isNaN(date.getTime())) return '';
-        const force = !!(opts && opts.forceVisible);
+        const horizon = !!(opts && opts.horizon);
         const h = haveAzEl ? bodyHorizontal(body, date, lat, lng) : null;
 
-        // A contact below the apparent horizon gets a dim, non-clickable time.
-        const below = !force && h && isFinite(h.alt) && h.alt < 0;
+        // A contact with the body wholly set gets a dim, non-clickable time.
+        const below = !horizon && h && isFinite(h.alt) && h.alt < LIMB_ALT;
+        const time = TimeState.formatTime(date);
         const timeCell = below
-          ? `<td class="ecl-ct-time ecl-ct-below">${fmtTime(date)}</td>`
-          : `<td class="ecl-ct-time time-jump"${timeAttr(date)}>${fmtTime(date)}</td>`;
+          ? `<td class="ecl-ct-time ecl-ct-below">${time}</td>`
+          : `<td class="ecl-ct-time time-jump"${timeAttr(date)}>${time}</td>`;
 
         const label = _t(labelKey);
         const lm = label.match(/^([A-Z]\d*)\s+(.+)$/);
@@ -801,7 +839,7 @@ const Sidebar = (() => {
           `<tr>` +
           `<td class="ecl-ct-key">${cKey}</td>` +
           `<td class="ecl-ct-desc"${glossSlug ? _glossAttr(glossSlug) : ''}>${cDesc}</td>` +
-          _altCell(h, force) +
+          _altCell(h, horizon) +
           _azCells(h) +
           timeCell +
           `</tr>`
@@ -908,7 +946,7 @@ const Sidebar = (() => {
 
   // Clickable event title; data-ecl-nojump makes the click keep the current time.
   function _eclTypeMeta(ev) {
-    const kindKey = (ev.kind || '').toLowerCase();
+    const kindKey = Eclipse.typeKey(ev);
     const label = _t((ev._kind === 'solar' ? 'eclipse.type.solar.' : 'eclipse.type.lunar.') + kindKey) || ev.kind;
     const id = ev._kind + '-' + ev.date;
     _eclipseFcEvents[id] = ev;
@@ -948,8 +986,8 @@ const Sidebar = (() => {
       sunpath: _gloss('ecl_sunpath'),
     };
     const slabels = {
-      P1: lc.sunrise ? _t('eclipse.contact.sunrise') : undefined,
-      P4: lc.sunset ? _t('eclipse.contact.sunset') : undefined,
+      P1: lc.sunrise ? _t('eclipse.contact.sunrise') : 'C1',
+      P4: lc.sunset ? _t('eclipse.contact.sunset') : 'C4',
     };
 
     // The diagram replaces a below-horizon exterior contact with its horizon marker; only the
@@ -981,32 +1019,34 @@ const Sidebar = (() => {
     // All five geometric contacts plus sunrise/sunset marker rows, sorted by time so a marker
     // lands between the contacts around it.
     const defs = [
-      ['eclipse.contact.p1', lc.c1, 'ecl_c_p1_solar'],
-      ['eclipse.contact.p2', lc.c2, 'ecl_c_p2_solar'],
+      ['eclipse.local.c1', lc.c1, 'ecl_c_p1_solar'],
+      ['eclipse.local.c2', lc.c2, 'ecl_c_p2_solar'],
       ['eclipse.contact.greatest', lc.maxTime, 'ecl_c_greatest'],
-      ['eclipse.contact.p3', lc.c3, 'ecl_c_p3_solar'],
-      ['eclipse.contact.p4', lc.c4, 'ecl_c_p4_solar'],
+      ['eclipse.local.c3', lc.c3, 'ecl_c_p3_solar'],
+      ['eclipse.local.c4', lc.c4, 'ecl_c_p4_solar'],
     ];
-    if (lc.sunrise) defs.push(['eclipse.contact.sunrise', lc.sunrise, 'ecl_c_sunrise', { forceVisible: true }]);
-    if (lc.sunset) defs.push(['eclipse.contact.sunset', lc.sunset, 'ecl_c_sunset', { forceVisible: true }]);
+    if (lc.sunrise) defs.push(['eclipse.contact.sunrise', lc.sunrise, 'ecl_c_sunrise', { horizon: true }]);
+    if (lc.sunset) defs.push(['eclipse.contact.sunset', lc.sunset, 'ecl_c_sunset', { horizon: true }]);
     defs.sort((a, b) => (a[1] ? a[1].getTime() : Infinity) - (b[1] ? b[1].getTime() : Infinity));
     return { diagram: html, table: _eclContactTable(defs, Sun, lat, lng) };
+  }
+
+  // A lunar eclipse shows from here when some of the Moon stands above the apparent horizon at one
+  // of the named contacts.
+  function _lunarSeen(ev, lat, lng) {
+    const t = ev.times || {};
+    if (typeof Astronomy === 'undefined' || typeof bodyHorizontal !== 'function') return true;
+    return [t.p1, t.u1, t.u2, t.peak, t.u3, t.u4, t.p4].filter(Boolean).some((iso) => {
+      const h = bodyHorizontal(Astronomy.Body.Moon, new Date(iso), lat, lng);
+      return h && isFinite(h.alt) && h.alt >= LIMB_ALT;
+    });
   }
 
   function _eclLunarLocal(ev, lat, lng) {
     const t = ev.times || {};
     const Moon = Astronomy.Body.Moon;
 
-    // With the Moon below the apparent horizon at every named contact, there is nothing to show.
-    const haveAzEl = typeof Astronomy !== 'undefined' && typeof bodyHorizontal === 'function';
-    const contactIsos = [t.p1, t.u1, t.u2, t.peak, t.u3, t.u4, t.p4].filter(Boolean);
-    const anyVisible =
-      !haveAzEl ||
-      contactIsos.some((iso) => {
-        const h = bodyHorizontal(Moon, new Date(iso), lat, lng);
-        return h && isFinite(h.alt) && h.alt >= 0;
-      });
-    if (!anyVisible) return null;
+    if (!_lunarSeen(ev, lat, lng)) return null;
 
     const gloss = {
       umbra: _gloss('ecl_umbra'),
@@ -1043,58 +1083,21 @@ const Sidebar = (() => {
     return { diagram: html, table: _eclContactTable(defs, Moon, lat, lng) };
   }
 
-  // Moonrise/moonset instants (apparent altitude 0) inside [p1Iso, p4Iso] as forceVisible defs:
-  // a 48-step sweep of the sign of the Moon's apparent altitude, then bisection of the first
-  // rising edge and the last falling edge.
+  // Moonrise and moonset inside [p1Iso, p4Iso] as horizon defs, by the upper limb as everywhere
+  // else on the site.
   function _lunarHorizonMarkers(p1Iso, p4Iso, lat, lng) {
-    const out = [];
-    const haveAzEl = typeof Astronomy !== 'undefined' && typeof bodyHorizontal === 'function';
     const p1ms = Date.parse(p1Iso),
       p4ms = Date.parse(p4Iso);
-    if (!haveAzEl || !isFinite(p1ms) || !isFinite(p4ms) || p4ms <= p1ms) return out;
-    const Moon = Astronomy.Body.Moon;
-    const upAt = (ms) => {
-      const h = bodyHorizontal(Moon, new Date(ms), lat, lng);
-      return !!(h && isFinite(h.alt) && h.alt >= 0);
-    };
-
-    const bis = (msF, msT) => {
-      let a = msF,
-        b = msT;
-      for (let k = 0; k < 32; k++) {
-        const m = (a + b) / 2;
-        if (upAt(m)) b = m;
-        else a = m;
-      }
-      return new Date((a + b) / 2);
-    };
-    const M = 48;
-    const up = [];
-    for (let i = 0; i <= M; i++) {
-      const ms = p1ms + ((p4ms - p1ms) * i) / M;
-      up.push({ ms, on: upAt(ms) });
-    }
-    for (let i = 1; i <= M; i++)
-      if (up[i].on && !up[i - 1].on) {
-        out.push([
-          'eclipse.lunar.contact.moonrise',
-          bis(up[i - 1].ms, up[i].ms),
-          'ecl_c_moonrise',
-          { forceVisible: true },
-        ]);
-        break;
-      }
-    for (let i = M; i >= 1; i--)
-      if (up[i - 1].on && !up[i].on) {
-        out.push([
-          'eclipse.lunar.contact.moonset',
-          bis(up[i].ms, up[i - 1].ms),
-          'ecl_c_moonset',
-          { forceVisible: true },
-        ]);
-        break;
-      }
-    return out;
+    if (typeof Astronomy === 'undefined' || !isFinite(p1ms) || !isFinite(p4ms) || p4ms <= p1ms) return [];
+    const observer = new Astronomy.Observer(lat, lng, 0);
+    return [
+      ['eclipse.lunar.contact.moonrise', +1, 'ecl_c_moonrise'],
+      ['eclipse.lunar.contact.moonset', -1, 'ecl_c_moonset'],
+    ].map(([key, dir, slug]) => {
+      const days = (p4ms - p1ms) / 86400000;
+      const date = _searchRiseSet(Astronomy.Body.Moon, observer, dir, new Date(p1ms), days);
+      return [key, date, slug, { horizon: true }];
+    });
   }
 
   function fmtFcDate(slot) {
@@ -1152,16 +1155,36 @@ const Sidebar = (() => {
     const active = Eclipse.findActive ? Eclipse.findActive(date) : null;
     const header = `<h3>${_t('panel.eclipse.title')}</h3>`;
     let body;
+    let state = '';
     if (active) {
       body = eclipseActive(active, lat, lng);
+      const seen = eclipseLocal(active, lat, lng);
+      state =
+        _eclStateLine(active) + (seen ? '' : `<div class="ecl-note">${_t('panel.eclipse.not_visible_here')}</div>`);
     } else {
       const slots = Eclipse.nextVisible ? Eclipse.nextVisible(lat, lng, date) : null;
       if (!slots) {
         _ensureEclipseData();
         body = `<div class="ecl-note">${_t('panel.eclipse.loading')}</div>`;
-      } else body = eclipseForecastBody(slots);
+      } else {
+        body = eclipseForecastBody(slots);
+        const next = Object.values(slots)
+          .filter(Boolean)
+          .sort((a, b) => a.time - b.time)[0];
+        if (next) state = _eclStateLine(next.event, _t('panel.eclipse.next_here'), next.phase);
+      }
     }
-    return { header, body };
+
+    // While loading there is nothing to say beyond the header.
+    return { header, body, state: state || '<div class="ecl-note">—</div>' };
+  }
+
+  // One line naming an eclipse, for the section folded away under the map card.
+  function _eclStateLine(ev, label, phase) {
+    const id = ev._kind + '-' + ev.date;
+    _eclipseFcEvents[id] = ev;
+    const link = `<span class="ecl-open" data-ecl-open="${id}">${eclipseLocalDate(ev)} · ${_eclName(ev, phase)}</span>`;
+    return `<div class="ecl-meta-line">${label ? label.replace(/([^：])$/, '$1 ') : ''}${link}</div>`;
   }
 
   function _rectsOverlap(a, b) {
@@ -1201,6 +1224,64 @@ const Sidebar = (() => {
         }
       });
     });
+  }
+
+  // ---- Local Time ----
+
+  // Coordinates to IANA zone name; fetched on first use.
+  const TZ_LOOKUP_URL = 'https://cdn.jsdelivr.net/npm/@photostructure/tz-lookup@11.8.0/tz.js';
+  let _tzLookup = null; // promise of the library
+  let _tzFailed = false;
+  let _localTime = null; // { prev, zone } while the switch is on
+
+  function _loadTzLookup() {
+    if (!_tzLookup) {
+      _tzLookup = new Promise((resolve, reject) => {
+        const el = document.createElement('script');
+        el.src = TZ_LOOKUP_URL;
+        el.onload = () => resolve(window.tzlookup);
+        el.onerror = reject;
+        document.head.appendChild(el);
+      });
+    }
+    return _tzLookup;
+  }
+
+  // Sets the clock's zone to that of (lat, lng) while the switch is on.
+  function _applyLocalTime(lat, lng) {
+    if (!_localTime) return;
+    _loadTzLookup().then(
+      (lookup) => {
+        if (!_localTime) return;
+        _localTime.zone = lookup(lat, GeoUtils.normLng(lng));
+        TimeState.setTimezone(_localTime.zone);
+      },
+      () => {
+        _tzFailed = true;
+        _localTime = null;
+        refreshRight();
+      }
+    );
+  }
+
+  function _toggleLocalTime() {
+    if (_localTime) {
+      const prev = _localTime.prev;
+      _localTime = null;
+      TimeState.setTimezone(prev);
+    } else {
+      _localTime = { prev: TimeState.timezone, zone: null };
+      _applyLocalTime(_lat, _lng);
+    }
+    refreshRight();
+  }
+
+  function _localTimeButton() {
+    const slug = _tzFailed ? 'local_time_unavailable' : 'local_time';
+    return (
+      `<button type="button" class="local-time-switch" role="switch" aria-checked="${!!_localTime}"` +
+      `${_tzFailed ? ' aria-disabled="true"' : ''}${_glossAttr(slug)}>${_t('panel.local_time')}</button>`
+    );
   }
 
   // ---- Full Sidebar Render ----
@@ -1243,7 +1324,10 @@ const Sidebar = (() => {
       `<div class="sidebar-section coords-section">
          <div class="coords-text">
            <div id="place-name-line">${placeHtml}</div>
-           <div class="coords-dms">${toDMS(lat, true)} ${toDMS(lng, false)}</div>
+           <div class="coords-line">
+             <div class="coords-dms">${toDMS(lat, true)} ${toDMS(lng, false)}</div>
+             ${_localTimeButton()}
+           </div>
          </div>
        </div>` +
       // Everything below the coords header scrolls; the header stays fixed.
@@ -1280,7 +1364,7 @@ const Sidebar = (() => {
       (typeof Eclipse !== 'undefined'
         ? (() => {
             const e = buildEclipseSection(lat, lng, date);
-            return section('eclipse', e.header, e.body);
+            return section('eclipse', e.header, e.body, e.state);
           })()
         : '') +
       section(
@@ -1345,6 +1429,8 @@ const Sidebar = (() => {
     // Place name and coordinates each fly back to this render's point and open the compass.
     const placeNameLine = contentRight().querySelector('.coords-section #place-name-line');
     if (placeNameLine) placeNameLine.addEventListener('click', () => _jumpAndShowCompass(lat, lng));
+    const localSwitch = contentRight().querySelector('.local-time-switch');
+    if (localSwitch) localSwitch.addEventListener('click', () => _tzFailed || _toggleLocalTime());
     const coordsDms = contentRight().querySelector('.coords-section .coords-dms');
     if (coordsDms) coordsDms.addEventListener('click', () => _jumpAndShowCompass(lat, lng));
 
@@ -1357,6 +1443,7 @@ const Sidebar = (() => {
   const RIGHT_REFRESH_MS = 250;
   let _rightPaintedAt = 0;
   let _rightTimer = null;
+  let _rightMinute = 0;
 
   function _refreshRightForTime() {
     // window.currentObserverLatLng is authoritative; _lat/_lng may be stale after the observer
@@ -1368,11 +1455,15 @@ const Sidebar = (() => {
     _lat = rLat;
     _lng = rLng;
     _rightPaintedAt = performance.now();
+    _rightMinute = Math.floor(TimeState.current.getTime() / 60000);
     _renderRightInPlace(rLat, rLng, TimeState.current);
   }
 
   TimeState.subscribe((date) => {
-    if (!_rightTimer) {
+    // A followed clock changes nothing on this panel within a minute, and a rebuild would drop
+    // the reader's text selection.
+    const stale = !TimeState.isFollowing() || Math.floor(date.getTime() / 60000) !== _rightMinute;
+    if (stale && !_rightTimer) {
       const wait = RIGHT_REFRESH_MS - (performance.now() - _rightPaintedAt);
       if (wait <= 0) {
         _refreshRightForTime();
@@ -1401,12 +1492,12 @@ const Sidebar = (() => {
     return (
       '<div style="margin-bottom:8px">' +
       '<div style="display:flex;justify-content:space-between;margin-bottom:3px">' +
-      '<span style="font-size:13px;color:var(--fg-muted,#9aa0aa)"' +
+      '<span style="font-size:var(--fs-caption);color:var(--fg-muted,#9aa0aa)"' +
       (slug ? _glossAttr(slug) : '') +
       '>' +
       label +
       '</span>' +
-      '<span style="font-size:13px;color:var(--fg-primary,#e7e3da)">' +
+      '<span style="font-size:var(--fs-caption);color:var(--fg-primary,#e7e3da)">' +
       p +
       '%</span>' +
       '</div>' +
@@ -1560,6 +1651,315 @@ const Sidebar = (() => {
     _renderRightInPlace(_lat, _lng, TimeState.current);
   }
 
+  // ---- Event Cards ----
+
+  // The kind of eclipse with its body named, as the pin card's title writes it, less the date and
+  // the Japanese particle that joins the two. `phase` names what one place sees of it instead.
+  function _eclName(ev, phase) {
+    const key = 'popup.eclipse.title.' + ev._kind + '.' + (phase || Eclipse.typeKey(ev));
+    return _t(key, { date: '' }).replace(/^\s*の?\s*/, '');
+  }
+
+  // Ground point of greatest eclipse: the shadow axis for a solar eclipse, the sub-lunar point
+  // for a lunar one, computed when the catalogue lacks it.
+  function _eclGreatestPoint(e) {
+    if (e._kind === 'solar') return e.peak && { lat: e.peak.lat, lng: e.peak.lng };
+    if (e.subLunar && typeof e.subLunar.lat === 'number') return e.subLunar;
+    try {
+      const t = new Date(e.times.peak);
+      const v = Astronomy.GeoVector(Astronomy.Body.Moon, Astronomy.MakeTime(t), true);
+      const dist = Math.sqrt(v.x * v.x + v.y * v.y + v.z * v.z);
+      const dec = (Math.asin(v.z / dist) * 180) / Math.PI;
+      const ra = (Math.atan2(v.y, v.x) * 180) / Math.PI;
+
+      // GMST in degrees; it grows without bound with the Julian date, so the difference is
+      // wrapped to [-180, 180].
+      const jd = t.getTime() / 86400000 + 2440587.5;
+      const gst = 280.46061837 + 360.98564736629 * (jd - 2451545.0);
+      let lng = (((ra - gst) % 360) + 360) % 360;
+      if (lng > 180) lng -= 360;
+      return { lat: dec, lng };
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function _eclCoordLine(e) {
+    const p = _eclGreatestPoint(e);
+    if (!p) return '';
+    const lat = `${Math.abs(p.lat).toFixed(1)}° ${p.lat >= 0 ? 'N' : 'S'}`;
+    const lng = `${Math.abs(p.lng).toFixed(1)}° ${p.lng >= 0 ? 'E' : 'W'}`;
+    return `${_t('eclipse.curve.greatestEclipse')} ${lat} ${lng}`;
+  }
+
+  // A drag that selects text in a card's header ends in a click, which must not fold the card.
+  function _selectingIn(card) {
+    const sel = window.getSelection();
+    return !!sel && !sel.isCollapsed && card.contains(sel.anchorNode);
+  }
+
+  // The headers act as buttons: Enter and Space open them, up and down move between the cards.
+  function _wireCardKeys(listEl) {
+    listEl.onkeydown = (ev) => {
+      if (!ev.target.classList.contains('ec-header')) return;
+      if (ev.key === 'Enter' || ev.key === ' ') {
+        ev.preventDefault();
+        if (!ev.repeat) ev.target.click();
+      } else if (ev.key === 'ArrowUp' || ev.key === 'ArrowDown') {
+        ev.preventDefault();
+        const heads = Array.from(listEl.querySelectorAll('.ec-header')).filter((h) => h.offsetParent);
+        const next = heads[heads.indexOf(ev.target) + (ev.key === 'ArrowDown' ? 1 : -1)];
+        if (next) next.focus();
+      }
+    };
+  }
+
+  // Rebuilding a list drops the keyboard focus; this hands it back to the same event's header.
+  function _keepCardFocus(listEl, rebuild) {
+    const at = document.activeElement;
+    const key = at && listEl.contains(at) && at.classList.contains('ec-header') ? at.parentElement.dataset.key : null;
+    rebuild();
+    if (!key) return;
+    const head = listEl.querySelector(`[data-key="${CSS.escape(key)}"] .ec-header`);
+    if (head) head.focus({ preventScroll: true });
+  }
+
+  // ---- Paging At The Ends ----
+
+  const PAGE_REST = 400; // ms between two loads
+
+  // Gives a list page(later), which loads one page at that end and reports whether it did. The card
+  // at the top of the view stays where it is, also when the far end is trimmed.
+  function _wirePaging(listEl, controller, { earlierBtn, laterBtn, renderCards, trimEarlier, trimLater }) {
+    let resting = false;
+
+    listEl.page = (later) => {
+      if (resting || !(later ? controller.canLoadLater() : controller.canLoadEarlier())) return false;
+      resting = true;
+      const edge = listEl.getBoundingClientRect().top;
+      const held = Array.from(listEl.children).find((c) => c.offsetHeight && c.getBoundingClientRect().bottom > edge);
+      const heldTop = held ? held.getBoundingClientRect().top : 0;
+
+      const before = controller.windowSize();
+      if (later) controller.loadLater();
+      else controller.loadEarlier();
+      const added = controller.windowSize() - before;
+      const trimmed = later ? trimEarlier() : (trimLater(), 0);
+      const from = later ? before - trimmed : 0;
+      renderCards({
+        scrollTo: { type: 'restore', scrollTop: listEl.scrollTop },
+        newRange: { from, to: from + added },
+      });
+      const shift = later ? -trimmed : added;
+      const node = held && listEl.querySelector(`[data-idx="${+held.dataset.idx + shift}"]`);
+      if (node) listEl.scrollTop += node.getBoundingClientRect().top - heldTop;
+
+      const btn = later ? laterBtn : earlierBtn;
+      btn.classList.add('eclipse-load-flash');
+      setTimeout(() => {
+        btn.classList.remove('eclipse-load-flash');
+        resting = false;
+      }, PAGE_REST);
+      return true;
+    };
+
+    // The wheel still fires at an end, where nothing scrolls any more. A property, so that wiring
+    // the same list again replaces it.
+    listEl.onwheel = (e) => {
+      const atTop = listEl.scrollTop <= 1;
+      const atBottom = listEl.scrollHeight - listEl.scrollTop - listEl.clientHeight <= 1;
+      if (((e.deltaY < 0 && atTop) || (e.deltaY > 0 && atBottom)) && listEl.page(e.deltaY > 0)) e.preventDefault();
+    };
+  }
+
+  // A finger pages a list by scrolling it near an end, or by pulling on once it stands there, where
+  // no scroll event fires. Only a touch counts: the lists also scroll themselves to the current event.
+  const PAGE_EDGE = 60; // px
+  const PULL = 10; // px
+  let _touchedAt = -Infinity;
+  let _pull = null; // {list, top, y, lastY}
+  const _lastScroll = new WeakMap(); // list → {top, height}
+
+  function _wireTouchPaging() {
+    const passive = { capture: true, passive: true };
+    document.addEventListener(
+      'touchstart',
+      (ev) => {
+        const list = ev.target.closest && ev.target.closest('.eclipse-list');
+        _pull = null;
+        if (!list || !list.page) return;
+        _touchedAt = performance.now();
+        const y = ev.touches[0].clientY;
+        if (ev.touches.length === 1) _pull = { list, top: list.scrollTop, y, lastY: y };
+      },
+      passive
+    );
+    document.addEventListener('touchmove', (ev) => _pull && (_pull.lastY = ev.touches[0].clientY), passive);
+    for (const type of ['touchend', 'touchcancel']) {
+      document.addEventListener(
+        type,
+        () => {
+          const p = _pull;
+          _pull = null;
+          if (!p) return;
+          _touchedAt = performance.now();
+
+          // A drag that moved the phone sheet, or the list itself, is no pull.
+          if (document.documentElement.classList.contains('sheet-drag') || p.list.scrollTop !== p.top) return;
+          const later = p.lastY < p.y;
+          const left = later ? p.list.scrollHeight - p.list.clientHeight - p.list.scrollTop : p.list.scrollTop;
+          if (Math.abs(p.lastY - p.y) >= PULL && left <= 1) p.list.page(later);
+        },
+        passive
+      );
+    }
+    document.addEventListener(
+      'scroll',
+      (ev) => {
+        const list = ev.target;
+        if (!list.page) return;
+        const was = _lastScroll.get(list) || { top: 0, height: 0 };
+        _lastScroll.set(list, { top: list.scrollTop, height: list.clientHeight });
+
+        // The phone sheet changing height shifts the list as well.
+        if (list.clientHeight !== was.height || (typeof Sheet !== 'undefined' && Sheet.isDown())) return;
+        if (performance.now() - _touchedAt > 2000) return;
+        const later = list.scrollTop >= was.top;
+        const left = later ? list.scrollHeight - list.clientHeight - list.scrollTop : list.scrollTop;
+        if (left <= PAGE_EDGE) list.page(later);
+      },
+      passive
+    );
+  }
+  _wireTouchPaging();
+
+  // ---- Visible From The Place ----
+
+  const HERE_DARK_ALT = -6; // Sun altitude that ends civil twilight
+  const HERE_STEP_MS = 20 * 60000;
+
+  function _herePlace() {
+    const p = window.currentObserverLatLng;
+    return p ? `${p.lat.toFixed(3)},${p.lng.toFixed(3)}` : '';
+  }
+
+  // Follows the observer: a dragged pin settles first, then the armed lists are narrowed anew.
+  function _syncHere() {
+    if (_herePlace() === _herePlaced) return;
+    _herePlaced = _herePlace();
+    clearTimeout(_hereTimer);
+    _hereTimer = setTimeout(() => {
+      document.querySelectorAll('.list-here-btn').forEach((b) => (b.hidden = !_herePlaced));
+      if (_tracked && _tracked.listEl.isConnected) _tracked.applyHere();
+    }, 300);
+  }
+
+  const hereBtnHtml = (on, tipKey) =>
+    `<button class="list-here-btn" aria-pressed="${on}"${_herePlace() ? '' : ' hidden'}${tipKey ? _glossTip(_t(tipKey)) : ''}>${_t('list.filter.here')}</button>`;
+
+  // Which eclipses can be seen from the place, by the tests of the right panel's eclipse section.
+  // The catalog is walked once per place, in slices; `map` is the last complete walk.
+  let _eclSeen = { place: '', map: null };
+  let _eclScan = '';
+  let _eclScanDone = null;
+
+  const _eclKey = (e) => e._kind + '-' + e.date;
+  const _eclHereActive = () => _eclHere && !!_herePlace() && !!_eclSeen.map;
+  const _eclUnseen = (e) => _eclHereActive() && !_eclSeen.map.get(_eclKey(e));
+
+  function _scanEclipses(done) {
+    const place = _herePlace();
+    if (!place) return;
+    if (place === _eclSeen.place) return done();
+
+    // A list rebuilt while the walk runs takes over the report at its end.
+    _eclScanDone = done;
+    if (place === _eclScan) return;
+    _eclScan = place;
+    const { lat, lng } = window.currentObserverLatLng;
+    const events = Eclipse.getAllSorted();
+    const map = new Map();
+    let i = 0;
+    const slice = () => {
+      if (_eclScan !== place) return;
+      const t0 = performance.now();
+      while (i < events.length && performance.now() - t0 < 15) {
+        const e = events[i++];
+        const seen = e._kind === 'solar' ? Eclipse.classifySolar(e, lat, lng).visible : _lunarSeen(e, lat, lng);
+        map.set(_eclKey(e), seen);
+      }
+      if (i < events.length) return void setTimeout(slice, 0);
+      _eclSeen = { place, map };
+      _eclScan = '';
+      _eclScanDone();
+    };
+    setTimeout(slice, 0);
+  }
+
+  // Altitude in degrees of a catalog body as a function of time, apparent for the observer;
+  // null while its data is still loading.
+  function _altitudeFn(id, ms, lat, lng) {
+    const body = Astronomy.Body[id.charAt(0).toUpperCase() + id.slice(1)];
+    if (body) return (t) => bodyHorizontal(body, new Date(t), lat, lng).alt;
+
+    // A comet or asteroid barely moves against the stars in one night, so its sub-point at the
+    // event is carried round with the sky.
+    const sp = Planets.getSearchLatLng(id, new Date(ms));
+    if (!sp) return id.startsWith('comet:') ? () => -90 : null;
+    const rad = Math.PI / 180;
+    return (t) => {
+      const hourAngle = (lng - sp.lng + (360.98564736629 * (t - ms)) / DAY_MS) * rad;
+      const sinAlt =
+        Math.sin(lat * rad) * Math.sin(sp.lat * rad) +
+        Math.cos(lat * rad) * Math.cos(sp.lat * rad) * Math.cos(hourAngle);
+      const alt = Math.asin(sinAlt) / rad;
+      return alt + Astronomy.Refraction('normal', alt);
+    };
+  }
+
+  // Whether a planetary event can be watched from the place: every body taking part stands above
+  // the horizon at one same moment of the observer's night around the event, with the Sun below
+  // civil twilight. A star in an appulse sits beside its planet and needs no test of its own.
+  function _pevSeenTest(lat, lng) {
+    const seen = new Map();
+    const nights = new Map();
+    const lagMs = (lng / 360) * DAY_MS;
+
+    function darkTimes(night) {
+      let times = nights.get(night);
+      if (times) return times;
+      times = [];
+      const noon = (night + 0.5) * DAY_MS - lagMs;
+      for (let t = noon; t <= noon + DAY_MS; t += HERE_STEP_MS)
+        if (bodyHorizontal(Astronomy.Body.Sun, new Date(t), lat, lng).alt < HERE_DARK_ALT) times.push(t);
+      nights.set(night, times);
+      return times;
+    }
+
+    return (e) => {
+      let hit = seen.get(e);
+      if (hit !== undefined) return hit;
+      const times = darkTimes(Math.floor((e._timeMs + lagMs) / DAY_MS - 0.5));
+      const alts = e.bodies.filter((b) => !b.startsWith('star:')).map((b) => _altitudeFn(b, e._timeMs, lat, lng));
+      if (alts.includes(null)) return null;
+      hit = times.some((t) => alts.every((alt) => alt(t) > 0));
+      seen.set(e, hit);
+      return hit;
+    };
+  }
+
+  let _pevTest = { place: '', fn: null };
+
+  function _pevSlowFilter() {
+    const place = _herePlace();
+    if (!_pevHere || !place) return null;
+    if (_pevTest.place !== place) {
+      const { lat, lng } = window.currentObserverLatLng;
+      _pevTest = { place, fn: _pevSeenTest(lat, lng) };
+    }
+    return _pevTest.fn;
+  }
+
   // ---- Eclipse List and Detail ----
 
   let _expandedCard = null;
@@ -1577,6 +1977,7 @@ const Sidebar = (() => {
     }
     _expandedCard.removeAttribute('data-active');
     _expandedCard.removeAttribute('data-expanded');
+    _expandedCard.querySelector('.ec-header').setAttribute('aria-expanded', 'false');
     if (runOnBack && _expandedOnBack) _expandedOnBack();
     _expandedCard = null;
     _expandedOnBack = null;
@@ -1585,11 +1986,21 @@ const Sidebar = (() => {
     _eclipseDetailType = null;
   }
 
-  const _fmtTime = (iso) => {
+  // A time in the expanded card. Against a reference day the date is written only where it
+  // differs from it; without one the full date and time are.
+  const _fmtCardTime = (iso, dayRef) => {
     if (!iso) return '—';
     const d = new Date(iso);
     if (isNaN(d.getTime())) return '—';
-    return TimeState.formatISO(d);
+    const full = TimeState.formatISO(d);
+    if (!dayRef) return full;
+    if (full.slice(0, 10) === dayRef) return full.slice(11);
+    const day = new Intl.DateTimeFormat(I18n.getLocale(), {
+      month: 'short',
+      day: 'numeric',
+      timeZone: TimeState.timezone,
+    }).format(d);
+    return `<span class="et-day">${day}</span> ${full.slice(11)}`;
   };
 
   const _fmtDur = (sec) => {
@@ -1604,21 +2015,28 @@ const Sidebar = (() => {
     return m + 'm ' + (r < 10 ? '0' : '') + r + 's';
   };
 
-  function _renderInlineDetail(card, { descLine, metaLine, times, durLine }, onBack) {
+  function _renderInlineDetail(card, { descLine, coordLine, metaLine, times, durLine, dayRef }, onBack) {
     _expandedCard = card;
     _expandedOnBack = onBack;
     card.setAttribute('data-expanded', 'true');
+    card.querySelector('.ec-header').setAttribute('aria-expanded', 'true');
     const detail = card.querySelector('.ec-detail');
     if (!detail) return;
     detail.innerHTML =
       (descLine ? `<div class="ec-desc-line">${descLine}</div>` : '') +
+      (coordLine ? `<div class="ec-meta-line">${coordLine}</div>` : '') +
       (metaLine ? `<div class="ec-meta-line">${metaLine}</div>` : '') +
       (times.length
         ? `<table class="ec-detail-times">` +
           times
             .map((r) => {
               const desc = r.key ? r.label.replace(new RegExp(`^${r.key}\\s*`), '') : r.label;
-              return `<tr class="et-clickable" data-time="${r.val}"><td class="et-key">${r.key || ''}</td><td class="et-desc"${r.slug ? _glossAttr(r.slug) : ''}>${desc}</td><td class="et-val">${_fmtTime(r.val)}</td></tr>`;
+              // A time with no contact name or description takes the whole row.
+              const names =
+                r.key || desc
+                  ? `<td class="et-key">${r.key || ''}</td><td class="et-desc"${r.slug ? _glossAttr(r.slug) : ''}>${desc}</td>`
+                  : '';
+              return `<tr class="et-clickable" data-time="${r.val}">${names}<td class="et-val"${names ? '' : ' colspan="3"'}>${_fmtCardTime(r.val, dayRef)}</td></tr>`;
             })
             .join('') +
           `</table>`
@@ -1634,8 +2052,31 @@ const Sidebar = (() => {
     requestAnimationFrame(() => card.scrollIntoView({ block: 'nearest', behavior: 'smooth' }));
   }
 
+  // An eclipse opened from elsewhere may be one the "visible here" switch hides; the switch goes
+  // off so that its card exists.
+  function _reveal(event) {
+    if (!_eclUnseen(event)) return;
+    _eclHere = false;
+    const btn = document.querySelector('.eclipse-filter-row .list-here-btn');
+    if (btn) btn.setAttribute('aria-pressed', 'false');
+    _eclipseListCtrl.recenter();
+    _origShowEclipseList(_eclipseListCtrl, _eclipseListOnSelect);
+
+    // The rebuild may have reopened a card; the mark moves to this event's.
+    collapseExpandedCard(false);
+    const listEl = document.getElementById('eclipse-list-cards');
+    if (!listEl) return;
+    listEl.querySelectorAll('.eclipse-card[data-active]').forEach((c) => c.removeAttribute('data-active'));
+    const card = listEl.querySelector(`[data-key="${event._kind}-${event.date}"]`);
+    if (card) {
+      card.setAttribute('data-active', 'true');
+      card.scrollIntoView({ block: 'center' });
+    }
+  }
+
   function showEclipse(event, onBack) {
     collapseExpandedCard(false);
+    _reveal(event);
     const card = document.querySelector('#eclipse-list-cards .eclipse-card[data-active]');
     if (!card) return;
 
@@ -1654,10 +2095,8 @@ const Sidebar = (() => {
       `<span${_glossAttr('obscuration')}>${_t('eclipse.obscuration')}</span> ${(event.obscuration * 100).toFixed(1)} %`
     );
 
-    // solar.json's top-level `gamma` is always the positive |γ| for partial eclipses; the signed
-    // value (north +, south −) is in peak.gamma. Prefer it.
-    const solarGamma =
-      event.peak && event.peak.gamma != null && isFinite(event.peak.gamma) ? event.peak.gamma : event.gamma;
+    // Signed: north of the Earth's centre positive, south negative.
+    const solarGamma = event.peak && event.peak.gamma;
     if (solarGamma != null && isFinite(solarGamma))
       metaParts.push(`<span${_glossAttr('gamma')}>γ</span> ${_signed(solarGamma, 3)}`);
     const metaLine = metaParts.join(' · ');
@@ -1678,11 +2117,13 @@ const Sidebar = (() => {
       { key: 'P4', label: _t('eclipse.contact.p4'), val: event.p4, slug: 'contact_exterior' },
     ].filter((r) => r.val);
 
-    _renderInlineDetail(card, { metaLine, times, durLine }, onBack);
+    const coordLine = _eclCoordLine(event);
+    _renderInlineDetail(card, { coordLine, metaLine, times, durLine, dayRef: eclipseLocalDate(event) }, onBack);
   }
 
   function showLunarEclipse(event, onBack) {
     collapseExpandedCard(false);
+    _reveal(event);
     const card = document.querySelector('#eclipse-list-cards .eclipse-card[data-active]');
     if (!card) return;
     const t = event.times || {};
@@ -1729,7 +2170,8 @@ const Sidebar = (() => {
       { key: 'P4', label: _t('eclipse.lunar.contact.p4'), val: t.p4, slug: 'penumbral_contact' },
     ].filter((r) => r.val);
 
-    _renderInlineDetail(card, { metaLine, times: rows, durLine }, onBack);
+    const coordLine = _eclCoordLine(event);
+    _renderInlineDetail(card, { coordLine, metaLine, times: rows, durLine, dayRef: eclipseLocalDate(event) }, onBack);
   }
 
   let _eclipseFilter = 'solar';
@@ -1777,6 +2219,7 @@ const Sidebar = (() => {
             <button class="eclipse-filter-btn" data-filter="solar" aria-pressed="${_eclipseFilter === 'solar'}">${_t('eclipse.filter.solar')}</button>
             <button class="eclipse-filter-btn" data-filter="lunar" aria-pressed="${_eclipseFilter === 'lunar'}">${_t('eclipse.filter.lunar')}</button>
             <button class="eclipse-subfilter-btn" data-sub="central" aria-pressed="false" hidden></button>
+            ${hereBtnHtml(_eclHere)}
           </div>
           ${loadMoreBtnHtml('earlier')}
           <div class="eclipse-list" id="eclipse-list-cards"></div>
@@ -1797,41 +2240,10 @@ const Sidebar = (() => {
     // (it honours manualOverride). Opening here would force it open on every re-render and,
     // on mobile, evict the right panel.
     function cardHtmlFor(e, i) {
+      if (_eclUnseen(e)) return '';
       const isSolar = e._kind === 'solar';
       const peakTime = isSolar ? e.peak.time : e.times.peak;
-      const kindKey = (e.kind || '').toLowerCase();
-      const kindLabel = isSolar
-        ? _t('eclipse.type.solar.' + kindKey) || e.kind
-        : _t('eclipse.type.lunar.' + kindKey) || e.kind;
-
-      // For lunar events, prefer the pre-baked subLunar point; fall back to
-      // an on-the-fly Astronomy Engine call if the data lacks it.
-      let lunarLoc = null;
-      if (!isSolar) {
-        if (e.subLunar && typeof e.subLunar.lat === 'number') {
-          lunarLoc = e.subLunar;
-        } else if (typeof Astronomy !== 'undefined' && Astronomy.Body && Astronomy.GeoVector) {
-          try {
-            const t = new Date(peakTime);
-            const v = Astronomy.GeoVector(Astronomy.Body.Moon, Astronomy.MakeTime(t), true);
-            const dist = Math.sqrt(v.x * v.x + v.y * v.y + v.z * v.z);
-            const dec = (Math.asin(v.z / dist) * 180) / Math.PI;
-            const ra = (Math.atan2(v.y, v.x) * 180) / Math.PI;
-
-            // GMST in degrees
-            const jd = t.getTime() / 86400000 + 2440587.5;
-            const gst = 280.46061837 + 360.98564736629 * (jd - 2451545.0);
-            let lng = ra - gst;
-
-            // gst grows unbounded with JD — wrap into [0,360) then to [-180,180]
-            lng = ((lng % 360) + 360) % 360;
-            if (lng > 180) lng -= 360;
-            lunarLoc = { lat: dec, lng };
-          } catch (_) {
-            lunarLoc = null;
-          }
-        }
-      }
+      const kindKey = Eclipse.typeKey(e);
       const magLabel = _t('eclipse.card.magnitude');
 
       // Solar magnitude is topocentric (the catalog value). Lunar magnitude is geocentric,
@@ -1844,29 +2256,23 @@ const Sidebar = (() => {
       }
       const magStr = `<span${_glossAttr('ecl_magnitude')}>${magLabel}</span> ${magVal.toFixed(3)}`;
 
-      const pd = new Date(peakTime);
-      const loc = isSolar ? { lat: e.peak.lat, lng: e.peak.lng } : lunarLoc;
-      const coordStr = loc
-        ? `${Math.abs(loc.lat).toFixed(1)}° ${loc.lat >= 0 ? 'N' : 'S'} ` +
-          `${Math.abs(loc.lng).toFixed(1)}° ${loc.lng >= 0 ? 'E' : 'W'}`
-        : '';
-      const row2 = coordStr;
-      const row3 = `<span class="ec-kind">${kindLabel}</span> · ${magStr}`;
+      const when = TimeState.formatISO(new Date(peakTime)).slice(0, 16);
+      const kindGloss = e.nonCentral ? _glossAttr('noncentral_eclipse') : '';
+      const name = `<span class="ec-kind"${kindGloss}>${_eclName(e)}</span>`;
       const glyphSvg =
         typeof EclipseGlyph !== 'undefined'
           ? EclipseGlyph.render(e, { size: 42, idPrefix: `eg-${e._kind}-${e.date}` })
           : '';
       return `
-        <div class="eclipse-card" data-idx="${i}" data-kind="${e._kind}" data-ecltype="${kindKey}">
-          <div class="ec-header">
+        <div class="eclipse-card" data-idx="${i}" data-key="${e._kind}-${e.date}" data-kind="${e._kind}" data-ecltype="${e.nonCentral ? 'noncentral' : kindKey}">
+          <div class="ec-header" role="button" tabindex="0" aria-expanded="false">
             <span class="ec-glyph">${glyphSvg}</span>
             <div class="ec-body">
               <div class="ec-row1">
-                <span class="ec-date">${TimeState.formatISO(pd)}</span>
+                <span class="ec-name">${name}</span>
                 <span class="ec-dt">${relativeTimeLabel(e._peakMs)}</span>
               </div>
-              <div class="ec-row2">${row2}</div>
-              <div class="ec-row3">${row3}</div>
+              <div class="ec-row2"><span class="ec-date">${when}</span> · ${magStr}</div>
             </div>
           </div>
           <div class="ec-detail" hidden></div>
@@ -1882,7 +2288,8 @@ const Sidebar = (() => {
 
     // Paging must trim to FILTER_MAX_WINDOW while a filter is armed, not the 60-event
     // unfiltered cap, or each page collapses the window and empties the panel.
-    const effMax = () => (_eclipseFilter !== 'all' || _eclipseCentralOnly ? FILTER_MAX_WINDOW : controller.maxWindow());
+    const narrowed = () => _eclipseFilter !== 'all' || _eclipseCentralOnly;
+    const effMax = () => (_eclHereActive() ? Infinity : narrowed() ? FILTER_MAX_WINDOW : controller.maxWindow());
 
     // Trim after expanding the window; return the number trimmed so scroll indices can be
     // corrected.
@@ -1918,57 +2325,13 @@ const Sidebar = (() => {
       renderCards({ scrollTo: { type: 'index', index: prevLen - trimmed } });
     };
 
-    // Wheel-to-edge auto-load: detects continued scroll intent at list boundaries.
-    // Uses 'wheel' (not 'scroll') because scroll events stop firing at boundary —
-    // wheel fires regardless, letting us detect "keep scrolling" intent.
-    let _autoLoadCooldown = false;
-    const AUTO_LOAD_COOLDOWN_MS = 400;
-
-    listEl.addEventListener(
-      'wheel',
-      (e) => {
-        if (_autoLoadCooldown) return;
-
-        const atTop = listEl.scrollTop <= 1;
-        const atBottom = listEl.scrollHeight - listEl.scrollTop - listEl.clientHeight <= 1;
-
-        if (e.deltaY < 0 && atTop && controller.canLoadEarlier()) {
-          e.preventDefault();
-          _autoLoadCooldown = true;
-          const prevLen = controller.events().length;
-          controller.loadEarlier();
-          const added = controller.events().length - prevLen;
-          _maybeTrimLater();
-          renderCards({
-            scrollTo: { type: 'preserveAfterPrepend', added: added },
-            newRange: { from: 0, to: added },
-          });
-          earlierBtn.classList.add('eclipse-load-flash');
-          setTimeout(() => {
-            earlierBtn.classList.remove('eclipse-load-flash');
-            _autoLoadCooldown = false;
-          }, AUTO_LOAD_COOLDOWN_MS);
-        } else if (e.deltaY > 0 && atBottom && controller.canLoadLater()) {
-          e.preventDefault();
-          _autoLoadCooldown = true;
-          const savedScrollTop = listEl.scrollTop;
-          const prevLen = controller.events().length;
-          controller.loadLater();
-          const added = controller.events().length - prevLen;
-          const trimmed = _maybeTrimEarlier();
-          renderCards({
-            scrollTo: { type: 'restore', scrollTop: savedScrollTop },
-            newRange: { from: prevLen - trimmed, to: prevLen - trimmed + added },
-          });
-          laterBtn.classList.add('eclipse-load-flash');
-          setTimeout(() => {
-            laterBtn.classList.remove('eclipse-load-flash');
-            _autoLoadCooldown = false;
-          }, AUTO_LOAD_COOLDOWN_MS);
-        }
-      },
-      { passive: false }
-    );
+    _wirePaging(listEl, controller, {
+      earlierBtn,
+      laterBtn,
+      renderCards,
+      trimEarlier: _maybeTrimEarlier,
+      trimLater: _maybeTrimLater,
+    });
 
     // Filters apply through CSS (data-filter / data-central on the list container), so toggling
     // never rebuilds the DOM; it only re-centres the cursor. This mirrors the CSS rules so the
@@ -1977,7 +2340,7 @@ const Sidebar = (() => {
       if (_eclipseFilter !== 'all' && node.dataset.kind !== _eclipseFilter) return false;
       if (!_eclipseCentralOnly) return true;
       const t = node.dataset.ecltype;
-      if (_eclipseFilter === 'solar') return t !== 'partial';
+      if (_eclipseFilter === 'solar') return t !== 'partial' && t !== 'noncentral';
       if (_eclipseFilter === 'lunar') return t !== 'partial' && t !== 'penumbral';
       return true;
     };
@@ -2013,6 +2376,41 @@ const Sidebar = (() => {
       scrollToIdx(controller.cursorInWin(), 'center', true);
     }
 
+    // Sizes the window for the armed filters, re-rendering only when it changed.
+    function refit() {
+      const before = controller.windowSize();
+      if (_eclHereActive() || narrowed()) fillWindow();
+      else shrinkWindow(controller);
+      if (controller.windowSize() !== before) renderCards();
+      else positionCursor();
+    }
+
+    // Narrows the list to the eclipses seen from the place once the catalog has been walked, and
+    // widens it again when the switch or the place goes.
+    let hereApplied = _eclHereActive();
+    const hereBtn = content.querySelector('.eclipse-filter-row .list-here-btn');
+    function applyHere() {
+      const show = () => {
+        hereBtn.removeAttribute('aria-busy');
+        if (!listEl.isConnected) return;
+        const on = _eclHereActive();
+        if (!on && !hereApplied) return;
+        if (!on) controller.recenter();
+        fillWindow();
+        hereApplied = on;
+        renderCards();
+      };
+      if (!_eclHere || !_herePlace()) return show();
+      hereBtn.setAttribute('aria-busy', 'true');
+      Eclipse.ready(() => _scanEclipses(show));
+    }
+    hereBtn.onclick = () => {
+      _eclHere = !_eclHere;
+      hereBtn.setAttribute('aria-pressed', _eclHere);
+      applyHere();
+      if (typeof AppState !== 'undefined') AppState.touch();
+    };
+
     // Wire filter buttons — CSS-only show/hide, no re-render. Changing the
     // primary kind clears any armed central-only sub-filter (its meaning is
     // tied to the active kind) and re-syncs the contextual sub-seal.
@@ -2027,12 +2425,7 @@ const Sidebar = (() => {
         });
         listEl.dataset.filter = _eclipseFilter;
         updateEclipseSubSeal(content);
-        const before = controller.windowSize();
-        const active = _eclipseFilter !== 'all' || _eclipseCentralOnly;
-        if (active) autoFillWindow(controller, eclipseEventMatches, fillTarget(listEl), FILTER_MAX_WINDOW);
-        else shrinkWindow(controller);
-        if (controller.windowSize() !== before) renderCards();
-        else positionCursor();
+        refit();
         if (typeof AppState !== 'undefined') AppState.touch();
       };
     });
@@ -2047,12 +2440,7 @@ const Sidebar = (() => {
         if (_eclipseCentralOnly) listEl.dataset.central = '1';
         else delete listEl.dataset.central;
         subBtn.setAttribute('aria-pressed', _eclipseCentralOnly);
-        const before = controller.windowSize();
-        const active = _eclipseFilter !== 'all' || _eclipseCentralOnly;
-        if (active) autoFillWindow(controller, eclipseEventMatches, fillTarget(listEl), FILTER_MAX_WINDOW);
-        else shrinkWindow(controller);
-        if (controller.windowSize() !== before) renderCards();
-        else positionCursor();
+        refit();
         if (typeof AppState !== 'undefined') AppState.touch();
       };
     }
@@ -2063,9 +2451,10 @@ const Sidebar = (() => {
     listEl.onclick = (ev) => {
       if (ev.target.closest('.ec-detail')) return;
       const card = ev.target.closest('.eclipse-card');
-      if (!card || !listEl.contains(card)) return;
+      if (!card || !listEl.contains(card) || _selectingIn(card)) return;
       if (card === _expandedCard) {
         collapseExpandedCard();
+        if (typeof Eclipse !== 'undefined') Eclipse.dismiss();
         return;
       }
       listEl.querySelectorAll('.eclipse-card[data-active]').forEach((c) => c.removeAttribute('data-active'));
@@ -2081,7 +2470,7 @@ const Sidebar = (() => {
       _expandedCard = null;
       _winEvents = controller.events();
       listEl.dataset.filter = _eclipseFilter;
-      listEl.innerHTML = _winEvents.map((e, i) => cardHtmlFor(e, i)).join('');
+      _keepCardFocus(listEl, () => (listEl.innerHTML = _winEvents.map((e, i) => cardHtmlFor(e, i)).join('')));
 
       earlierBtn.disabled = !controller.canLoadEarlier();
       laterBtn.disabled = !controller.canLoadLater();
@@ -2120,14 +2509,20 @@ const Sidebar = (() => {
 
     // Fill the window for the armed filter, as a click on it would. The default ±10-event window
     // is drawn from all events, so under a filter it can hold almost no matching cards.
+    // With the "visible here" switch on the window takes the whole catalog, as cards are built
+    // only for the few eclipses that pass.
     function fillWindow() {
-      if (_eclipseFilter !== 'all' || _eclipseCentralOnly)
-        autoFillWindow(controller, eclipseEventMatches, fillTarget(listEl), FILTER_MAX_WINDOW);
+      if (_eclHereActive()) {
+        controller.loadEarlier(Infinity);
+        controller.loadLater(Infinity);
+      } else if (narrowed()) autoFillWindow(controller, eclipseEventMatches, fillTarget(listEl), FILTER_MAX_WINDOW);
     }
 
+    _wireCardKeys(listEl);
     fillWindow();
     renderCards();
-    _trackList({ listEl, controller, nodeAt, fillWindow, renderCards, msAt: (i) => _winEvents[i]._peakMs });
+    _trackList({ listEl, controller, nodeAt, fillWindow, renderCards, applyHere, msAt: (i) => _winEvents[i]._peakMs });
+    applyHere();
   }
 
   // ---- Planetary Events List ----
@@ -2219,10 +2614,9 @@ const Sidebar = (() => {
       return _t('pev.star.' + s) || s.charAt(0).toUpperCase() + s.slice(1);
     }
 
-    // Comet labels are proper names baked into the catalog (PlanetEvents.cometName),
-    // not translated strings; before load / for an unknown id, show the bare id.
+    // Before the roster loads, or for an unknown id, show the bare id.
     if (id.indexOf('comet:') === 0) {
-      return (typeof PlanetEvents !== 'undefined' && PlanetEvents.cometName(id)) || id.slice(6).toUpperCase();
+      return (typeof Comet !== 'undefined' && Comet.displayName(id)) || id.slice(6).toUpperCase();
     }
     return _t('pev.body.' + id) || id;
   }
@@ -2354,34 +2748,31 @@ const Sidebar = (() => {
         : _t('eclipse.time.years_' + suffix, { n: (absDays / 365).toFixed(1) });
   }
 
+  // The figures of an event. A card shows the first beside its time: the separation of a pair,
+  // the elongation at a greatest elongation, else the magnitude. The rest go into the expanded card.
+  function pevFigures(e) {
+    const out = [];
+    if (e.sep != null)
+      out.push(`<span${_glossAttr('pev_separation')}>${_t('pev.card.separation')}</span> ${_fmtSep(e.sep)}`);
+    else if (e.type === 'greatest_elongation')
+      out.push(`<span${_glossAttr('pev_elongation')}>${_t('pev.card.elongation')}</span> ${e.elong.toFixed(1)}°`);
+    if (e.mag != null)
+      out.push(`<span${_glossAttr('magnitude')}>${_t('pev.card.magnitude')}</span> ${_signed(e.mag, 1)}`);
+    return out;
+  }
+
   function planetCardHtml(e, i) {
     const dt = relativeTimeLabel(e._timeMs);
-    const pd = new Date(e.time);
-    const localDate = TimeState.formatISO(pd).slice(0, 10);
-    const hhmm = TimeState.formatTime(pd, true);
-    const extras = [];
-    if (e.con) {
-      let con = e.con;
-      if (I18n.isZhOrJa()) {
-        const full = _t('constellation.' + e.con);
-        if (full && full.indexOf('constellation.') !== 0) con = full;
-      }
-      extras.push(`<span${_glossAttr('pev_constellation')}>${_t('pev.card.in_constellation', { con })}</span>`);
-    }
-    if (e.sep != null)
-      extras.push(`<span${_glossAttr('pev_separation')}>${_t('pev.card.separation')}</span> ${_fmtSep(e.sep)}`);
-    else if (e.type === 'greatest_elongation')
-      extras.push(`<span${_glossAttr('pev_elongation')}>${_t('pev.card.elongation')}</span> ${e.elong.toFixed(1)}°`);
-    if (e.mag != null)
-      extras.push(`<span${_glossAttr('magnitude')}>${_t('pev.card.magnitude')}</span> ${_signed(e.mag, 1)}`);
+    const when = TimeState.formatISO(new Date(e.time)).slice(0, 16);
+    const bodies = e.bodies.join(' ');
+    const figure = pevFigures(e)[0];
     return (
-      `<div class="eclipse-card pev-card" data-idx="${i}" data-type="${e.cat}" data-bodies="${e.bodies.join(' ')}">` +
-      `<div class="ec-header">` +
+      `<div class="eclipse-card pev-card" data-idx="${i}" data-key="${e.type} ${e.time} ${bodies}" data-type="${e.cat}" data-bodies="${bodies}">` +
+      `<div class="ec-header" role="button" tabindex="0" aria-expanded="false">` +
       `<span class="ec-glyph pev-glyph">${pevGlyphHtml(e)}</span>` +
       `<div class="ec-body">` +
-      `<div class="ec-row1"><span class="ec-date">${localDate} ${hhmm}</span><span class="ec-dt">${dt}</span></div>` +
-      `<div class="ec-row2 pev-phrase">${pevPhraseHtml(e)}</div>` +
-      `<div class="ec-row3">${extras.join(' · ')}</div>` +
+      `<div class="ec-row1"><span class="ec-name pev-phrase">${pevPhraseHtml(e)}</span><span class="ec-dt">${dt}</span></div>` +
+      `<div class="ec-row2"><span class="ec-date">${when}</span>${figure ? ' · ' + figure : ''}</div>` +
       `</div></div><div class="ec-detail" hidden></div></div>`
     );
   }
@@ -2389,13 +2780,14 @@ const Sidebar = (() => {
   function showPlanetEventDetail(e, card) {
     collapseExpandedCard(false);
     if (!card) return;
-    const meta = [];
-    if (e.type === 'greatest_elongation')
-      meta.push(`<span${_glossAttr('pev_elongation')}>${_t('pev.card.elongation')}</span> ${e.elong.toFixed(1)}°`);
+    const meta = pevFigures(e).slice(1);
+    if (e.con) {
+      const con = _t('constellation.' + e.con);
+      meta.unshift(`<span${_glossAttr('pev_constellation')}>${_t('pev.card.in_constellation', { con })}</span>`);
+    }
 
     // Description sentences use each body's full name, never the merged header's short form
-    // (月 = Moon). Constellation and separation are implied by the sentence, so the card's
-    // row3 extras are not repeated.
+    // (月 = Moon).
     let descLine;
     if (e.bodies.length === 1) {
       const params = { body: pevBodyName(e.bodies[0]) };
@@ -2414,7 +2806,8 @@ const Sidebar = (() => {
       });
     }
     descLine = _cjkLatinSpace(descLine);
-    _renderInlineDetail(card, { descLine, metaLine: meta.join(' · '), times: [], durLine: '' }, null);
+    const times = [{ label: '', val: e.time }];
+    _renderInlineDetail(card, { descLine, metaLine: meta.join(' · '), times, durLine: '' }, null);
   }
 
   // A filtered list may grow past the 60-event unfiltered cap.
@@ -2480,7 +2873,7 @@ const Sidebar = (() => {
     if (_eclipseFilter !== 'all' && e._kind !== _eclipseFilter) return false;
     if (!_eclipseCentralOnly) return true;
     const t = (e.kind || '').toLowerCase();
-    if (_eclipseFilter === 'solar') return t !== 'partial';
+    if (_eclipseFilter === 'solar') return t !== 'partial' && !e.nonCentral;
     if (_eclipseFilter === 'lunar') return t !== 'partial' && t !== 'penumbral';
     return true;
   }
@@ -2499,14 +2892,14 @@ const Sidebar = (() => {
               : b === 'comet'
                 ? _t('pev.filter.comet')
                 : pevBodyName(b);
-        return `<button class="pev-body-chip" data-body="${b}" aria-pressed="${_pevFilterBodies.has(b)}"${_glossTip(name)}>${sym}</button>`;
+        return `<button class="pev-body-chip" data-body="${b}" aria-pressed="${_pevFilterBodies.has(b)}" aria-label="${name}"${_glossTip(name)}>${sym}</button>`;
       }).join('');
       content.innerHTML = `
         <div id="sidebar-left-plist">
           <div class="eclipse-list-header">
             <h3>${_t('pev.list.title')}</h3>
           </div>
-          <div class="list-filter-row pev-filter-bodies">${bodyChips}</div>
+          <div class="list-filter-row pev-filter-bodies">${hereBtnHtml(_pevHere, 'list.filter.here.planets.tooltip')}${bodyChips}</div>
           ${loadMoreBtnHtml('earlier')}
           <div class="eclipse-list" id="planet-list-cards"></div>
           ${loadMoreBtnHtml('later')}
@@ -2721,7 +3114,7 @@ const Sidebar = (() => {
       opts = opts || { scrollTo: { type: 'cursor' } };
       _expandedCard = null;
       _winEvents = controller.events();
-      listEl.innerHTML = _winEvents.map((e, i) => planetCardHtml(e, i)).join('');
+      _keepCardFocus(listEl, () => (listEl.innerHTML = _winEvents.map((e, i) => planetCardHtml(e, i)).join('')));
       earlierBtn.disabled = !controller.canLoadEarlier();
       laterBtn.disabled = !controller.canLoadLater();
       const target = opts.scrollTo;
@@ -2751,39 +3144,13 @@ const Sidebar = (() => {
       renderCards({ scrollTo: { type: 'index', index: prevLen - trimmed } });
     };
 
-    let _cooldown = false;
-    listEl.addEventListener(
-      'wheel',
-      (e) => {
-        if (_cooldown) return;
-        const atTop = listEl.scrollTop <= 1;
-        const atBottom = listEl.scrollHeight - listEl.scrollTop - listEl.clientHeight <= 1;
-        if (e.deltaY < 0 && atTop && controller.canLoadEarlier()) {
-          e.preventDefault();
-          _cooldown = true;
-          const prevLen = controller.events().length;
-          controller.loadEarlier();
-          const added = controller.events().length - prevLen;
-          _maybeTrimLater();
-          renderCards({ scrollTo: { type: 'preserveAfterPrepend', added }, newRange: { from: 0, to: added } });
-          setTimeout(() => (_cooldown = false), 400);
-        } else if (e.deltaY > 0 && atBottom && controller.canLoadLater()) {
-          e.preventDefault();
-          _cooldown = true;
-          const savedScrollTop = listEl.scrollTop;
-          const prevLen = controller.events().length;
-          controller.loadLater();
-          const added = controller.events().length - prevLen;
-          const trimmed = _maybeTrimEarlier();
-          renderCards({
-            scrollTo: { type: 'restore', scrollTop: savedScrollTop },
-            newRange: { from: prevLen - trimmed, to: prevLen - trimmed + added },
-          });
-          setTimeout(() => (_cooldown = false), 400);
-        }
-      },
-      { passive: false }
-    );
+    _wirePaging(listEl, controller, {
+      earlierBtn,
+      laterBtn,
+      renderCards,
+      trimEarlier: _maybeTrimEarlier,
+      trimLater: _maybeTrimLater,
+    });
 
     // Body-chip filter (multi-select, non-exclusive — unlike the eclipse filter).
     content.querySelectorAll('.pev-body-chip').forEach((chip) => {
@@ -2804,7 +3171,7 @@ const Sidebar = (() => {
     listEl.onclick = (ev) => {
       if (ev.target.closest('.ec-detail')) return;
       const card = ev.target.closest('.pev-card');
-      if (!card || !listEl.contains(card)) return;
+      if (!card || !listEl.contains(card) || _selectingIn(card)) return;
       if (card === _expandedCard) {
         collapseExpandedCard();
         return;
@@ -2825,9 +3192,39 @@ const Sidebar = (() => {
     }
 
     if (_pevFilterBodies.size) controller.setFilter(pevEventMatches);
+
+    const hereBtn = content.querySelector('.pev-filter-bodies .list-here-btn');
+    function applyHere() {
+      const test = _pevSlowFilter();
+      controller.setSlowFilter(test);
+      if (test && !controller.cursorLoaded()) hereBtn.setAttribute('aria-busy', 'true');
+      else hereBtn.removeAttribute('aria-busy');
+      fillWindow();
+      renderCards();
+    }
+
+    controller.onProgress((ready) => {
+      if (!listEl.isConnected) return;
+      if (ready) {
+        hereBtn.removeAttribute('aria-busy');
+        fillWindow();
+        renderCards();
+      } else {
+        earlierBtn.disabled = !controller.canLoadEarlier();
+        laterBtn.disabled = !controller.canLoadLater();
+      }
+    });
+    hereBtn.onclick = () => {
+      _pevHere = !_pevHere;
+      hereBtn.setAttribute('aria-pressed', _pevHere);
+      applyHere();
+      if (typeof AppState !== 'undefined') AppState.touch();
+    };
+    _wireCardKeys(listEl);
     fillWindow();
     renderCards();
-    _trackList({ listEl, controller, nodeAt, fillWindow, renderCards, msAt: (i) => _winEvents[i]._timeMs });
+    _trackList({ listEl, controller, nodeAt, fillWindow, renderCards, applyHere, msAt: (i) => _winEvents[i]._timeMs });
+    if (_pevHere) applyHere();
   }
 
   // ---- Following the Clock ----
@@ -3138,6 +3535,9 @@ const Sidebar = (() => {
   }
 
   TimeState.onTzChange(function () {
+    // A zone picked by hand ends the local-time switch.
+    if (_localTime && _localTime.zone && TimeState.timezone !== _localTime.zone) _localTime = null;
+    refreshRight();
     if (_leftOwner()) {
       _renderLeftOwnerInPlace();
     }
@@ -3163,26 +3563,34 @@ const Sidebar = (() => {
     // solar with the sub-filter off, so that state is the omitted default.
     AppState.registerParam('ecl', {
       get: () =>
-        _eclipseFilter === 'solar' && !_eclipseCentralOnly ? null : _eclipseFilter + (_eclipseCentralOnly ? ',c' : ''),
+        _eclipseFilter === 'solar' && !_eclipseCentralOnly && !_eclHere
+          ? null
+          : _eclipseFilter + (_eclipseCentralOnly ? ',c' : '') + (_eclHere ? ',h' : ''),
       set: (v) => {
         const parts = String(v).split(',');
         if (parts[0] === 'solar' || parts[0] === 'lunar' || parts[0] === 'all') _eclipseFilter = parts[0];
 
         // 'all' hides the sub-seal entirely, so central-only cannot ride on it.
-        _eclipseCentralOnly = parts[1] === 'c' && _eclipseFilter !== 'all';
+        _eclipseCentralOnly = parts.includes('c') && _eclipseFilter !== 'all';
+        _eclHere = parts.includes('h');
       },
     });
 
     // Armed body chips of the Planets & Comets list, in chip order so the same
     // selection always serialises identically. Empty (show everything) is omitted.
     AppState.registerParam('pev', {
-      get: () => (_pevFilterBodies.size ? PEV_BODY_CHIPS.filter((b) => _pevFilterBodies.has(b)).join(',') : null),
+      get: () => {
+        const tokens = PEV_BODY_CHIPS.filter((b) => _pevFilterBodies.has(b));
+        if (_pevHere) tokens.push('here');
+        return tokens.join(',') || null;
+      },
       set: (v) => {
         _pevFilterBodies.clear();
         String(v)
           .split(',')
           .filter((b) => PEV_BODY_CHIPS.indexOf(b) !== -1)
           .forEach((b) => _pevFilterBodies.add(b));
+        _pevHere = String(v).split(',').includes('here');
       },
     });
 
@@ -3208,6 +3616,7 @@ const Sidebar = (() => {
       _lng = lng;
       _updateHandleVisibility();
       if (typeof Sheet !== 'undefined') Sheet.placed(lat, lng);
+      _applyLocalTime(lat, lng);
 
       // A pin that opens a card leaves a closed panel closed; the panel picks the location up
       // when it next opens.
@@ -3226,6 +3635,8 @@ const Sidebar = (() => {
       _lat = lat;
       _lng = lng;
       if (typeof Sheet !== 'undefined') Sheet.placed(lat, lng);
+      _applyLocalTime(lat, lng);
+      _syncHere();
       if (sidebarState.right.open) render(lat, lng, TimeState.current);
     },
 

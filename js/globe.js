@@ -46,13 +46,17 @@ const Globe = (() => {
   let _backdrop = null; // the sky behind the globe
   let _instruments = null; // hosts the lent pin and compass panes
   let _lineHost = null; // hosts the lent pane of the locked direction line
+  let _figures = null; // 2D canvas of the deep-sky symbols
   let _switch = null; // the button that changes views
+  let _baseList = null; // the basemap radios of the layer menu
   let _on = false;
   let _closing = false;
+  let _unavailable = false; // no WebGL 2 here
+  let _lost = false; // the context is gone for now
+  let _lostTimer = null;
 
   let _raf = null;
   let _dataDirty = true;
-  let _pollTimer = null;
   let _syncTimer = null;
   let _syncing = false;
 
@@ -140,11 +144,9 @@ const Globe = (() => {
     return gz - secZoom(latDeg);
   }
 
-  // Height of the time bar and, on a phone, of the sheet's grip above it.
   function railHeight() {
     const rail = document.getElementById('time-bar');
-    const tabs = typeof Sheet !== 'undefined' ? Sheet.peekHeight() : 0;
-    return (rail ? rail.offsetHeight : 0) + tabs;
+    return rail ? rail.offsetHeight : 0;
   }
 
   // Read on a resize only: once per frame it would force a layout. A cutout moves the toolbar down.
@@ -228,14 +230,15 @@ const Globe = (() => {
     return Math.atanh(Math.max(-MERC_SIN, Math.min(MERC_SIN, sinLat)));
   }
 
-  // Screen place, depth (z > 0 this side of the horizon) and opacity of a ground direction:
+  // Screen place, depth (z > 0 this side of the horizon), opacity and turn about the poles from the
+  // central meridian (radians, 0 on the plain sphere) of a ground direction:
   // Lagrange's conformal projection (fan 0 Mercator, fan 1 stereographic), laid on a sphere of
   // curvature bend. GLSL_PLACE MUST compute the same, and GLSL_GROUND the inverse.
   const SIN_POLE = 1 - 1e-7;
   function projectDir(d) {
     if (!cam.flat) {
       const v = apply(_view, d);
-      return { x: cam.cx + cam.R * v[0], y: cam.cy - cam.R * v[1], z: v[2], shown: 1 };
+      return { x: cam.cx + cam.R * v[0], y: cam.cy - cam.R * v[1], z: v[2], shown: 1, turn: 0 };
     }
     const eye = eyeOf();
     const turn = GeoUtils.normLng(Math.atan2(d[1], d[0]) * DEG - cam.lng) * RAD;
@@ -259,6 +262,7 @@ const Globe = (() => {
       y: cam.cy - k * y,
       z: 1 - (1 + cam.pull) * drop,
       shown: 1 - cam.cut * Lum.smoothstep(2.5, 3.05, Math.abs(turn)),
+      turn,
     };
   }
 
@@ -351,10 +355,10 @@ const Globe = (() => {
     return window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   }
 
-  function flyTo(goal) {
+  function flyTo(goal, ms = FLIGHT_MS) {
     _spin = null;
     _zoomGoal = null;
-    _flight = Object.assign(journey(goal), { t0: performance.now(), ms: reducedMotion() ? 0 : FLIGHT_MS });
+    _flight = Object.assign(journey(goal), { t0: performance.now(), ms: reducedMotion() ? 0 : ms });
     requestDraw();
   }
 
@@ -673,10 +677,36 @@ const Globe = (() => {
     uniform sampler2D uAurora, uForecast;
     uniform float uAuroraAlpha, uForecastAlpha;
     uniform vec4 uForecastBox; // west edge, width, north edge, height, in turns of longitude and latitude
+    uniform bool uSoftEdge; // the tiles leave the poles empty, and every texel with data has some alpha
     vec4 lay(vec4 under, vec4 top) { return top + under * (1.0 - top.a); }
+
+    // Share of the ground within 8 degrees of p that has data, from samples on a spiral. Level 0 is
+    // read throughout: derivatives are not available inside the loop.
+    float reach(vec3 p) {
+      vec3 e = normalize(cross(vec3(1.0, 0.0, 0.0), p)), f = cross(p, e);
+      float sum = 0.0;
+      for (int i = 0; i < 32; i++) {
+        float a = float(i) * 2.39996, r = 0.14 * sqrt((float(i) + 0.5) / 32.0);
+        vec3 q = normalize(p + r * (cos(a) * e + sin(a) * f));
+        float s = clamp(q.z, -0.99626, 0.99626);
+        vec2 m = vec2(atan(q.y, q.x) / TAU + 0.5, 0.5 - atanh(s) / TAU);
+        if (abs(q.z) > 0.9961) m.y = q.z > 0.0 ? 0.004 : 0.996;
+        vec4 t, col = vec4(0.0);
+        float ok = tileAt(uTileC, uMaskC, uWinC, m, vec2(0.0), vec2(0.0), t);
+        col = mix(col, t, ok);
+        ok = tileAt(uTileB, uMaskB, uWinB, m, vec2(0.0), vec2(0.0), t) * uWinShown.y;
+        col = mix(col, t, ok);
+        ok = tileAt(uTileA, uMaskA, uWinA, m, vec2(0.0), vec2(0.0), t) * uWinShown.x;
+        sum += step(0.002, mix(col, t, ok).a);
+      }
+      return sum / 32.0;
+    }
     void main() {
       vec3 p = ground();
       vec4 tiles = uTileAlpha > 0.0 ? tilesOver(vec4(0.0), p) * uTileAlpha : vec4(0.0);
+
+      // Fade towards the hole, so that it has no hard outline.
+      if (uSoftEdge && tiles.a > 0.0 && abs(p.z) > 0.85) tiles *= smoothstep(0.5, 1.0, reach(p));
       float lng = atan(p.y, p.x) / TAU;
       float colat = 0.25 - asin(clamp(p.z, -1.0, 1.0)) / TAU;
 
@@ -987,10 +1017,17 @@ const Globe = (() => {
     if (_gl) return true;
     const gl = _canvas.getContext('webgl2', { alpha: true, antialias: false });
     if (!gl) {
-      console.error('[globe] WebGL 2 unavailable');
+      markUnavailable();
       return false;
     }
     _gl = gl;
+    startPrograms();
+    _backdrop = GlobeBackdrop.mount(_root, () => requestDraw());
+    return true;
+  }
+
+  function startPrograms() {
+    const gl = _gl;
     for (const [name, main] of [
       ['ground', GLSL_TILES + FS_GROUND],
       ['overlay', GLSL_TILES + FS_OVERLAY],
@@ -1001,8 +1038,71 @@ const Globe = (() => {
     startProgram('line', VS_LINE, FS_LINE);
     startProgram('star', VS_STAR, FS_STAR);
     gl.enable(gl.BLEND);
-    _backdrop = GlobeBackdrop.mount(_root, () => requestDraw());
-    return true;
+  }
+
+  // Asks a throwaway canvas, so that a flat-map visit never holds a context for the globe.
+  function probeGL() {
+    if (_gl || _unavailable) return;
+    const gl = document.createElement('canvas').getContext('webgl2');
+    if (!gl) markUnavailable();
+    else gl.getExtension('WEBGL_lose_context')?.loseContext();
+  }
+
+  function markUnavailable() {
+    if (_unavailable) return;
+    console.warn('[globe] WebGL 2 unavailable');
+    _unavailable = true;
+    syncSwitch();
+  }
+
+  // Drops every handle into the lost context; the next frame builds them again.
+  function forgetGL() {
+    for (const st of [_tiles, _over]) dropStack(st);
+    for (const held of [_programs, _gridSets, _pictures]) for (const key of Object.keys(held)) delete held[key];
+    _compiling = [];
+    Object.assign(scene, {
+      skyLines: {},
+      starlight: null,
+      stars: null,
+      starCount: 0,
+      curves: [],
+      tracks: [],
+      trails: [],
+    });
+    scene.curvesKey = null;
+  }
+
+  // A lost context usually comes back within a moment. Meanwhile nothing is drawn; if it stays
+  // away, the flat map takes over and the next visit starts on a fresh canvas.
+  const RESTORE_WAIT_MS = 4000;
+
+  function onContextLost(e) {
+    e.preventDefault(); // without this the context is never restored
+    _lost = true;
+    cancelAnimationFrame(_raf);
+    _raf = null;
+    _lostTimer = setTimeout(abandonContext, RESTORE_WAIT_MS);
+  }
+
+  function onContextRestored() {
+    clearTimeout(_lostTimer);
+    _lost = false;
+    forgetGL();
+    startPrograms();
+    requestDraw(true);
+  }
+
+  function abandonContext() {
+    if (_on) finishHide();
+    _lost = false;
+    forgetGL();
+    _gl = null;
+    _backdrop.remove();
+    const fresh = _canvas.cloneNode();
+    _canvas.replaceWith(fresh);
+    _canvas = fresh;
+    wireCanvas();
+    syncSwitch();
   }
 
   // A stack holds one tiled layer: two 8×8 windows of tiles, addressed modulo 8 so a pan fetches
@@ -1172,7 +1272,8 @@ const Globe = (() => {
       if (labels) {
         const ctx = cv.getContext('2d');
         ctx.globalCompositeOperation = 'source-over';
-        ctx.globalAlpha = Math.max(0.15, Math.min(0.55, 0.15 + (q.z - 3) * 0.1));
+        // The flat map's ramp is too faint on a sphere, which draws the names smaller.
+        ctx.globalAlpha = Math.min(0.85, 0.7 + (q.z - 3) * 0.05);
         ctx.drawImage(tinted(labels, style.labelTint, q.w.px), 0, 0);
       }
       return cv;
@@ -1375,6 +1476,8 @@ const Globe = (() => {
     toEarth: IDENTITY, // J2000 → Earth-fixed
     dateToEarth: IDENTITY, // equator of date → Earth-fixed
     sky: null,
+    dsos: null,
+    asterisms: null,
     skyLines: {}, // 'iau' | 'cn' | 'bounds' → line set, built on first use
     starlight: null,
     pictures: {}, // aurora and cloud forecast: { picture, opacity, … } or null
@@ -1385,6 +1488,7 @@ const Globe = (() => {
     curves: [],
     curvesKey: null,
     tracks: [], // satellite ground tracks; spare line sets hold no segment
+    trails: [], // ribbons of the open body trajectories
     footprints: [],
     stars: null,
     starCount: 0,
@@ -1514,7 +1618,9 @@ const Globe = (() => {
   function buildCurves() {
     const event = typeof Eclipse !== 'undefined' ? Eclipse.selected() : null;
     const key = event
-      ? [event._kind, event.date, event.p1, event.contactCurves ? 1 : 0, I18n.dictVersion()].join('|')
+      ? [event._kind, event.date, event.p1, event.contactCurves ? 1 : 0, I18n.dictVersion(), Display.lineFactor()].join(
+          '|'
+        )
       : '';
     if (key === scene.curvesKey) return;
     scene.curvesKey = key;
@@ -1574,6 +1680,39 @@ const Globe = (() => {
         const body = { sat: s.id, lat: s.lat, lng: s.lng, zKey: -1, label: s.label, onClick: s.onClick };
         setMark(id, { dir: dirOf(s.lat, s.lng), html: s.html, z: 1001, reach: 9, body });
         _marks.get(id).el.firstElementChild.classList.toggle('sat-hover', s.hot);
+      }
+    });
+  }
+
+  // Ribbons and dated ticks of the open body trajectories. A tick stays where its date has no room.
+  function buildTrails() {
+    const list = typeof BodyTrajectory !== 'undefined' ? BodyTrajectory.globeShapes() : [];
+    while (scene.trails.length < list.length) scene.trails.push({ set: makeLineSet(), color: null });
+    scene.trails.forEach((slot, i) => {
+      const data = [];
+      if (list[i]) {
+        pushPath(
+          data,
+          list[i].band.map((p) => dirOf(p.lat, p.lng))
+        );
+        slot.color = list[i].color;
+      }
+      if (data.length || slot.set.count) fillLineSet(slot.set, data);
+    });
+
+    refreshMarks('trail:', () => {
+      for (const s of list) {
+        for (const t of s.ticks) {
+          setMark('trail:' + s.id + ':' + t.t, {
+            dir: dirOf(t.lat, t.lng),
+            tangent: dirOf(t.next.lat, t.next.lng),
+            html: '<div class="btraj-marker">' + t.html + '</div>',
+            prio: 90,
+            drop: TRAIL_DATE_DROP,
+            z: 3,
+            onClick: t.onClick,
+          });
+        }
       }
     });
   }
@@ -1711,6 +1850,7 @@ const Globe = (() => {
     onClick: null,
     body: null,
     reach: 0,
+    drop: 0, // the dated label hangs this far below a tick that shows with or without it
     inSky: false, // stands in the sky behind the globe, off the ground
   };
 
@@ -1726,6 +1866,7 @@ const Globe = (() => {
     if (m.html !== spec.html) {
       m.el.innerHTML = spec.html;
       m.w = 0;
+      m.nameW = 0;
     }
     Object.assign(m, MARK_DEFAULTS, spec, { seen: true });
     m.el.style.zIndex = String(m.z);
@@ -1826,10 +1967,56 @@ const Globe = (() => {
     }
   }
 
+  // Comets, asteroids and shower radiants with their own module's symbol, name and actions. The
+  // lower the order, the sooner a name claims its room and a click its symbol.
+  function markSmallBodies() {
+    const sources = [
+      [typeof Comet !== 'undefined' ? Comet : null, 40],
+      [typeof Asteroids !== 'undefined' ? Asteroids : null, 41],
+      [typeof Meteor !== 'undefined' ? Meteor : null, 42],
+    ];
+    for (const [source, order] of sources) {
+      if (source) for (const s of source.globeShapes(scene.date)) markSmallBody(s, order);
+    }
+  }
+
+  function markSmallBody(s, order) {
+    const dir = dirOf(s.lat, s.lng);
+    const place = 'position:absolute;left:' + -s.anchor[0] + 'px;top:' + -s.anchor[1] + 'px';
+    const symbol = '<div style="' + place + '">' + s.symbol + '</div>';
+    const body = {
+      lat: s.lat,
+      lng: s.lng,
+      zKey: order,
+      onClick: (ev) => s.onClick(ev.latlng),
+      onContextMenu: s.onContextMenu,
+    };
+    setMark('small:' + s.id, { dir, html: symbol, z: 100 - order, reach: s.reach, body });
+    if (s.label) {
+      const html = '<div class="globe-left ' + s.labelClass + '"><span>' + s.label + '</span></div>';
+
+      // Clear of the symbol's own box, which the collision pass has taken already.
+      const dx = Math.max(s.gap, Math.max(9, s.reach) + 2);
+      setMark('small:name-' + s.id, { dir, html, prio: order + 40, dx, left: true, night: true, z: 3 });
+    }
+
+    // A comet or asteroid is a body in space, so over the far side it glows behind the globe.
+    if (!s.glow) return;
+    const halo = bodyHalo(s.color, s.mag);
+    const name = s.label
+      ? '<div class="' + s.labelClass + ' globe-body-name" style="--gap:' + s.gap + 'px">' + s.label + '</div>'
+      : '';
+    const html = roundDiv(halo.glowR, 'background:' + halo.css) + symbol + name;
+    setMark('small:sky-' + s.id, { dir, html, z: 100 - order, reach: s.reach, body, inSky: true });
+  }
+
   function buildMarks() {
     refreshMarks('sky:', markSky);
     refreshMarks('grid:', markGrids);
     refreshMarks('body:', markBodies);
+    refreshMarks('small:', markSmallBodies);
+    refreshMarks('dso:', markDSOs);
+    refreshMarks('aster:', markAsterisms);
     refreshMarks('live:', () => {
       const seen = new Set();
       if (scene.shadow) for (const m of Eclipse.liveShadowMarkers()) addIconMark('live:', m, seen, 50);
@@ -1861,7 +2048,6 @@ const Globe = (() => {
   const SKY_SUN_R = 15;
   const SKY_SUN_GLOW_R = 120;
   const SKY_MOON_GLOW_R = 52;
-  const SKY_NAME_PX = 64; // room a name takes beside its body
   const SKY_SUN_GLOW =
     'radial-gradient(circle closest-side,rgba(255,240,208,.9) 12%,rgba(255,228,178,.5) 17%,rgba(255,216,158,.27) 26%,' +
     'rgba(250,200,136,.13) 42%,rgba(240,184,120,.045) 66%,rgba(240,184,120,0) 100%)';
@@ -1881,10 +2067,16 @@ const Globe = (() => {
       return { html: roundDiv(SKY_MOON_GLOW_R, 'background:' + glow) + diskDiv(look.disk), reach: look.disk.size / 2 };
     }
 
-    // White core in a halo of the body colour, both growing with brightness. The floor keeps Uranus
-    // and Neptune visible among the stars.
     const tint = Lum.BODY_COLORS[id.charAt(0).toUpperCase() + id.slice(1)].disk;
-    const power = Lum.smoothstep(-8, 5, -look.mag);
+    const { css, core, glowR } = bodyHalo(tint, look.mag);
+    const name = nameDiv(core * 2.3 + 5, look.name);
+    return { html: roundDiv(glowR, 'background:' + css) + name, reach: Math.max(6, core * 2) };
+  }
+
+  // White core in a halo of the body colour, both growing with brightness. The floor keeps Uranus
+  // and Neptune visible among the stars.
+  function bodyHalo(tint, mag) {
+    const power = Lum.smoothstep(-8, 5, -mag);
     const core = 1.6 + 2.6 * power;
     const glowR = 9 + 23 * power;
     const at = (r) => ' ' + ((100 * r) / glowR).toFixed(0) + '%';
@@ -1895,15 +2087,16 @@ const Globe = (() => {
       (',' + Lum._rgba(tint, 0.3) + at(core * 2.3)) +
       (',' + Lum._rgba(tint, 0.09) + at(core * 4)) +
       (',' + Lum._rgba(tint, 0) + ' 100%)');
-    const name = nameDiv(core * 2.3 + 5, look.name);
-    return { html: roundDiv(glowR, 'background:' + css) + name, reach: Math.max(6, core * 2) };
+    return { css, core, glowR };
   }
+
+  const TRAIL_DATE_DROP = 9; // px from a trajectory tick to the top of its date, as in the stylesheet
 
   function measure(m) {
     if (m.w) return;
     m.el.style.display = '';
     m.shown = true;
-    const box = m.el.firstElementChild;
+    const box = (m.drop && m.el.querySelector('.btraj-time')) || m.el.firstElementChild;
     m.w = box.offsetWidth;
     m.h = box.offsetHeight;
   }
@@ -1939,17 +2132,82 @@ const Globe = (() => {
 
     // Only a body whose centre is clear of the globe answers the pointer.
     m.at = ok && p.hidden < 0 ? p : null;
+    m.sky = ok ? p : null;
     if (!ok) return;
     m.el.style.transform = 'translate3d(' + p.x.toFixed(1) + 'px,' + p.y.toFixed(1) + 'px,0)';
     m.el.style.opacity = p.alpha.toFixed(2);
+  }
 
-    // The name turns left where the globe or the edge of the window would cut it off on the right,
-    // if there is room for it on the left.
-    const cut = (from, to) => {
-      const nearest = Lum.clamp(from, to, cam.cx);
-      return from < 0 || to > cam.W || Math.hypot(nearest - cam.cx, p.y - cam.cy) < cam.R;
+  // ---- Body Names ----
+
+  const overlaps = (a, b) => a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1];
+  const symbolBox = (p, r) => [p.x - r, p.y - r, p.x + r, p.y + r];
+  const offWindow = (b) => b[0] < 0 || b[1] < 0 || b[2] > cam.W || b[3] > cam.H;
+
+  // Writes a body's name on the first side of its symbol that is free and uncut: right, left, below,
+  // above. A body on screen with no free side inside the window goes without its name.
+  function placeName(m, p, r, own, taken, isCut) {
+    const name = m.el.querySelector('.globe-body-name');
+    if (!name) return;
+    if (!m.nameW) {
+      m.nameW = name.offsetWidth;
+      m.nameH = name.offsetHeight;
+    }
+    const w = m.nameW;
+    const h = m.nameH;
+    const gap = parseFloat(name.style.getPropertyValue('--gap')) || r;
+    // Below and above, a name slides inward rather than run past the side of the window.
+    const x = p.x >= 0 && p.x <= cam.W ? Lum.clamp(0, cam.W - w, p.x - w / 2) : p.x - w / 2;
+    const corners = [
+      [p.x + gap, p.y - 9],
+      [p.x - gap - w, p.y - 9],
+      [x, p.y + r],
+      [x, p.y - r - h],
+    ];
+    const free = corners
+      .map(([x, y]) => [x, y, x + w, y + h])
+      .filter((box) => !taken.some((t) => t !== own && overlaps(box, t)));
+    const onWindow = p.x >= 0 && p.x <= cam.W && p.y >= 0 && p.y <= cam.H;
+    const box = free.find((b) => !isCut(b)) || free.find((b) => !offWindow(b)) || (onWindow ? undefined : free[0]);
+    name.style.visibility = box ? '' : 'hidden';
+    if (!box) return;
+    name.style.left = (box[0] - p.x).toFixed(1) + 'px';
+    name.style.top = (box[1] - p.y).toFixed(1) + 'px';
+    taken.push(box);
+  }
+
+  // Names the bodies standing on the ground, the one drawn on top first.
+  function nameGroundBodies(list, taken) {
+    const named = [];
+    for (const m of list) {
+      if (!m.body || m.inSky) continue;
+      const p = projectDir(m.dir);
+      if (p.z <= 0 || p.shown <= 0 || offWindow(symbolBox(p, -40))) continue;
+      const r = Math.max(9, m.reach);
+      const own = symbolBox(p, r);
+
+      // A symbol without a name, such as the Sun's disc, still keeps other names off itself.
+      taken.push(own);
+      if (!m.el.querySelector('.globe-body-name')) continue;
+      m.el.style.display = '';
+      m.shown = true;
+      named.push({ m, p, r, own });
+    }
+    named.sort((a, b) => b.m.z - a.m.z);
+    for (const n of named) placeName(n.m, n.p, n.r, n.own, taken, offWindow);
+  }
+
+  // The sky behind the globe has its own room: a name there also stays clear of the globe.
+  function nameSkyBodies(list) {
+    const shown = list.filter((m) => m.inSky && m.sky).sort((a, b) => b.z - a.z);
+    const own = shown.map((m) => symbolBox(m.sky, m.reach));
+    const taken = own.slice();
+    const isCut = (b) => {
+      const x = Lum.clamp(b[0], b[2], cam.cx);
+      const y = Lum.clamp(b[1], b[3], cam.cy);
+      return offWindow(b) || Math.hypot(x - cam.cx, y - cam.cy) < cam.R;
     };
-    m.el.classList.toggle('is-named-left', cut(p.x, p.x + SKY_NAME_PX) && !cut(p.x - SKY_NAME_PX, p.x));
+    shown.forEach((m, i) => placeName(m, m.sky, m.reach, own[i], taken, isCut));
   }
 
   // Screen angle in degrees of a name written along a line, turned so that it reads upright.
@@ -1976,20 +2234,28 @@ const Globe = (() => {
     });
   }
 
+  // Returns the test for a direction standing in the daylight the veil whitens.
+  function daylight() {
+    const day = scene.veils && scene.veils.day;
+    if (!day) return () => false;
+    const sun = dirOf(day.lat, day.lng);
+    const min = Math.sin(day.bands[0].alt * RAD);
+    return (dir) => dir[0] * sun[0] + dir[1] * sun[1] + dir[2] * sun[2] >= min;
+  }
+
   function placeMarks() {
     const taken = [];
     const isFree = (b) => !taken.some((t) => b[0] < t[2] && b[2] > t[0] && b[1] < t[3] && b[3] > t[1]);
     const kept = typeof Observer !== 'undefined' ? Observer.footprint() : null;
     if (kept) taken.push([kept.x, kept.y, kept.x + kept.w, kept.y + kept.h]);
-    const day = scene.veils && scene.veils.day;
-    const sun = day ? dirOf(day.lat, day.lng) : null;
-    const sunMin = day ? Math.sin(day.bands[0].alt * RAD) : 0;
+    const isDay = daylight();
     const order = (m) => (m.prio == null ? -1 : m.prio);
     const list = Array.from(_marks.values()).sort((a, b) => order(a) - order(b));
 
     // Names are hidden while the ground flattens, or they would collide anew on every frame.
     const settled = Math.max(1 - Lum.smoothstep(0, 0.15, cam.flat), Lum.smoothstep(0.9, 1, cam.flat));
     const icons = list.filter((m) => m.body && !m.inSky).map((m) => ({ m, p: projectDir(m.dir) }));
+    nameGroundBodies(list, taken);
     for (const m of list) {
       if (m.inSky) {
         placeSkyMark(m);
@@ -1997,19 +2263,33 @@ const Globe = (() => {
       }
       let p = projectDir(m.dir);
       let slant = 0;
-      const text = m.prio != null;
+      const text = m.prio != null && !m.drop;
       let ok = text ? settled > 0 && p.z > LABEL_MIN_DEPTH : p.z > 0 && p.shown > 0;
       ok = ok && p.x > -80 && p.x < cam.W + 80 && p.y > -40 && p.y < cam.H + 40;
 
       // Deep-sky names wash out under the daylight veil, as on the flat map.
-      if (ok && m.night && sun) ok = m.dir[0] * sun[0] + m.dir[1] * sun[1] + m.dir[2] * sun[2] < sunMin;
+      if (ok && m.night) ok = !isDay(m.dir);
+      if (m.drop && ok) {
+        measure(m);
+        slant = slantOf(m, p);
+        const off = m.drop + m.h / 2;
+        const x = p.x - off * Math.sin(slant * RAD);
+        const boxes = nameBoxes(x, p.y + off * Math.cos(slant * RAD), m.w, m.h, slant);
+        const free = settled > 0 && p.z > LABEL_MIN_DEPTH && boxes.every(isFree);
+        if (free) taken.push(...boxes);
+        m.el.firstElementChild.classList.toggle('label-occluded', !free);
+      }
       if (ok && text) {
         measure(m);
 
         // A name along a line crosses to the other side of it when this side is taken.
         for (const spot of m.across ? [m, m.across] : [m]) {
           const at = projectDir(spot.dir);
-          const x = m.left ? at.x + m.dx + m.w / 2 : at.x;
+
+          // A name written beside its symbol changes sides where the window edge would cut it.
+          const flip = m.left && at.x + m.dx + m.w > cam.W && at.x - m.dx - m.w >= 0;
+          m.tx = m.left ? (flip ? -m.dx - m.w : m.dx) : 0;
+          const x = m.left ? at.x + m.tx + m.w / 2 : at.x;
           slant = slantOf(spot, at);
           const boxes = nameBoxes(x, at.y, m.w, m.h, slant);
           ok = at.z > LABEL_MIN_DEPTH && boxes.every(isFree);
@@ -2019,7 +2299,7 @@ const Globe = (() => {
           m.box = [x - m.w / 2 - 2, at.y - m.h / 2 - 1, x + m.w / 2 + 2, at.y + m.h / 2 + 1];
           break;
         }
-      } else if (ok && m.body) {
+      } else if (ok && m.body && !m.el.querySelector('.globe-body-name')) {
         const r = Math.max(9, m.reach);
         const wide = m.body.label ? 48 : 0;
 
@@ -2040,12 +2320,14 @@ const Globe = (() => {
       }
       m.at = ok ? p : null;
       if (!ok) continue;
-      let tf = 'translate3d(' + (p.x + (m.left ? m.dx : 0)).toFixed(1) + 'px,' + p.y.toFixed(1) + 'px,0)';
+      let tf =
+        'translate3d(' + (p.x + (m.left ? (text ? m.tx : m.dx) : 0)).toFixed(1) + 'px,' + p.y.toFixed(1) + 'px,0)';
       if (m.tangent) tf += ' rotate(' + slant.toFixed(1) + 'deg)';
       m.el.style.transform = tf;
       m.alpha = text ? settled * Lum.smoothstep(LABEL_MIN_DEPTH, 0.4, p.z) : p.shown;
       m.el.style.opacity = m.alpha.toFixed(2);
     }
+    nameSkyBodies(list);
   }
 
   // Container boxes of the names now shown, with their opacity; compass rays dim under them.
@@ -2105,6 +2387,227 @@ const Globe = (() => {
     _instruments.style.setProperty('--lettering', Lum.smoothstep(0.3, 0.5, depth).toFixed(2));
   }
 
+  // ---- Deep-Sky Symbols ----
+
+  // The flat map's glyphs on a canvas of their own, placed and sized by the globe's projection.
+  // What was drawn last is kept for the pointer.
+  let _figureHits = [];
+  const _dsoDirs = new WeakMap(); // object → J2000 direction
+  const DSO_REACH = 12;
+  const DSO_DAY_ALPHA = 0.4; // what the daylight veil leaves of a symbol on the flat map
+
+  function drawDSOs(ctx) {
+    const src = scene.dsos;
+    if (!src) return;
+    const isDay = daylight();
+
+    // Dark outline keeps pale glyphs readable over bright tiles.
+    ctx.shadowColor = 'rgba(0,0,0,0.9)';
+    ctx.shadowBlur = 2;
+    ctx.lineWidth = 1.3;
+    for (const d of src.list) {
+      let j2000 = _dsoDirs.get(d);
+      if (!j2000) _dsoDirs.set(d, (j2000 = dirOf(d.dec, d.ra * 15)));
+      const dir = apply(scene.toEarth, j2000);
+      const p = projectDir(dir);
+      if (p.z <= 0 || p.shown <= 0 || p.x < -40 || p.x > cam.W + 40 || p.y < -40 || p.y > cam.H + 40) continue;
+
+      // A point a small step north gives both the true size on screen and the way north lies.
+      const step = d.size > DsoRender.SCALE_MIN_ARCMIN ? d.size / 120 : 0.2;
+      const north = projectDir(apply(scene.toEarth, dirOf(d.dec + step, d.ra * 15)));
+      const opts = src.drawOpts(d, Math.hypot(north.x - p.x, north.y - p.y));
+      if (DsoRender.isGalaxy(d.type)) opts.rotDeg += Math.atan2(north.y - p.y, north.x - p.x) * DEG + 90;
+
+      const tint = DsoRender.color(d.type);
+      const alpha = p.shown * Lum.smoothstep(0, 0.12, p.z) * (isDay(dir) ? DSO_DAY_ALPHA : 1);
+      src.drawGlyph(ctx, d.type, p.x, p.y, opts, Lum._rgba(tint, alpha));
+      _figureHits.push({ dso: d, x: p.x, y: p.y, r: Math.max(opts.r, 7) });
+      const name = _marks.get('dso:' + d.id);
+      if (name) name.dx = opts.r + DsoRender.LABEL_GAP;
+    }
+    ctx.shadowBlur = 0;
+  }
+
+  // ---- Asterisms ----
+
+  // As on the flat map, a figure is drawn only while a pointer rests on it or after a tap.
+  const ASTER_STEPS = 24; // samples along one segment
+  const _asterOn = new Map(); // id → time revealed
+  let _asterHits = []; // the figures that fit the view, as screen geometry
+  let _asterHover = null;
+
+  function drawAsterisms(ctx) {
+    _asterHits = [];
+    const src = scene.asterisms;
+    if (!src) return;
+    const near = mapZoomOf(cam.gz, cam.lat) > 5;
+    ctx.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue('--asterism').trim();
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    for (const a of src.list) {
+      const dirs = a.stars.map((s) => apply(scene.toEarth, dirOf(s.dec, s.ra)));
+      const verts = dirs.map((dir, i) => ({ ...projectDir(dir), ring: a.stars[i].ring }));
+
+      // Close up, a figure counts only when the whole of it is on screen and large enough.
+      const xs = verts.map((v) => v.x);
+      const ys = verts.map((v) => v.y);
+      const left = Math.min(...xs);
+      const right = Math.max(...xs);
+      const top = Math.min(...ys);
+      const bottom = Math.max(...ys);
+      const whole =
+        verts.every((v) => v.z > 0) &&
+        left >= 0 &&
+        top >= 0 &&
+        right <= cam.W &&
+        bottom <= cam.H &&
+        Math.hypot(right - left, bottom - top) >= src.minSpanPx;
+      const fits = !near || whole;
+      const label = _marks.get('aster:' + a.id);
+      if (label) label.el.firstElementChild.classList.toggle('reveal', fits && _asterOn.has(a.id));
+      if (!fits) {
+        _asterOn.delete(a.id);
+        continue;
+      }
+
+      const paths = a.segments.map(([i, j]) => {
+        const pts = [];
+        for (let k = 0; k <= ASTER_STEPS; k++) {
+          const t = k / ASTER_STEPS;
+          const d = [0, 1, 2].map((n) => dirs[i][n] * (1 - t) + dirs[j][n] * t);
+          const len = Math.hypot(...d) || 1;
+          pts.push(projectDir([d[0] / len, d[1] / len, d[2] / len]));
+        }
+        return pts;
+      });
+      _asterHits.push({ id: a.id, paths, verts });
+      if (!_asterOn.has(a.id)) continue;
+
+      ctx.lineWidth = 1.5;
+      ctx.globalAlpha = 0.9;
+      ctx.setLineDash([10, 7]);
+      ctx.beginPath();
+      for (const pts of paths) {
+        pts.forEach((p, k) => {
+          if (p.z <= 0) return;
+          if (k && pts[k - 1].z > 0) ctx.lineTo(p.x, p.y);
+          else ctx.moveTo(p.x, p.y);
+        });
+      }
+      ctx.stroke();
+
+      ctx.lineWidth = 1;
+      ctx.globalAlpha = 0.55;
+      ctx.setLineDash([]);
+      for (const v of verts) {
+        if (v.z <= 0) continue;
+        ctx.beginPath();
+        ctx.arc(v.x, v.y, v.ring, 0, 2 * Math.PI);
+        ctx.stroke();
+      }
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  // Distance from a point to the segment between two projected samples.
+  function segmentDistance(p, a, b) {
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy || 1)));
+    return Math.hypot(p.x - a.x - t * dx, p.y - a.y - t * dy);
+  }
+
+  function asterismAt(p) {
+    const onLine = (pts) =>
+      pts.some(
+        (q, k) => k && q.z > 0 && pts[k - 1].z > 0 && segmentDistance(p, pts[k - 1], q) <= HitWidths.ASTERISM / 2
+      );
+    const hit = _asterHits.find(
+      (a) =>
+        a.verts.some((v) => v.z > 0 && Math.hypot(v.x - p.x, v.y - p.y) <= HitWidths.VERTEX) || a.paths.some(onLine)
+    );
+    return hit ? hit.id : null;
+  }
+
+  function revealAsterism(id, on) {
+    if (on) _asterOn.set(id, Date.now());
+    else _asterOn.delete(id);
+    requestDraw();
+  }
+
+  function hoverAsterism(id) {
+    if (id === _asterHover) return;
+    if (_asterHover) revealAsterism(_asterHover, false);
+    if (id) revealAsterism(id, true);
+    _asterHover = id;
+  }
+
+  // A tap also sends a pointer move just before it, so only a tap well after the reveal hides it.
+  function tapAsterism(p) {
+    const id = asterismAt(p);
+    if (id) revealAsterism(id, !_asterOn.has(id) || Date.now() - _asterOn.get(id) <= 600);
+  }
+
+  function markAsterisms() {
+    const src = scene.asterisms;
+    if (!src) return;
+    for (const a of src.list) {
+      setMark('aster:' + a.id, {
+        dir: apply(scene.toEarth, dirOf(a.centre.dec, a.centre.ra)),
+        html: '<div class="aster-label">' + a.text + '</div>',
+        night: true,
+        z: 2,
+      });
+    }
+  }
+
+  function drawFigures() {
+    const w = Math.round(cam.W * cam.dpr);
+    const h = Math.round(cam.H * cam.dpr);
+    if (_figures.width !== w || _figures.height !== h) {
+      _figures.width = w;
+      _figures.height = h;
+    }
+    const ctx = _figures.getContext('2d');
+    ctx.setTransform(cam.dpr, 0, 0, cam.dpr, 0, 0);
+    ctx.clearRect(0, 0, cam.W, cam.H);
+    _figureHits = [];
+    drawDSOs(ctx);
+    drawAsterisms(ctx);
+  }
+
+  // Nearest-to-the-catalogue-top object under a container point: ties go to the brightest.
+  function dsoAt(p) {
+    let best = null;
+    for (const hit of _figureHits) {
+      if (Math.hypot(hit.x - p.x, hit.y - p.y) > hit.r + DSO_REACH) continue;
+      if (!best || hit.dso.mag < best.dso.mag) best = hit;
+    }
+    return best;
+  }
+
+  function dsoEvent(hit, p, e) {
+    const g = unproject(hit.x, hit.y) || unproject(p.x, p.y);
+    return g && mapEvent(p, e, g.lat, g.lng);
+  }
+
+  function markDSOs() {
+    const src = scene.dsos;
+    if (!src) return;
+    for (const d of src.list) {
+      if (d.mag != null && d.mag > src.labelMagMax) continue;
+      setMark('dso:' + d.id, {
+        dir: apply(scene.toEarth, dirOf(d.dec, d.ra * 15)),
+        html: '<div class="globe-left dso-label"><span>' + src.label(d) + '</span></div>',
+        prio: 83 + (d.mag == null ? 20 : d.mag) / 100,
+        dx: DsoRender.GLYPH_R + DsoRender.LABEL_GAP,
+        left: true,
+        night: true,
+        z: 2,
+      });
+    }
+  }
+
   // ---- Frame ----
 
   function rebuildScene() {
@@ -2116,6 +2619,8 @@ const Globe = (() => {
     scene.toEarth = mul(scene.dateToEarth, j2000ToDate(frame));
     scene.gst = gst - frame.raShift;
     scene.sky = typeof Sky !== 'undefined' ? Sky.globeSource() : null;
+    scene.dsos = typeof Sky !== 'undefined' ? Sky.globeDSOs() : null;
+    scene.asterisms = typeof Asterism !== 'undefined' ? Asterism.globeFigures() : null;
     scene.pictures = _src.overlayPictures();
     scene.veils = _src.veils(date);
     scene.ranges = _src.ranges(date).slice(0, MAX_BODY_RANGES);
@@ -2124,6 +2629,7 @@ const Globe = (() => {
     buildCurves();
     buildStars();
     buildSatellites();
+    buildTrails();
     buildMarks();
   }
 
@@ -2231,6 +2737,7 @@ const Globe = (() => {
       bindStack(at, _over);
       gl.uniform1f(at.uTileAlpha, _over.src ? _over.src.opacity : 0);
       gl.uniform1i(at.uTilesOnTop, _over.src && _over.src.onTop ? 1 : 0);
+      gl.uniform1i(at.uSoftEdge, _over.src && _over.src.softEdge ? 1 : 0);
       bindTexture(6, at.uAurora, auroraTex);
       gl.uniform1f(at.uAuroraAlpha, aurora ? aurora.opacity : 0);
       bindTexture(7, at.uForecast, forecastTex);
@@ -2329,7 +2836,7 @@ const Globe = (() => {
 
   function requestDraw(dataChanged) {
     if (dataChanged) _dataDirty = true;
-    if (!_on || _raf != null) return;
+    if (!_on || _lost || _raf != null) return;
     _raf = requestAnimationFrame(frame);
   }
 
@@ -2344,6 +2851,7 @@ const Globe = (() => {
     } catch (err) {
       console.error('[globe]', err.message);
       finishHide();
+      markUnavailable();
       return;
     }
     updateCamera();
@@ -2378,6 +2886,12 @@ const Globe = (() => {
     drawShadow();
     for (const c of scene.curves) drawLines(c.set, IDENTITY, c.style);
     for (const t of scene.tracks) if (t.set.count) drawLines(t.set, IDENTITY, t.style);
+    for (const t of scene.trails) {
+      if (!t.set.count) continue;
+      drawLines(t.set, IDENTITY, { color: t.color, weight: 13, opacity: 0.09 });
+      drawLines(t.set, IDENTITY, { color: t.color, weight: 1.2, opacity: 0.7 });
+    }
+    drawFigures();
     placeMarks();
     placeInstruments();
     refreshPopups();
@@ -2395,7 +2909,8 @@ const Globe = (() => {
   // fade into each other. The flat map paints during a closing but not while the globe is on.
   function showCover() {
     const sky = cam.limb < Math.hypot(cam.W, cam.H) ? _cover : 0;
-    _canvas.style.opacity = _overlay.style.opacity = _skyBodies.style.opacity = _cover.toFixed(3);
+    _canvas.style.opacity = _figures.style.opacity = _cover.toFixed(3);
+    _overlay.style.opacity = _skyBodies.style.opacity = _cover.toFixed(3);
     _backdrop.style.opacity = sky.toFixed(3);
     _map.getContainer().classList.toggle('globe-on', _cover === 1 && !_closing);
   }
@@ -2632,7 +3147,7 @@ const Globe = (() => {
     _drag = null;
     if (!d) return;
     if (!d.moved) {
-      if (e.type === 'pointerup' && !d.onCompass) click(localPoint(e), e);
+      if (e.type === 'pointerup' && !d.onCompass && !Sheet.dismiss()) click(localPoint(e), e);
       return;
     }
     const still = performance.now() - d.t > 60;
@@ -2684,6 +3199,7 @@ const Globe = (() => {
 
   function click(p, e) {
     if (typeof Observer !== 'undefined' && Observer.clickPin(p)) return;
+    tapAsterism(p);
     const hit = bodyAt(p);
     if (hit && hit.body.onClick) {
       hit.body.onClick(mapEvent(p, e, hit.body.lat, hit.body.lng));
@@ -2692,6 +3208,11 @@ const Globe = (() => {
     const star = starAt(p);
     if (star) {
       scene.sky.onStarClick(star, starEvent(star, p, e));
+      return;
+    }
+    const dso = dsoAt(p);
+    if (dso && scene.dsos) {
+      scene.dsos.onClick(dso.dso, dsoEvent(dso, p, e));
       return;
     }
     const g = unproject(p.x, p.y);
@@ -2725,13 +3246,20 @@ const Globe = (() => {
       return;
     }
     const star = starAt(p);
-    if (star) scene.sky.onStarContextMenu(star, starEvent(star, p, e));
+    if (star) {
+      scene.sky.onStarContextMenu(star, starEvent(star, p, e));
+      return;
+    }
+    const dso = dsoAt(p);
+    if (dso && scene.dsos) scene.dsos.onContextMenu(dso.dso, dsoEvent(dso, p, e));
   }
 
   function hover(p) {
     const m = p ? bodyAt(p) : null;
     const text = m ? m.body.tooltipText || null : null;
-    _canvas.style.cursor = m || (p && starAt(p)) ? 'pointer' : '';
+    const aster = p ? asterismAt(p) : null;
+    hoverAsterism(aster);
+    _canvas.style.cursor = m || aster || (p && (starAt(p) || dsoAt(p))) ? 'pointer' : '';
     const sat = (m && m.body.sat) || null;
     if (sat !== _hotSat) {
       _hotSat = sat;
@@ -2758,6 +3286,39 @@ const Globe = (() => {
     else zoomBy(step, p.x, p.y);
   }
 
+  // ---- Keyboard ----
+
+  const KEY_TURN_MS = 250; // the length of Leaflet's own keyboard pan
+  const ARROWS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] };
+
+  // Leaflet's keys with Leaflet's steps, while the map itself has the focus. Left to Leaflet they
+  // would move the hidden flat map, which cannot reach the poles or zoom out as far as the globe.
+  function onKeyDown(e) {
+    if (!_on || _closing || e.target !== _map.getContainer() || e.altKey || e.ctrlKey || e.metaKey) return;
+    const arrow = ARROWS[e.key];
+    const zoom = e.key === '+' || e.key === '=' ? 1 : e.key === '-' || e.key === '_' ? -1 : 0;
+    if (!arrow && !zoom) return;
+    e.preventDefault();
+    e.stopPropagation(); // Leaflet listens on the document
+    if (_shift) return;
+    const times = e.shiftKey ? 3 : 1;
+    if (zoom) {
+      zoomBy(zoom * times * _map.options.zoomDelta);
+      return;
+    }
+
+    // A repeated key adds to the turn still under way.
+    const from = _flight ? _flight.to : cam;
+    const turn = ((times * _map.options.keyboardPanDelta) / cam.R) * DEG;
+    flyTo(
+      {
+        lat: Math.max(-90, Math.min(90, from.lat + arrow[1] * turn)),
+        lng: GeoUtils.normLng(from.lng + (arrow[0] * turn) / Math.max(0.25, Math.cos(from.lat * RAD))),
+      },
+      KEY_TURN_MS
+    );
+  }
+
   // Leaflet and the flat canvases listen for these on the map container.
   const SWALLOWED = [
     'mousedown',
@@ -2771,15 +3332,31 @@ const Globe = (() => {
     'wheel',
   ];
 
-  function wireEvents() {
-    for (const el of [_canvas, _instruments]) {
-      el.addEventListener('pointerdown', onPointerDown);
-      el.addEventListener('pointermove', onPointerMove);
-      el.addEventListener('pointerup', onPointerUp);
-      el.addEventListener('pointercancel', onPointerUp);
-    }
+  // Without this the browser takes the end of a turn for a fling of the page and swallows the next
+  // tap, wherever it lands.
+  function onTouchMove(e) {
+    if (e.cancelable && (_pinch || (_drag && _drag.moved))) e.preventDefault();
+  }
+
+  function wirePointer(el) {
+    el.addEventListener('pointerdown', onPointerDown);
+    el.addEventListener('pointermove', onPointerMove);
+    el.addEventListener('pointerup', onPointerUp);
+    el.addEventListener('pointercancel', onPointerUp);
+    el.addEventListener('touchmove', onTouchMove, { passive: false });
+  }
+
+  function wireCanvas() {
+    wirePointer(_canvas);
     _canvas.addEventListener('pointerleave', () => hover(null));
     L.DomEvent.on(_canvas, 'dblclick', onDoubleClick); // also covers a double tap
+    _canvas.addEventListener('webglcontextlost', onContextLost);
+    _canvas.addEventListener('webglcontextrestored', onContextRestored);
+  }
+
+  function wireEvents() {
+    wireCanvas();
+    wirePointer(_instruments);
     _root.addEventListener('contextmenu', onContextMenu);
     _root.addEventListener('wheel', onWheel, { passive: false });
     _overlay.addEventListener('click', (e) => {
@@ -2791,6 +3368,7 @@ const Globe = (() => {
         return;
       }
     });
+    _map.getContainer().addEventListener('keydown', onKeyDown);
     L.DomEvent.disableClickPropagation(_root);
     for (const type of SWALLOWED) _root.addEventListener(type, (e) => e.stopPropagation());
 
@@ -2825,9 +3403,6 @@ const Globe = (() => {
       if (gz == null) _map.closePopup();
       _root.style.display = '';
       lendPanes(true);
-
-      // Star tiles, textures and dictionaries arrive without an event the globe could listen to.
-      _pollTimer = setInterval(() => requestDraw(true), 1000);
     }
     _closing = _dived = false;
     _entryZoom = _syncedZoom = _map.getZoom();
@@ -2877,7 +3452,6 @@ const Globe = (() => {
   function finishHide() {
     _on = false;
     _closing = false;
-    clearInterval(_pollTimer);
     clearTimeout(_syncTimer);
     _map.getContainer().classList.remove('globe-on');
     _root.style.display = 'none';
@@ -2909,12 +3483,35 @@ const Globe = (() => {
   };
 
   function syncSwitch() {
+    syncBaseMenu();
     if (!_switch) return;
     const toFlat = _on && !_closing;
     const title = I18n.t(toFlat ? 'map.globe_off' : 'map.globe_on');
+    const why = _unavailable ? I18n.t('map.globe_unavailable') : '';
     _switch.innerHTML = '<span class="layer-icon" aria-hidden="true">' + ICONS[toFlat ? 'flat' : 'globe'] + '</span>';
-    _switch.setAttribute('aria-label', title);
-    _switch.dataset.tip = title;
+    _switch.setAttribute('aria-label', why ? title + ': ' + why : title);
+
+    // aria-disabled, not disabled: a disabled button gets no pointer events and so shows no card.
+    _switch.setAttribute('aria-disabled', String(_unavailable));
+    if (why) {
+      delete _switch.dataset.tip;
+      _switch.dataset.gloss = why;
+    } else _switch.dataset.tip = title;
+    if (typeof GlossaryTip !== 'undefined') GlossaryTip.refresh(_switch);
+  }
+
+  // A vector basemap cannot be painted on the globe, so its menu entry is gone while the globe is on
+  // and the map drawn in its place is the marked one. The choice itself stays, and the flat map comes
+  // back with it.
+  function syncBaseMenu() {
+    if (!_baseList) return;
+    const { name, standIn, chosen } = _src.vectorBasemap;
+    const entry = (text) => [..._baseList.querySelectorAll('label')].find((l) => l.textContent.trim() === text);
+    const own = entry(name);
+    if (!own) return;
+
+    own.hidden = _on && !_closing;
+    if (chosen()) (own.hidden ? entry(standIn) : own).querySelector('input').checked = true;
   }
 
   const ViewSwitch = L.Control.extend({
@@ -2945,17 +3542,26 @@ const Globe = (() => {
     _root.style.display = 'none';
     _skyBodies = L.DomUtil.create('div', 'globe-sky-bodies', _root);
     _canvas = L.DomUtil.create('canvas', 'globe-canvas', _root);
+    _figures = L.DomUtil.create('canvas', 'globe-figures', _root);
     _lineHost = L.DomUtil.create('div', 'globe-line-host', _root);
     _overlay = L.DomUtil.create('div', 'globe-overlay', _root);
     _instruments = L.DomUtil.create('div', 'globe-instruments', _root);
     wireEvents();
     new ViewSwitch().addTo(map);
+
+    // Leaflet refills the list whenever a layer comes or goes.
+    _baseList = map.getContainer().querySelector('.leaflet-control-layers-base');
+    if (_baseList) new MutationObserver(syncBaseMenu).observe(_baseList, { childList: true });
     syncSwitch();
+    (window.requestIdleCallback || setTimeout)(probeGL);
 
     map.on('move', onMapMove);
     map.on('zoomend', onMapZoomed);
     map.on('resize', measureToolbar);
     map.on('resize layeradd layerremove', () => requestDraw(true));
+
+    // A control may restyle a flat layer without adding or removing one.
+    for (const type of ['click', 'change']) document.addEventListener(type, () => requestDraw(true), true);
     TimeState.subscribe(() => requestDraw(true));
     I18n.subscribe(() => {
       syncSwitch();
@@ -2981,10 +3587,18 @@ const Globe = (() => {
 
   return {
     init,
+    // For loaders whose data lands without a layer being added: rebuild the drawn scene.
+    refresh: () => requestDraw(true),
     show,
     hide,
     toggle,
     isOn: () => _on,
+    centre: () => L.point(cam.cx, cam.cy),
+
+    // Turns a place to the middle at the present zoom.
+    turnTo: (lat, lng) => {
+      if (!_shift) flyTo({ lat, lng });
+    },
     project,
     unproject,
     horizonPose,

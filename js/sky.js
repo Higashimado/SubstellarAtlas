@@ -4,7 +4,7 @@
  * A star sits where it is at zenith, so the whole sky sheet moves west at 15°/h. Modes: off,
  * stars, iau, cn. Data lives under data/sky/ (stars, stick figures, boundaries, name dictionaries).
  *
- * Public API (Sky): init, setMode, cycleMode, getMode, update, step, onStarClick, setLocale,
+ * Public API (Sky): init, setMode, cycleMode, cycleOrder, getMode, update, step, onStarClick, setLocale,
  * renderStarPanel.
  * Globals: L, Astronomy, Lum; optional: I18n, TimeState.
  */
@@ -201,6 +201,7 @@ const Sky = (() => {
     for (const [id, xgName] of Object.entries(cn)) {
       if (starNameSet.has(_pinyinOf(xgName))) _xgSuppressed.add(id);
     }
+    if (typeof Globe !== 'undefined') Globe.refresh();
   }
 
   // Translate IAU 3-letter code → localized name.
@@ -1124,6 +1125,7 @@ const Sky = (() => {
         // Binary dust stars have no id and are non-clickable, so keep them out
         // of the _starById index (which would otherwise bloat by millions).
         if (!isBin) for (const s of stars) _starById.set(s.id, s);
+        if (typeof Globe !== 'undefined') Globe.refresh();
         return entry;
       })
       .catch((err) => {
@@ -1633,6 +1635,7 @@ const Sky = (() => {
       octx.globalCompositeOperation = 'source-over';
       _starlightTex = off;
       if (_starlightLayer && typeof _starlightLayer.redraw === 'function') _starlightLayer.redraw();
+      if (typeof Globe !== 'undefined') Globe.refresh();
     };
     img.src = 'data/sky/' + file;
   }
@@ -1836,13 +1839,17 @@ const Sky = (() => {
     if (_dsoCanvas && typeof _dsoCanvas.redraw === 'function') _dsoCanvas.redraw();
   }
 
+  function _dsoLabel(d) {
+    return d.messier ? 'M' + parseInt(d.messier) : d.id;
+  }
+
   // Builds only the DOM name-label markers; _dsoCanvas draws the symbols.
   function buildDSOs() {
     if (_dsoLabelLayer || !_dsos.length) return;
     _dsoLabelLayer = L.layerGroup();
     for (let i = 0; i < _dsos.length; i++) {
       const d = _dsos[i];
-      const label = d.messier ? 'M' + parseInt(d.messier) : d.id;
+      const label = _dsoLabel(d);
 
       const lblCopies = STAR_COPY_OFFSETS.map(() => {
         const lblIcon = L.divIcon({
@@ -3422,9 +3429,22 @@ const Sky = (() => {
     }
   }
 
+  // Chinese pages start the cycle at Xingguan.
+  const zhFirst = () => typeof I18n !== 'undefined' && I18n.getLocale().startsWith('zh');
+
+  // The lit modes in the order the button steps through them.
+  const cycleOrder = () => (zhFirst() ? ['cn', 'stars', 'iau'] : ['stars', 'iau', 'cn']);
+
   function cycleMode() {
     let next;
-    if (_mode === 'off') next = 'stars';
+    if (zhFirst()) {
+      // off, Xingguan, stars, constellations, off. Constellations reached any other way, as on a
+      // first load, lead to Xingguan.
+      if (_mode === 'off') next = 'cn';
+      else if (_mode === 'cn') next = 'stars';
+      else if (_mode === 'stars') next = 'iau';
+      else next = _prevMode === 'stars' ? 'off' : 'cn';
+    } else if (_mode === 'off') next = 'stars';
     else if (_mode === 'stars' && _prevMode === 'off') next = 'iau';
     else if (_mode === 'stars' && _prevMode === 'cn') next = 'off';
     else if (_mode === 'iau') next = 'cn';
@@ -3896,6 +3916,22 @@ const Sky = (() => {
     };
   }
 
+  // The deep-sky objects the flat map is showing, with its symbols and actions, or null while that
+  // layer is off.
+  function globeDSOs() {
+    if (!_dsoCanvas || !_map.hasLayer(_dsoCanvas) || !_dsoCanvas._drawGlyph) return null;
+    const zoom = _map.getZoom();
+    return {
+      list: _dsos,
+      label: _dsoLabel,
+      labelMagMax: _dsoLabelMagMax(zoom),
+      drawOpts: (d, trueR) => DsoRender.drawOpts(_map, d, zoom, trueR),
+      drawGlyph: (ctx, type, x, y, opts, col) => _dsoCanvas._drawGlyph(ctx, type, x, y, opts, col),
+      onClick: (d, ev) => _dsoCanvas.options.onClick(d, ev),
+      onContextMenu: (d, ev) => _dsoCanvas.options.onContextMenu(d, ev),
+    };
+  }
+
   let _globeLabels = { key: '', dicts: null, list: [] };
 
   // Names for the globe view at a map zoom, most important first: figure names by rank, then stars
@@ -3955,8 +3991,10 @@ const Sky = (() => {
     init,
     globeSource,
     globeLabels,
+    globeDSOs,
     setMode,
     cycleMode,
+    cycleOrder,
     getMode: () => _mode,
     // The parsed tier-0 catalog (data/sky/stars.json), empty until init has loaded it. Shared
     // read-only so other modules skip a second download and parse of the same file.

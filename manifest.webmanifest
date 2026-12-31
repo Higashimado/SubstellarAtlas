@@ -2,9 +2,10 @@
   "name": "SubstellarAtlas",
   "short_name": "Substellar",
   "description": "An open-source interactive visualization that projects the night sky onto Earth.",
+  "lang": "en",
   "start_url": "./",
   "scope": "./",
-  "display": "fullscreen",
+  "display": "standalone",
   "background_color": "#1a1f24",
   "theme_color": "#242628",
   "icons": [

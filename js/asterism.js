@@ -467,6 +467,7 @@ const Asterism = (() => {
         const label = L.marker([0, 0], {
           pane: 'asterism-top-drift',
           interactive: false,
+          keyboard: false,
           icon: L.divIcon({
             className: '',
             iconSize: [0, 0],
@@ -750,5 +751,18 @@ const Asterism = (() => {
     }
   }
 
-  return { init, update, step, show, hide };
+  // ---- Globe View Access ----
+
+  // The figures for the globe view, in J2000 degrees, or null while the layer is off.
+  function globeFigures() {
+    if (!_visible) return null;
+    const list = ASTERISMS.filter((a) => a._resolved).map((a) => {
+      const [dec, ra] = centroid(a, unwrapLons(a._resolved.map((s) => [s.dec, s.ra])));
+      const stars = a._resolved.map((s) => ({ ra: s.ra, dec: s.dec, ring: Lum.coreRadius(Lum.lnB(s.mag)) + 4 }));
+      return { id: a.id, text: labelText(a), segments: a.segments, stars, centre: { ra, dec } };
+    });
+    return { minSpanPx: MIN_SPAN_PX, list };
+  }
+
+  return { init, update, step, show, hide, globeFigures };
 })();

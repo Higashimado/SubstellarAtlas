@@ -6,7 +6,7 @@
   scrollbar-color: rgba(255, 255, 255, 0.12) transparent;
 }
 
-/* Buttons take the browser's 400, a step lighter than the text around them. */
+/* Buttons follow the weight of the text around them, not the browser default. */
 button {
   font-weight: inherit;
 }
@@ -34,9 +34,9 @@ body,
 }
 
 body {
-  font-family: var(--font-serif);
-  font-size: var(--text-base);
-  font-weight: 450;
+  font-family: var(--font-ui);
+  font-size: var(--fs-body);
+  font-weight: var(--fw-regular);
   line-height: var(--lh-base);
   color: var(--fg-primary);
   font-feature-settings:
@@ -57,7 +57,7 @@ body {
 .duration,
 .azimuth,
 .altitude {
-  font-family: var(--font-serif);
+  font-family: var(--font-ui);
   font-variant-numeric: tabular-nums lining-nums;
   font-feature-settings:
     'tnum' 1,
@@ -77,14 +77,26 @@ body {
 }
 
 .site-title-cn {
-  font-family: var(--font-serif);
+  font-family: var(--font-title);
   letter-spacing: 0.15em;
 }
 .site-title-en {
-  font-family: var(--font-serif);
+  font-family: var(--font-title);
   font-variant: small-caps;
   letter-spacing: 0.2em;
   opacity: 0.7;
+}
+
+/* Figures in the data tables keep the face of the text around them; Spectral's own default is
+   old-style digits of uneven width. */
+.body-almanac-table td:not(.ba-name),
+.twilight-table td:not(.tt-label),
+.sat-pass-table td:not(.sp-name),
+.info-row > .value,
+.ecl-contacts .ecl-ct-time,
+.ecl-contacts .ecl-ct-az,
+.ecl-contacts .ecl-ct-alt {
+  font-variant-numeric: tabular-nums lining-nums;
 }
 
 /* ---- Multiply Overlay ---- */
@@ -95,6 +107,11 @@ body {
   mix-blend-mode: multiply;
   pointer-events: none;
   z-index: 9999; /* top of shadowPane, above the label tiles */
+}
+/* The names come in a dark grey of their own. The layer holds names alone, so brightening it
+   leaves the land as it is. */
+.carto-names {
+  filter: brightness(1.45);
 }
 .map-multiply-tile {
   position: absolute;
@@ -133,8 +150,8 @@ body {
   pointer-events: none; /* children re-enable events */
 }
 .map-attribution {
-  font-family: var(--font-serif);
-  font-size: 11px;
+  font-family: var(--font-ui);
+  font-size: var(--fs-tick);
   line-height: 1.4;
   color: var(--fg-disabled);
   background: rgba(22, 24, 28, 0.5);
@@ -177,9 +194,15 @@ body {
 
 /* _syncAttrCompact (js/app.js) sets .attr-crowded; the link and its separator drop out
    so the row never ends on a dangling bar. */
-.attr-crowded #sister-project-link,
-.attr-crowded .map-attribution-sep-sister {
+.attr-crowded .attr-row #sister-project-link,
+.attr-crowded .map-attribution-sep-sister,
+.phone.attr-crowded #github-link {
   display: none;
+}
+
+/* On one line, or it would wrap before it counts as crowded. */
+.phone .map-attribution {
+  white-space: nowrap;
 }
 
 /* ---- Satellite Markers ---- */
@@ -216,6 +239,7 @@ body {
   text-shadow:
     0 0 3px #000,
     0 0 6px #000;
+  font-family: var(--font-map);
 }
 .sat-marker.sat-locked .sat-label {
   font-weight: normal;
@@ -232,7 +256,7 @@ body {
   stroke: none;
 }
 .sat-marker.sat-hover .sat-label {
-  font-weight: bold;
+  font-weight: var(--fw-medium);
 }
 
 /* ---- Satellite Passes List ---- */
@@ -240,7 +264,7 @@ body {
   width: 100%;
   border-collapse: collapse;
   table-layout: fixed;
-  font-family: var(--font-serif);
+  font-family: var(--font-ui);
   font-size: var(--fs-body);
 }
 .sat-pass-table thead th {
@@ -276,7 +300,7 @@ body {
 }
 .sat-pass-table .sp-name {
   text-align: left;
-  font-weight: 600;
+  font-weight: var(--fw-medium);
 }
 .sat-pass-table .sp-time,
 .sat-pass-table .sp-vis,
@@ -288,12 +312,8 @@ body {
     'lnum' 1;
 }
 
-/* Only the Visible column of a visible pass turns gold. */
-.sat-pass-table tr.sat-pass-visible .sp-vis {
-  color: var(--accent);
-}
 .sat-no-passes {
-  font-size: 13px;
+  font-size: var(--fs-caption);
   color: var(--fg-muted, #889);
   margin: 2px 0 6px;
 }
@@ -303,7 +323,7 @@ body {
   width: 100%;
   border-collapse: collapse;
   table-layout: fixed;
-  font-family: var(--font-serif);
+  font-family: var(--font-ui);
   font-size: var(--fs-body);
 }
 .body-almanac-table thead th {
@@ -328,7 +348,7 @@ body {
   padding-right: 0;
 }
 .body-almanac-table thead th:nth-child(2) {
-  width: 86px;
+  width: max(86px, 5.5rem);
   text-align: center;
 }
 .body-almanac-table thead th:nth-child(3) {
@@ -371,14 +391,13 @@ body {
 }
 
 .body-almanac-table tr.body-observable .ba-name {
-  color: var(--accent-gold);
-  font-weight: 600;
+  font-weight: var(--fw-medium);
 }
 .body-almanac-table tr.body-observable .ba-win,
 .body-almanac-table tr.body-observable .ba-mag,
 .body-almanac-table tr.body-observable .ba-diam,
 .body-almanac-table tr.body-observable .ba-alt {
-  color: var(--accent-gold);
+  color: var(--fg-primary);
 }
 
 .body-almanac-table .ba-name.ba-jump,
@@ -387,7 +406,7 @@ body {
 }
 .body-almanac-table .ba-name.ba-jump:hover,
 .sat-pass-table .sp-name.sp-jump:hover {
-  color: var(--accent-gold);
+  color: var(--fg-link);
   text-decoration: underline;
 }
 
@@ -399,6 +418,7 @@ body {
   text-shadow:
     0 0 3px #000,
     0 0 6px #000;
+  font-family: var(--font-map);
 }
 
 /* ---- Comet markers ---- */
@@ -416,6 +436,7 @@ body {
   text-shadow:
     0 0 3px #000,
     0 0 6px #000;
+  font-family: var(--font-map);
 }
 
 /* ---- Meteor markers ---- */
@@ -433,9 +454,10 @@ body {
   text-shadow:
     0 0 3px #000,
     0 0 6px #000;
+  font-family: var(--font-map);
 }
 .meteor-peak.meteor-label {
-  font-weight: bold;
+  font-weight: var(--fw-medium);
 }
 
 /* ---- Transport Rail ---- */
@@ -451,7 +473,7 @@ body {
     inset 0 1px 0 var(--bevel-light, rgba(255, 255, 255, 0.06)),
     0 0 0 1px var(--gilt-ring),
     0 -4px 8px rgba(0, 0, 0, 0.32);
-  font-family: var(--font-serif);
+  font-family: var(--font-ui);
   color: var(--text-high, #e7e3da);
   user-select: none;
 
@@ -496,12 +518,43 @@ body {
   position: relative;
   display: inline-block;
 }
+.tc-group {
+  display: contents;
+}
+.tc-pick {
+  display: none;
+}
+
+/* The native inputs stay invisible over the date and the time, taller than the figures. */
+@media (hover: none) and (pointer: coarse) {
+  .tc-group {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+  }
+  .tc-pick {
+    position: absolute;
+    inset: -10px 0;
+    display: block;
+    width: 100%;
+    height: calc(100% + 20px);
+    margin: 0;
+    padding: 0;
+    border: 0;
+    opacity: 0;
+    font-size: 16px; /* iOS Safari zooms in on a smaller field */
+  }
+}
 .tc-sep {
   color: var(--text-high, #e7e3da);
   padding: 0 0px;
 }
 .tc-sep.tc-time-col {
   color: var(--brass, #b39468);
+}
+.tc-clock {
+  display: inline-flex;
+  align-items: center;
 }
 .tc-gap {
   display: inline-block;
@@ -632,6 +685,9 @@ body {
 .rail-tz-label {
   pointer-events: none;
 }
+.rail-grip {
+  display: none;
+}
 
 /* Rendered in <body> as a fixed layer because the rail clips overflow. */
 .rail-dropdown {
@@ -648,8 +704,8 @@ body {
   border: 0.5px solid var(--border-hairline, rgba(210, 215, 222, 0.16));
   border-radius: 6px;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.55);
-  font-family: var(--font-serif, serif);
-  font-size: var(--fs-caption, 13px);
+  font-family: var(--font-ui);
+  font-size: var(--fs-caption);
   line-height: var(--lh-tight, 1.25);
   max-height: 260px;
   overflow-y: auto;
@@ -673,22 +729,37 @@ body {
   color: var(--brass, #b39468);
 }
 .rail-moon {
-  font-family: var(--font-serif);
+  font-family: var(--font-ui);
   color: var(--text-mid, #9aa0aa);
   font-size: var(--fs-caption);
   letter-spacing: 0.03em;
-  margin-top: 6px;
+  margin: 5.5px 0 0.5px;
+}
+.rail-moon-disc {
+  display: none;
+}
+.rail-moon-disc circle {
+  fill: var(--moon-trace);
+  fill-opacity: 0.14;
+  stroke: var(--moon-trace);
+  stroke-width: 1.2;
+  stroke-opacity: 0.6;
+}
+.rail-moon-disc path {
+  fill: var(--moon-trace);
 }
 .rail-dot {
   margin: 0 4px;
-  color: var(--text-low, #8b909a);
+  color: var(--fg-disabled);
 }
 
 /* ---- Rail Scale ---- */
 .scale {
   flex: 1;
   position: relative;
-  height: 30px;
+
+  /* Centred in the bar, this height puts the hour labels on the baseline of the jump buttons. */
+  height: 46px;
   min-width: 120px;
   cursor: pointer;
 
@@ -696,44 +767,48 @@ body {
      touch gesture, or the browser fires pointercancel mid-drag. */
   touch-action: none;
 }
-.scale-wash {
-  position: absolute;
-  inset: 5px 0 12px;
-  pointer-events: none;
-}
-.scale-daylight {
-  position: absolute;
-  inset: 5px 0 12px;
-  pointer-events: none;
-  opacity: 0;
-  transition: opacity 300ms ease;
-}
+
+/* The horizon line stands at 16px: HORIZON_Y in js/app.js. */
 .scale-sun-curve {
   position: absolute;
-  left: 0;
-  right: 0;
-  top: 0;
+  inset: 0 0 auto;
   width: 100%;
-  height: 18px;
+  height: 28px;
   pointer-events: none;
-  overflow: hidden;
 }
 .scale-sun-curve path {
   fill: none;
-  stroke: rgba(185, 134, 86, 0.25);
-  stroke-width: 1.5;
+  stroke-width: 1.2;
   vector-effect: non-scaling-stroke;
+}
+.scale-sun-curve .sun-day {
+  stroke: rgba(200, 160, 110, 0.5);
   transition: stroke 300ms ease;
 }
-.scale:hover .scale-sun-curve path {
-  stroke: rgba(185, 134, 86, 0.55);
+.scale:hover .sun-day {
+  stroke: rgba(200, 160, 110, 0.75);
+}
+.scale-sun-curve .sun-night {
+  stroke: rgba(130, 148, 178, 0.32);
+}
+.scale-sun-curve .sun-fill-day {
+  fill: rgba(231, 215, 186, 0.06);
+}
+.scale-sun-curve .sun-fill-night {
+  fill: rgba(8, 14, 28, 0.32);
+}
+:root.contrast .scale-sun-curve .sun-day {
+  stroke: #e0c28e;
+}
+:root.contrast .scale-sun-curve .sun-night {
+  stroke: #9fb0cc;
 }
 .scale-ticks {
   position: absolute;
   left: 0;
   right: 0;
-  top: 11px;
-  height: 7px;
+  top: 12px;
+  height: 8px;
   pointer-events: none;
 }
 .scale-ticks i {
@@ -747,7 +822,7 @@ body {
   position: absolute;
   left: 0;
   right: 0;
-  top: 18px;
+  top: 16px;
   border-top: 0.5px solid var(--hairline-strong, rgba(210, 215, 222, 0.26));
   pointer-events: none;
 }
@@ -755,8 +830,8 @@ body {
   position: absolute;
   left: 0;
   right: 0;
-  top: 19px;
-  color: var(--text-low, #8b909a);
+  top: 27px;
+  color: var(--fg-disabled);
   font-size: var(--fs-caption);
   font-feature-settings:
     'tnum' 1,
@@ -776,13 +851,34 @@ body {
   transform: translateX(-100%);
 }
 
-/* One SVG so the line and the dot share the same x. */
+/* One SVG so the line and the dot share the same x. Candlelight by day turns to moonlight through
+   civil twilight: js/app.js sets --moonlit. */
 .scale-needle {
+  --candle: #b0946b;
+  --moonlight: #d3dbe6;
+  --light: color-mix(in srgb, var(--moonlight) var(--moonlit, 0%), var(--candle));
   position: absolute;
   left: 0;
   top: 0;
+  width: 100%;
+  height: 28px;
   pointer-events: none;
   overflow: visible;
+}
+.scale-needle line {
+  stroke: var(--light);
+  stroke-width: 1.2;
+  filter: drop-shadow(0 0 2px color-mix(in srgb, var(--light) 40%, transparent));
+}
+.scale-needle circle {
+  fill: var(--light);
+  filter: drop-shadow(0 0 3px color-mix(in srgb, var(--light) 90%, transparent))
+    drop-shadow(0 0 6px color-mix(in srgb, var(--light) 60%, transparent))
+    drop-shadow(0 0 11px color-mix(in srgb, var(--light) 35%, transparent));
+}
+:root.contrast .scale-needle {
+  --candle: #e0c28e;
+  --moonlight: #ffffff;
 }
 
 /* Hidden by default; shown in the ≤768px media query. */
@@ -792,9 +888,14 @@ body {
 
 /* ---- Rail Controls ---- */
 /* margin-left adds to the 18px flex gap; ignored where .rail-ctrl is display:contents. */
+.scale:focus-visible {
+  outline: 1px solid var(--brass, #b39468);
+  outline-offset: 2px;
+}
+
 .rail-ctrl {
   flex: none;
-  width: 312px;
+  min-width: 312px;
   margin-left: 18px;
   display: flex;
   flex-direction: column;
@@ -822,12 +923,10 @@ body {
   justify-content: center;
 }
 .rail-zone-lang {
-  flex: 0 0 63px;
-  min-width: 0;
+  flex: none;
   display: flex;
   align-items: center;
-  justify-content: center;
-  padding-left: 12px;
+  justify-content: flex-end;
 }
 .rail-play {
   background: transparent;
@@ -866,16 +965,37 @@ body {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 100%;
   text-align: center;
   cursor: pointer;
 }
-.rail-lang:focus-visible .rail-lang-label {
+.rail-lang:focus-visible {
   color: var(--brass, #b39468);
+}
+.rail-lang:focus-visible .rail-lang-label {
+  color: inherit;
+}
+.rail-zone-lang .rail-lang {
+  margin-left: 8px;
+}
+.rail-skip {
+  margin: 0 8px;
+}
+.rail-lang-icon {
+  display: none;
+  fill: currentColor;
+}
+.rail-cell-label {
+  display: none;
+}
+
+/* The glyph takes the strokes of the labels beside it: sans on a phone, serif elsewhere. */
+:root.phone .rail-lang-serif,
+:root:not(.phone) .rail-lang-sans {
+  display: none;
 }
 .rail-lang-label {
   color: var(--text-mid, #9aa0aa);
-  font-family: var(--font-serif);
+  font-family: var(--font-ui);
   font-size: var(--fs-caption);
   pointer-events: none;
   display: block;
@@ -896,7 +1016,7 @@ body {
   background: transparent;
   border: none;
   color: var(--text-mid, #9aa0aa);
-  font-family: var(--font-serif);
+  font-family: var(--font-ui);
   font-feature-settings:
     'tnum' 1,
     'lnum' 1;
@@ -918,6 +1038,7 @@ body {
 .rail-row2 {
   display: flex;
   justify-content: space-between;
+  gap: 7px;
   height: 22px;
 }
 .rail-jump {
@@ -925,7 +1046,7 @@ body {
   background: transparent;
   border: none;
   color: var(--text-mid, #9aa0aa);
-  font-family: var(--font-serif);
+  font-family: var(--font-ui);
   font-feature-settings:
     'tnum' 1,
     'lnum' 1;
@@ -942,6 +1063,8 @@ body {
 }
 .rail-jump-now {
   color: var(--text-high, #e7e3da);
+}
+.rail-jump-now[aria-pressed='true'] {
   border-bottom-color: var(--brass, #b39468);
 }
 
@@ -950,6 +1073,13 @@ body {
   .rail-jump,
   .rail-play {
     position: relative;
+  }
+
+  /* On the baseline of the hour labels. Without a set line height the CJK fallback font would
+     lower it. */
+  .rail-jump {
+    line-height: 1.5;
+    padding: 2px 0 0;
   }
   .rail-jump::before,
   .rail-play::before {
@@ -1041,7 +1171,7 @@ body {
   inset: 5px;
   z-index: -1;
   pointer-events: none;
-  border: 1px solid var(--gilt-frame);
+  border: 1px solid var(--border-hairline);
   border-radius: 2px;
   background:
     linear-gradient(var(--gilt-corner), var(--gilt-corner)) left top / 12px 2px,
@@ -1068,8 +1198,8 @@ body {
 .aurora-credits {
   margin-top: 8px;
   text-align: left;
-  font-family: var(--font-serif);
-  font-size: 13px;
+  font-family: var(--font-ui);
+  font-size: var(--fs-caption);
   line-height: 1.4;
   letter-spacing: 0.01em;
   color: #7d818b;
@@ -1079,8 +1209,8 @@ body {
   margin-top: 8px;
   padding-top: 6px;
   border-top: 1px solid var(--border-hairline);
-  font-family: var(--font-serif);
-  font-size: 11px;
+  font-family: var(--font-ui);
+  font-size: var(--fs-tick);
   line-height: 1.4;
   color: var(--fg-disabled);
   user-select: text;
@@ -1120,10 +1250,17 @@ body {
   /* margin, not padding: the divider stays inset; margin-bottom comes from .sidebar-section. */
   margin-left: 16px;
   margin-right: 16px;
+
+  /* The frame, the name, the coordinates and the divider stand as far apart as the rows below. */
+  padding-top: 7px;
+  padding-bottom: 11px;
   border-bottom: none;
   display: flex;
   align-items: center;
   gap: 8px;
+}
+#sidebar-right-content .coords-line {
+  margin-top: 4px;
 }
 #sidebar-right-content > .sidebar-scroll {
   flex: 1 1 auto;
@@ -1157,6 +1294,7 @@ body {
   font-weight: var(--fw-medium);
   color: var(--fg-primary);
   letter-spacing: 0.1em;
+  font-family: var(--font-title);
 }
 
 /* ---- Left Panel Flip Card ---- */
@@ -1239,7 +1377,7 @@ body {
    and floods the box. Placed after the .coords-section border-bottom reset so it wins. */
 .eclipse-list-header,
 #sidebar-right-content > .coords-section {
-  border-bottom: 1px solid rgba(201, 168, 106, 0.4);
+  border-bottom: 1px solid var(--border-mid);
 }
 .eclipse-list-header {
   display: flex;
@@ -1249,12 +1387,18 @@ body {
   padding-bottom: 6px;
 }
 
+/* The titles of the two side panels stand at one height. */
+.sidebar .eclipse-list-header {
+  padding: 9px 0;
+}
+
 .eclipse-filter-btn,
-.eclipse-subfilter-btn {
+.eclipse-subfilter-btn,
+.list-here-btn {
   background: transparent;
   border: 0.5px solid var(--border-hairline);
   color: var(--fg-muted);
-  font-family: var(--font-serif);
+  font-family: var(--font-ui);
   font-size: var(--fs-caption);
   padding: 2px 10px;
   border-radius: 4px;
@@ -1265,15 +1409,28 @@ body {
     background 120ms;
 }
 .eclipse-filter-btn:hover,
-.eclipse-subfilter-btn:hover {
+.eclipse-subfilter-btn:hover,
+.list-here-btn:hover {
   color: var(--fg-primary);
 }
 
 .eclipse-filter-btn[aria-pressed='true'],
-.eclipse-subfilter-btn[aria-pressed='true'] {
+.eclipse-subfilter-btn[aria-pressed='true'],
+.list-here-btn[aria-pressed='true'] {
   color: var(--gilt-bright);
   border-color: var(--gilt-edge);
   background: rgba(201, 168, 106, 0.12);
+}
+
+/* A data-tip button, without the dotted underline and help cursor of explained text */
+.list-here-btn[data-gloss],
+.list-here-btn[data-tip] {
+  flex: none;
+  cursor: pointer;
+  text-decoration: none;
+}
+.list-here-btn[aria-busy='true'] {
+  opacity: 0.6;
 }
 #sidebar-left-list .eclipse-list {
   flex: 0 1 auto;
@@ -1386,9 +1543,13 @@ body {
 }
 
 /* The kind of event comes before its place and brightness. */
-.eclipse-card .ec-row2.pev-phrase,
-.eclipse-card .ec-row3 .ec-kind {
-  color: var(--text-primary);
+.eclipse-card .ec-name {
+  min-width: 0;
+  font-family: var(--font-title);
+  font-size: var(--fs-title);
+  font-weight: var(--fw-medium);
+  color: var(--fg-primary);
+  line-height: 1.3;
 }
 
 /* The chevron is stroked with currentColor, so :hover and the .eclipse-load-flash pulse
@@ -1533,7 +1694,7 @@ body {
 .sidebar-section {
   margin-bottom: 16px;
   border-bottom: 1px solid var(--border-soft);
-  padding-bottom: 14px;
+  padding-bottom: 16px;
 }
 
 /* The brass rule beside each title already parts the sections. */
@@ -1557,6 +1718,7 @@ body {
   font-variant: small-caps;
   letter-spacing: 0.05em;
   color: var(--fg-primary);
+  font-family: var(--font-title);
 }
 
 /* ---- Collapsible Panel Chrome ---- */
@@ -1587,7 +1749,7 @@ body {
   flex: 1 1 auto;
   height: 1px;
   margin-left: 6px;
-  background: linear-gradient(to right, var(--gilt-rule), transparent);
+  background: linear-gradient(to right, var(--border-mid), transparent);
 }
 .panel-chevron {
   display: inline-block;
@@ -1603,6 +1765,16 @@ body {
   display: none;
 }
 .panel-collapsed .panel-toggle {
+  margin-bottom: 0;
+}
+.panel-state {
+  display: none;
+}
+.panel-yielded > .panel-state {
+  display: block;
+  margin-top: 4px;
+}
+.panel-yielded > .panel-state > :last-child {
   margin-bottom: 0;
 }
 
@@ -1623,7 +1795,7 @@ body {
 
 /* ---- Eclipses Section ---- */
 .ecl-badge {
-  font-size: var(--fs-caption, 11px);
+  font-size: var(--fs-caption);
   font-variant: normal;
   letter-spacing: 0.04em;
   color: var(--ecl-bloodmoon, #a8472e);
@@ -1800,7 +1972,7 @@ body {
   font-size: var(--fs-caption);
   color: var(--text-dim);
   text-align: right;
-  font-variant-numeric: tabular-nums;
+  font-variant-numeric: tabular-nums lining-nums;
   white-space: nowrap;
 }
 
@@ -1817,7 +1989,7 @@ body {
 .ecl-contacts .ecl-ct-time {
   padding-left: 10px;
   text-align: right;
-  color: var(--accent);
+  color: var(--fg-link);
   font-variant-numeric: tabular-nums lining-nums;
   white-space: nowrap;
 }
@@ -1851,10 +2023,11 @@ body {
 #sidebar-right-content .ecl-open,
 .pin-panel .ecl-open {
   cursor: pointer;
+  color: var(--fg-link);
 }
 #sidebar-right-content .ecl-open:hover,
 .pin-panel .ecl-open:hover {
-  color: var(--accent-gold);
+  color: var(--fg-link-hover);
   text-decoration: underline;
   text-underline-offset: 2px;
 }
@@ -1863,8 +2036,8 @@ body {
   background: rgba(20, 22, 32, 0.92);
   color: var(--text-primary, #d4cfb8);
   border: 1px solid var(--border-soft, #2a3a5c);
-  font-family: var(--font-serif, serif);
-  font-size: 12px;
+  font-family: var(--font-ui);
+  font-size: var(--fs-caption);
   letter-spacing: 0.04em;
   padding: 3px 7px;
   border-radius: 3px;
@@ -1887,8 +2060,8 @@ body {
     0 0 0 1px var(--gilt-ring),
     0 4px 12px rgba(0, 0, 0, 0.55);
   padding: 2px;
-  font-family: var(--font-serif, serif);
-  font-size: var(--fs-caption, 13px);
+  font-family: var(--font-ui);
+  font-size: var(--fs-caption);
   line-height: var(--lh-tight, 1.25);
 }
 .map-context-item {
@@ -1919,12 +2092,12 @@ body {
   transform: translateX(-50%);
   z-index: 10000;
   background: rgba(20, 22, 32, 0.92);
-  color: var(--accent-gold, #f59e0b);
+  color: var(--fg-primary);
   border: 1px solid var(--border-soft, #2a3a5c);
   border-radius: 4px;
   padding: 6px 14px;
-  font-family: var(--font-serif, serif);
-  font-size: 13px;
+  font-family: var(--font-ui);
+  font-size: var(--fs-caption);
   letter-spacing: 0.06em;
   pointer-events: none;
   animation: mapToastFade 3.5s ease-in-out forwards;
@@ -1946,11 +2119,12 @@ body {
 }
 
 .sidebar-section h2 {
-  margin: 0 0 10px;
-  font-size: 15px;
-  font-weight: 500;
+  margin: 0 0 12px;
+  font-size: var(--fs-body);
+  font-weight: var(--fw-medium);
   color: var(--text-primary);
   line-height: 1.4;
+  font-family: var(--font-title);
 }
 
 .info-row {
@@ -1973,15 +2147,15 @@ body {
 
 .info-row .value {
   font-variant-numeric: tabular-nums;
-  color: var(--accent-gold);
+  color: var(--fg-primary);
 }
 
 .eclipse-label {
   background: transparent !important;
   border: none !important;
   box-shadow: none !important;
-  font-family: var(--font-serif);
-  font-weight: 500;
+  font-family: var(--font-ui);
+  font-weight: 400;
   font-size: 13px;
   letter-spacing: 0.04em;
 
@@ -1992,6 +2166,7 @@ body {
     0 0 9px rgba(0, 0, 0, 0.55);
   pointer-events: none;
   white-space: nowrap;
+  font-family: var(--font-title);
 }
 .eclipse-label::before {
   display: none !important;
@@ -2010,12 +2185,12 @@ body {
   transform: translate(-50%, 8px);
   z-index: 10000;
   background: var(--bg-overlay, rgba(20, 22, 32, 0.92));
-  border: 1px solid var(--border-gold, #b08d3a);
+  border: 1px solid var(--border-mid);
   color: var(--text-primary, #f4f4f5);
   padding: 9px 18px;
   border-radius: 6px;
-  font-family: var(--font-serif, serif);
-  font-size: 14px;
+  font-family: var(--font-ui);
+  font-size: var(--fs-sub);
   letter-spacing: 0.04em;
   max-width: min(86vw, 420px);
   text-align: center;
@@ -2058,6 +2233,7 @@ body {
 /* Central-only sub-filter: solar keeps total/annular/hybrid, lunar keeps totals. Only set
    while data-filter is solar or lunar. */
 .eclipse-list[data-central='1'][data-filter='solar'] .eclipse-card[data-ecltype='partial'],
+.eclipse-list[data-central='1'][data-filter='solar'] .eclipse-card[data-ecltype='noncentral'],
 .eclipse-list[data-central='1'][data-filter='lunar'] .eclipse-card[data-ecltype='partial'],
 .eclipse-list[data-central='1'][data-filter='lunar'] .eclipse-card[data-ecltype='penumbral'] {
   display: none;
@@ -2072,8 +2248,8 @@ body {
   background: rgba(255, 255, 255, 0.04);
   border: 1px solid var(--border-soft);
 
-  /* Dim brass edge at rest; hover and the current event brighten it to full gold. */
-  border-left: 3px solid var(--gilt-frame);
+  /* Grey edge at rest; gold marks the card under the pointer and the current event. */
+  border-left: 3px solid var(--border-mid);
   border-radius: 4px;
   box-shadow:
     inset 0 1px 0 var(--bevel-light, rgba(255, 255, 255, 0.06)),
@@ -2090,12 +2266,17 @@ body {
   gap: 13px;
   padding: 8px 10px;
 }
+.eclipse-card .ec-header:focus-visible {
+  outline: 2px solid var(--brass, #b39468);
+  outline-offset: -2px;
+  border-radius: 3px;
+}
 .eclipse-card:hover {
-  background: rgba(245, 158, 11, 0.08);
+  background: rgba(245, 158, 11, 0.04);
   border-left-color: var(--accent-gold);
 }
 .eclipse-card.is-current {
-  background: rgba(245, 158, 11, 0.18);
+  background: rgba(245, 158, 11, 0.08);
   border-left-color: var(--accent-gold);
 }
 
@@ -2119,13 +2300,7 @@ body {
   gap: 8px;
 }
 .eclipse-card .ec-date {
-  font-size: var(--fs-body);
-  font-weight: var(--fw-medium);
-  color: var(--fg-primary);
-  font-family: var(--font-serif);
-  font-variant-numeric: tabular-nums lining-nums;
-  letter-spacing: 0.01em;
-  line-height: 1.3;
+  white-space: nowrap;
 }
 .eclipse-card .ec-dt {
   font-size: var(--fs-sub);
@@ -2134,17 +2309,11 @@ body {
   white-space: nowrap;
 }
 .eclipse-card .ec-row2 {
-  font-size: var(--fs-caption);
+  font-size: var(--fs-sub);
   color: var(--text-secondary);
   margin-top: 3px;
   line-height: 1.3;
   font-variant-numeric: tabular-nums lining-nums;
-}
-.eclipse-card .ec-row3 {
-  font-size: var(--fs-caption);
-  color: var(--text-dim);
-  margin-top: 2px;
-  line-height: 1.3;
 }
 
 /* ---- Eclipse-Type Badges ---- */
@@ -2153,9 +2322,9 @@ body {
   display: inline-block;
   padding: 2px 7px;
   border-radius: 3px;
-  font-family: var(--font-serif);
-  font-size: 15px;
-  font-weight: 500;
+  font-family: var(--font-title);
+  font-size: var(--fs-body);
+  font-weight: var(--fw-medium);
   letter-spacing: 0.05em;
   white-space: nowrap;
 }
@@ -2249,13 +2418,18 @@ body {
 .ec-detail-times .et-val {
   color: var(--text-primary);
   font-variant-numeric: tabular-nums;
-  word-break: break-all;
+}
+.ec-detail-times .et-day {
+  white-space: nowrap;
 }
 .ec-detail-times .et-clickable {
   cursor: pointer;
 }
+.ec-detail-times .et-clickable .et-val {
+  color: var(--fg-link);
+}
 .ec-detail-times .et-clickable:hover .et-val {
-  color: var(--accent-gold);
+  color: var(--fg-link-hover);
 }
 
 /* ---- Contact-Curve Overlay Markers ---- */
@@ -2281,9 +2455,9 @@ body {
 
 .eclipse-tooltip {
   background: var(--bg-panel);
-  border: 1px solid var(--border-gold);
+  border: 1px solid var(--border-mid);
   color: var(--text-primary);
-  font-size: 13px;
+  font-size: var(--fs-caption);
   padding: 4px 8px;
   border-radius: 4px;
 }
@@ -2302,7 +2476,7 @@ body {
 }
 
 .eclipse-edge-label {
-  font-family: var(--font-serif);
+  font-family: var(--font-ui);
   font-size: 13px;
   font-style: italic;
   color: var(--accent);
@@ -2313,9 +2487,9 @@ body {
 }
 
 .iso-mag-label {
-  font-family: var(--font-inscription);
+  font-family: var(--font-map-num);
   font-size: 12px;
-  font-weight: 500;
+  font-weight: 400;
   color: var(--fg-muted);
   text-shadow: 0 0 3px rgba(14, 27, 58, 0.9);
   pointer-events: none;
@@ -2326,9 +2500,9 @@ body {
 .iso-mag-curve-label {
   background: transparent !important;
   border: none !important;
-  font-family: var(--font-inscription);
+  font-family: var(--font-map-num);
   font-size: 12px;
-  font-weight: 600;
+  font-weight: var(--fw-medium);
   color: #027585;
   text-shadow:
     0 0 4px rgba(14, 27, 58, 0.95),
@@ -2344,8 +2518,8 @@ body {
   background: var(--bg-deep, #242628) !important;
   color: var(--fg-primary, #e7e3da) !important;
   border: none !important;
-  font-family: var(--font-serif, serif);
-  font-size: var(--fs-caption, 13px);
+  font-family: var(--font-ui);
+  font-size: var(--fs-caption);
   padding: 4px 9px !important;
   border-radius: 6px;
   white-space: nowrap;
@@ -2408,6 +2582,21 @@ body {
   stroke-linecap: round;
   stroke-linejoin: round;
 }
+/* The name of the place over the pin, as faint as the map's own names. Phones only: elsewhere the
+   side panel says it. */
+.pin-name span {
+  position: absolute;
+  font-family: var(--font-ui);
+  font-size: var(--fs-caption);
+  line-height: 1.3;
+  white-space: nowrap;
+  color: var(--text-high, #e7e3da);
+  opacity: 0.62;
+  text-shadow:
+    0 0 2px #181d23,
+    0 0 4px #181d23;
+  pointer-events: none;
+}
 .globe-instruments.is-behind .pin-card-btn button {
   pointer-events: none;
 }
@@ -2445,10 +2634,11 @@ body {
   color: #854d0e;
   font-size: var(--fs-sub);
   font-weight: var(--fw-medium);
+  font-family: var(--font-title);
 }
 
 .tip-box {
-  font-size: 13px;
+  font-size: var(--fs-caption);
   line-height: 1.5;
   color: var(--accent-blue);
   background: rgba(56, 189, 248, 0.1);
@@ -2465,7 +2655,7 @@ body {
 
 .chart-note {
   margin: 6px 0 0;
-  font-size: 13px;
+  font-size: var(--fs-caption);
   color: var(--fg-muted);
   background: rgba(154, 160, 170, 0.06);
   border-left: 3px solid rgba(154, 160, 170, 0.3);
@@ -2479,7 +2669,7 @@ body {
   width: 100%;
   border-collapse: collapse;
   table-layout: fixed;
-  font-family: var(--font-serif);
+  font-family: var(--font-ui);
   font-size: var(--fs-body);
 }
 .twilight-table thead th {
@@ -2495,7 +2685,10 @@ body {
 }
 
 .twilight-table thead th:not(:first-child) {
-  width: 78px;
+  width: 5rem;
+}
+.phone .twilight-table thead th:not(:first-child) {
+  width: 5.5rem;
 }
 .twilight-table td {
   padding: 3px 6px;
@@ -2510,13 +2703,10 @@ body {
 .twilight-table .tt-label {
   color: var(--fg-muted);
   text-align: left;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 .twilight-table .tt-time {
   text-align: right;
-  color: var(--accent);
+  color: var(--fg-primary);
   font-variant-numeric: tabular-nums lining-nums;
   font-feature-settings:
     'tnum' 1,
@@ -2532,10 +2722,11 @@ body {
 #sidebar-right-content [data-time],
 .pin-panel [data-time] {
   cursor: pointer;
+  color: var(--fg-link);
 }
 #sidebar-right-content [data-time]:hover,
 .pin-panel [data-time]:hover {
-  color: var(--accent-gold);
+  color: var(--fg-link-hover);
   text-decoration: underline;
   text-underline-offset: 2px;
 }
@@ -2546,7 +2737,7 @@ body {
   overflow: visible;
 }
 #galactic-chart text {
-  font-size: 13px;
+  font-size: var(--fs-caption);
   fill: var(--fg-muted);
 }
 
@@ -2628,7 +2819,7 @@ body {
 .terminator-label span {
   display: inline-block;
   font-size: 13px;
-  font-weight: 500;
+  font-weight: 400;
   color: #e2e8f0;
   text-shadow:
     0 0 3px rgba(0, 0, 0, 0.6),
@@ -2649,7 +2840,7 @@ body {
   white-space: nowrap;
   pointer-events: none;
 
-  font-family: var(--font-inscription);
+  font-family: var(--font-map-num);
   letter-spacing: 0.05em;
 }
 
@@ -2732,7 +2923,7 @@ body {
   left: 0;
   top: 9px; /* keeps the date off the ribbon */
   transform: translateX(-50%);
-  font: 12px var(--font-inscription, serif);
+  font: 12px var(--font-map-num);
   color: #ded9cc;
   letter-spacing: 0.06em;
   font-variant-numeric: tabular-nums lining-nums;
@@ -2858,7 +3049,7 @@ body {
   color: var(--fg-primary) !important;
   box-shadow: none !important;
   position: relative !important;
-  width: 45px !important;
+  display: flex;
   height: 45px !important;
   overflow: visible !important;
 }
@@ -2869,11 +3060,15 @@ body {
   display: block !important;
 }
 .leaflet-control-layers-toggle {
-  background-color: var(--bg-shell) !important;
+  /* Shorthand: Leaflet sizes and places its own icon here, which would confine the texture to it. */
+  background: var(--bg-shell) !important;
   background-image: var(--surface-texture) !important;
+
+  /* 45px within the border, as wide as the buttons beside it. */
+  box-sizing: content-box;
   width: 45px !important;
-  height: 45px !important;
-  border: none !important;
+  height: auto !important;
+  border: 0.5px solid var(--border-hairline) !important;
   border-radius: 2px !important;
   box-shadow:
     inset 0 1px 0 var(--bevel-light),
@@ -2886,20 +3081,21 @@ body {
   content: '';
   position: absolute;
   inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: no-repeat center / 20px 20px;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%239aa0aa' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 2 2 7l10 5 10-5-10-5z'/%3E%3Cpath d='M2 17l10 5 10-5'/%3E%3Cpath d='M2 12l10 5 10-5'/%3E%3C/svg%3E");
+  background-color: var(--fg-muted);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 2 2 7l10 5 10-5-10-5z'/%3E%3Cpath d='M2 17l10 5 10-5'/%3E%3Cpath d='M2 12l10 5 10-5'/%3E%3C/svg%3E")
+    no-repeat center / 20px 20px;
+  transition: background-color 120ms;
 }
 .leaflet-control-layers-toggle:hover::after {
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23b39468' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 2 2 7l10 5 10-5-10-5z'/%3E%3Cpath d='M2 17l10 5 10-5'/%3E%3Cpath d='M2 12l10 5 10-5'/%3E%3C/svg%3E");
+  background-color: var(--fg-primary);
 }
 
-/* Invisible hover guard: keeps mouseleave from firing when the cursor crosses the margin gap. */
+/* Invisible hover guard: keeps mouseleave from firing when the cursor crosses the margin gap. It
+   sits behind the list's content so it never takes a click meant for a row. */
 .leaflet-control-layers-list::before {
   content: '';
   position: absolute;
+  z-index: -1;
   top: -20px;
   left: -16px;
   right: -16px;
@@ -2974,9 +3170,13 @@ body {
 /* Padding matches the custom overlay rows (2px), so both share one row pitch. */
 .leaflet-control-layers label {
   color: var(--fg-muted) !important;
-  font-family: var(--font-serif) !important;
-  font-size: 13px !important;
+  font-family: var(--font-ui) !important;
+  font-size: var(--fs-caption) !important;
   padding: 2px 0;
+}
+
+.leaflet-control-layers label[hidden] {
+  display: none;
 }
 
 .layer-section-title {
@@ -2984,7 +3184,7 @@ body {
   font-weight: var(--fw-medium);
   letter-spacing: 0.05em;
   margin-bottom: 2px;
-  font-family: var(--font-serif);
+  font-family: var(--font-ui);
   color: var(--fg-primary);
 }
 
@@ -3006,8 +3206,8 @@ body {
   user-select: none;
   padding: 2px 0;
   color: var(--fg-muted) !important;
-  font-family: var(--font-serif) !important;
-  font-size: 13px !important;
+  font-family: var(--font-ui) !important;
+  font-size: var(--fs-caption) !important;
 }
 .celestial-overlay-item input[type='checkbox'] {
   margin: 0;
@@ -3206,8 +3406,8 @@ body {
   background-image: var(--surface-texture); /* an input cannot host the ::before texture */
   border: 0.5px solid var(--border-hairline);
   color: var(--fg-primary);
-  font-family: var(--font-serif);
-  font-size: var(--text-sm);
+  font-family: var(--font-ui);
+  font-size: var(--fs-sub);
   outline: none;
   border-radius: 4px;
 
@@ -3222,7 +3422,7 @@ body {
   transition: width 0.2s ease;
 }
 .places-search input::placeholder {
-  color: var(--text-low, #8b909a);
+  color: var(--fg-disabled);
   opacity: 1;
 }
 .places-search input:focus {
@@ -3233,12 +3433,10 @@ body {
 }
 
 /* .toolbar-compact (set by _syncToolbarCompact in js/app.js once the resting width shrinks) makes
-   focus expand leftward over the map. The right group is right-anchored, so growing leftward never
-   pushes the zoom/layers controls off-screen. */
+   focus expand leftward over the layer rail, up to its left edge (--search-focus). The right group is
+   right-anchored, so growing leftward never pushes the zoom/layers controls off-screen. */
 .toolbar-compact .places-search input:focus {
-  /* Expands leftward to ~66px from the left edge, near the sky-layer icon; the search's right edge
-     sits at ≈ W − 88, so width = W − 154. */
-  width: calc(100vw - 154px);
+  width: var(--search-focus);
 }
 
 /* The visual slab. Flex column of .places-list (scrolls, fills) and the fixed-size .places-credit,
@@ -3288,8 +3486,8 @@ body {
   align-items: baseline;
   gap: 6px;
   padding: 5px 8px;
-  font-family: var(--font-serif);
-  font-size: var(--text-sm);
+  font-family: var(--font-title);
+  font-size: var(--fs-sub);
   color: var(--fg-primary);
   cursor: pointer;
   line-height: var(--lh-tight);
@@ -3307,12 +3505,12 @@ body {
   white-space: nowrap;
 }
 .places-results .places-meta {
-  font-size: var(--text-xs);
+  font-size: var(--fs-caption);
   color: var(--fg-muted);
 }
 .places-coord {
   flex: 0 0 auto;
-  font-size: var(--text-xs);
+  font-size: var(--fs-caption);
   color: var(--fg-muted);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -3328,9 +3526,9 @@ body {
   flex: 0 0 auto;
   width: 1.15em;
   text-align: center;
-  color: var(--brass);
+  color: var(--fg-muted);
   opacity: 0.8;
-  font-size: var(--text-sm);
+  font-size: var(--fs-sub);
 }
 .places-results li:hover .search-badge,
 .places-results li[aria-selected='true'] .search-badge {
@@ -3343,22 +3541,32 @@ body {
   font-weight: var(--fw-medium);
   color: var(--fg-primary);
   letter-spacing: 0.1em;
-  margin-bottom: 2px;
-  white-space: nowrap;
+
+  /* Two lines: a long town name with its distance and direction may not fit on one. */
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
   overflow: hidden;
-  text-overflow: ellipsis;
+  font-family: var(--font-title);
 }
 
 .coords-dms {
   font-size: var(--fs-sub);
   color: var(--text-secondary);
   font-variant-numeric: tabular-nums;
-
-  /* No bottom margin: .coords-text MUST be exactly the two text lines so the locate arrow centres;
-     the gap to the divider comes from .sidebar-section padding-bottom. */
 }
 
-/* min-width:0 lets the place name's nowrap+ellipsis truncate inside the flex row. */
+/* The coordinates, with the local time switch at the end of their line. The switch MUST NOT reach
+   below the coordinates' own line box, or the gap to the divider outgrows the one above. */
+.coords-line {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+/* min-width:0 lets the place name wrap and clamp inside the flex row. */
 .coords-text {
   flex: 1 1 auto;
   min-width: 0;
@@ -3400,11 +3608,11 @@ body {
   right: calc(20px + var(--safe-right));
   z-index: 2500; /* above sidebar (2000) and layer controls (2100) */
   background: var(--bg-overlay);
-  border: 1px solid var(--border-gold);
+  border: 1px solid var(--border-mid);
   color: var(--text-primary);
   padding: 10px 16px;
   border-radius: 6px;
-  font-size: 15px;
+  font-size: var(--fs-body);
   max-width: 320px;
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
   opacity: 0;
@@ -3423,8 +3631,8 @@ body {
 .places-results .places-credit {
   display: block;
   flex: 0 0 auto;
-  font-family: var(--font-serif);
-  font-size: 11px;
+  font-family: var(--font-ui);
+  font-size: var(--fs-tick);
   color: var(--fg-disabled);
   padding: 5px 8px 6px;
   background: var(--bg-panel);
@@ -3481,59 +3689,73 @@ body {
     gap: 8px;
   }
 
-  /* --search-focus (_syncToolbarCompact, js/app.js) = searchRight − railLeft, so the focused
-     search's left edge lines up with .layer-toggle-root regardless of control widths. */
-  .toolbar-compact .places-search input:focus {
-    width: var(--search-focus);
-  }
-
   .rail-inner {
     flex-wrap: wrap;
     min-width: 0;
-    max-width: 560px;
-    margin: 0 auto;
-    gap: 0 4px;
-    padding: 2px 12px 8px;
+    position: relative;
+    gap: 0 var(--rail-gap);
+    padding: 4px 12px 8px;
+
+    --rail-gap: 4px;
+
+    /* The opened bar: five equal columns, then a cell as high as their three rows. */
+    --cell-h: 28px;
+    --cell-gap: 4px;
+    --cell-last: clamp(74px, 20vw, 104px);
+    --cell-w: calc((100% - var(--cell-last) - 5 * var(--cell-gap)) / 5);
+    --rail-end: 36px; /* width of the first and the last button */
   }
   .rail-rate-sep {
     display: none;
   }
 
-  /* Row 1. The negative margins let the outer icons, not their hit areas, stand on the edge of
-     the timeline below. */
+  /* Row 1: play, date and time, the sheet's grip, Now, and the button for the rest. The negative
+     margins let the outer icons, not their hit areas, stand on the edge of the timeline below. */
   #tc-play,
   .rail-handle {
     display: flex;
     align-items: center;
     justify-content: center;
-    flex: 0 0 40px;
+    flex: 0 0 var(--rail-end);
     height: 38px;
     padding: 0;
     transform: none;
   }
   #tc-play {
     order: 1;
-    margin-left: -12px;
+    margin-left: calc((8.8px - var(--rail-end)) / 2);
   }
   .rail-time {
     order: 2;
-    flex: 1 1 auto;
+    display: flex;
+
+    /* Takes all the room left, which its last child, the sheet's grip, fills. */
+    flex: 1 1 0;
+    line-height: 19px;
     white-space: nowrap;
     user-select: text;
   }
+  .tc-group {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+  }
   #tc-now {
-    order: 3;
+    order: 2;
     display: flex;
     align-items: center;
     height: 38px;
     padding: 0 8px;
     border-bottom: 0;
-    color: var(--brass);
+    color: var(--text-mid, #9aa0aa);
     font-size: var(--fs-sub);
+  }
+  #tc-now[aria-pressed='true'] {
+    color: var(--brass);
   }
   .rail-handle {
     order: 4;
-    margin-right: -12px;
+    margin-right: calc((13px - var(--rail-end)) / 2);
     background: none;
     border: 0;
     color: var(--text-mid, #9aa0aa);
@@ -3553,44 +3775,130 @@ body {
   .scale {
     order: 5;
     flex: 0 0 100%;
-    height: 36px;
+    height: 44px;
   }
 
-  /* Opened: eight jumps, five rates, then the moon and the language. */
+  /* Opened: a column for each unit, forward over back, and the five rates under them. The next event
+     stands at the end of all three rows. What is seldom used and does not set the time takes the
+     last row: Moon, display mode, language. */
+  .rail-jump:not(.rail-jump-now),
+  .rail-rate,
+  .rail-skip,
+  .rail-moon-disc,
+  .rail .rail-mode,
+  #tc-lang {
+    box-sizing: border-box;
+    height: var(--cell-h);
+    padding: 0;
+    border: 1px solid var(--border-hairline);
+    border-radius: 4px;
+  }
   .rail-jump:not(.rail-jump-now) {
+    flex: 0 0 var(--cell-w);
+    margin: var(--cell-gap) 0 0 calc(var(--cell-gap) - var(--rail-gap));
+  }
+  .rail-jump[data-jump^='+'] {
+    margin-top: 8px;
+  }
+  .rail-jump[data-jump$='1y'] {
+    margin-left: 0;
+  }
+
+  /* Short of the full width by one gap, so that rounding cannot wrap the cell itself. */
+  .rail-jump[data-jump$='10min'] {
+    margin-right: var(--cell-last);
+  }
+  .rail-jump[data-jump='+1y'] {
     order: 6;
-    flex: 1 0 calc(12.5% - 4px);
-    height: 36px;
+  }
+  .rail-jump[data-jump='+1mo'] {
+    order: 7;
+  }
+  .rail-jump[data-jump='+1d'] {
+    order: 8;
+  }
+  .rail-jump[data-jump='+1h'] {
+    order: 9;
+  }
+  .rail-jump[data-jump='+10min'] {
+    order: 10;
+  }
+  .rail-jump[data-jump^='-'] {
+    order: 11;
   }
   .rail-rates {
-    order: 7;
-    flex: 0 0 100%;
-    width: auto;
-    justify-content: space-between;
+    order: 12;
+    flex: 0 0 calc(100% - var(--cell-last) - var(--cell-gap));
+    gap: var(--cell-gap);
+    margin-top: var(--cell-gap);
   }
   .rail-rate {
-    flex: 1;
-    height: 36px;
-    padding: 0;
-    border-bottom: 0;
+    flex: 1 1 0;
+    min-width: 0;
   }
   .rail-rate.active {
+    border-color: var(--gilt-edge);
+    background: rgba(201, 168, 106, 0.12);
     color: var(--brass);
   }
   .rail-moon {
-    order: 8;
-    flex: 1 1 auto;
+    display: none;
+  }
+  .rail-skip {
+    position: absolute;
+    right: 12px;
+    bottom: calc(8px + var(--cell-h) + var(--cell-gap));
+    width: var(--cell-last);
+    height: calc(3 * var(--cell-h) + 2 * var(--cell-gap));
     margin: 0;
-    align-self: center;
-    user-select: text;
   }
-  .rail-lang {
-    order: 9;
-    flex: 0 0 auto;
+  .rail-skip .rail-lang-label {
+    white-space: normal;
+    line-height: 1.35;
+  }
+
+  /* A basis near a third, so that none of them joins the row of speeds. A long name takes its room
+     from the other two. */
+  .rail-moon-disc,
+  .rail .rail-mode,
+  #tc-lang {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    order: 13;
+    flex: 1 1 28%;
+    min-width: max-content;
+    padding: 0 4px;
+    margin: var(--cell-gap) 0 0 calc(var(--cell-gap) - var(--rail-gap));
+  }
+  .rail .rail-moon-disc {
+    margin-left: 0;
+    cursor: default;
+  }
+  .rail-mode:is([data-mode='night'], [data-mode='contrast']) {
+    border-color: var(--gilt-edge);
+  }
+  .rail :is(.rail-moon-disc, .rail-mode, #tc-lang) svg {
+    flex: none;
+    order: -1;
+  }
+  .rail-cell-label,
+  #tc-lang .rail-lang-label {
+    display: block;
     width: auto;
-    height: 36px;
+    color: inherit;
+    font-family: var(--font-ui);
+    font-size: var(--fs-caption);
+    line-height: 18px;
+    white-space: nowrap;
   }
-  .rail:not(.rail-expanded) :is(.rail-jump:not(.rail-jump-now), .rail-rates, .rail-moon, .rail-lang) {
+  .rail-moon-disc,
+  .rail-mode:not([data-mode='night'], [data-mode='contrast']) {
+    color: var(--text-mid, #9aa0aa);
+  }
+  .rail:not(.rail-expanded)
+    :is(.rail-jump:not(.rail-jump-now), .rail-rates, .rail-skip, .rail-moon-disc, .rail-mode, #tc-lang) {
     display: none;
   }
 }
@@ -3682,8 +3990,7 @@ body {
 /* ---- Phone Sheet ---- */
 
 /* js/sheet.js sets .phone on the root element, moves the sidebars' content into .sheet, and gives
-   --sheet-peek (height of the grip), --sheet-head (grip and tabs) and --sheet-lift (how far the
-   map moves up). */
+   --sheet-head (grip and tabs) and --sheet-lift (how far the map moves up). */
 .phone .sidebar,
 .phone .layer-toggle-root,
 .phone .leaflet-top .leaflet-control-layers {
@@ -3713,9 +4020,30 @@ body {
   text-overflow: ellipsis;
 }
 
-/* Smallest phones: tighter spacing keeps the last button on the time row and gives the names on
-   the layer tiles more width. */
-@media (max-width: 350px) {
+/* The way back to the pin: above the attribution, in reach of the thumb, while the pin is away from
+   the middle. */
+.home-control[hidden] {
+  display: none;
+}
+.phone .home-control {
+  position: fixed;
+  right: calc(12px + var(--safe-right));
+  bottom: calc(var(--rail-h, 78px) + 30px);
+  transition:
+    opacity 200ms,
+    visibility 200ms;
+}
+.phone .home-control.is-near,
+.phone.sheet-open .home-control {
+  visibility: hidden;
+  opacity: 0;
+}
+
+/* Phones: closer spaces in the time row, so that Now stands in it at 360 px too. */
+@media (max-width: 539px) {
+  .rail-inner {
+    --rail-gap: 2px;
+  }
   .tc-gap {
     width: 7px;
   }
@@ -3723,7 +4051,29 @@ body {
     margin-left: 7px;
   }
   #tc-now {
-    padding: 0 2px;
+    padding: 0 2px 0 4px;
+    white-space: nowrap;
+  }
+}
+
+/* Smallest phones: the time row has no room left for the grip, which moves to the clear strip over
+   it, and the layer tiles give their names more width. */
+@media (max-width: 350px) {
+  .rail-inner {
+    --rail-end: 30px;
+  }
+  .rail :is(.rail-moon-disc, .rail-mode, #tc-lang) {
+    gap: 3px;
+  }
+  .phone:not(.sheet-side) .rail-time .rail-grip {
+    position: absolute;
+    inset: 0 0 auto;
+    align-items: flex-start;
+    height: 12px;
+    padding: 4px 0 0;
+  }
+  .rail-time .rail-grip::before {
+    transform: none;
   }
   .phone .sheet-tiles .layer-btn {
     padding-inline: 1px;
@@ -3743,11 +4093,20 @@ body {
 }
 
 .phone .attr-row {
-  bottom: calc(var(--rail-h, 78px) + var(--sheet-peek, 20px));
   z-index: 1500;
 }
-.phone .attr-row .map-attribution-sep:not(:first-of-type) {
-  display: none;
+
+/* The row's text is small; the site's own links get a finger's height. */
+.phone :is(#atlas-info-link, #sister-project-link, #github-link) {
+  position: relative;
+}
+.phone :is(#atlas-info-link, #sister-project-link, #github-link)::after {
+  content: '';
+  position: absolute;
+  inset: -16px -5px -10px;
+}
+.phone #github-link::after {
+  inset: -10px 0 -4px;
 }
 
 .sheet {
@@ -3773,9 +4132,44 @@ body {
   transition: height 260ms cubic-bezier(0.2, 0, 0, 1);
 }
 
-/* Put away, the sheet and the time bar read as one bar. */
-.sheet[data-snap='peek'] + .rail {
-  box-shadow: none;
+/* Put away, the sheet is gone but for its grip in the time bar, which takes over its corners. */
+.phone:not(.sheet-side, .sheet-drag) .sheet[data-snap='peek'] {
+  visibility: hidden;
+  transition:
+    height 260ms cubic-bezier(0.2, 0, 0, 1),
+    visibility 0s 260ms;
+}
+.phone:not(.sheet-side, .sheet-drag, .sheet-open) .rail {
+  border-radius: 10px 10px 0 0;
+}
+.phone:not(.sheet-side) .rail-grip {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 1 1 0;
+  min-width: 0;
+  height: 38px;
+  padding: 0 0 0 4px;
+  background: none;
+  border: 0;
+  cursor: grab;
+}
+.phone.sheet-open .rail-grip {
+  visibility: hidden;
+}
+.phone :is(.rail-time, .rail-grip, .tc-pick, #tc-play, #tc-now, .rail-handle) {
+  touch-action: none;
+}
+
+/* Midway between the zone and the next icon, which stands inside a wider button. */
+.rail-grip::before {
+  content: '';
+  flex: 0 1 36px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--fg-disabled);
+  opacity: 0.55;
+  transform: translateX(4px);
 }
 
 .sheet-drag .sheet,
@@ -3805,7 +4199,7 @@ body {
   height: 3px;
   margin: 0 auto;
   border-radius: 2px;
-  background: var(--text-low, #8b909a);
+  background: var(--fg-disabled);
   opacity: 0.55;
 }
 .sheet-grip::after {
@@ -3813,7 +4207,8 @@ body {
   position: absolute;
   inset: -12px 0 0;
 }
-.sheet[data-snap='peek']:has([data-fresh]) .sheet-grip::before {
+.sheet[data-snap='peek']:has([data-fresh]) .sheet-grip::before,
+.sheet[data-snap='peek']:has([data-fresh]) + .rail .rail-grip::before {
   background: var(--brass);
   opacity: 1;
 }
@@ -3825,8 +4220,8 @@ body {
   position: relative;
   flex: 1 1 0;
   min-width: 0;
-  height: 34px;
-  padding: 0 6px 4px;
+  height: 44px;
+  padding: 0 4px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -3834,7 +4229,7 @@ body {
   border: 0;
   border-bottom: 2px solid transparent;
   color: var(--text-mid, #9aa0aa);
-  font-family: var(--font-serif);
+  font-family: var(--font-ui);
   font-size: var(--fs-body);
   cursor: pointer;
   transition: color 120ms;
@@ -3853,7 +4248,7 @@ body {
   display: inline-block;
   width: 6px;
   height: 6px;
-  margin-left: 5px;
+  margin-left: 4px;
   vertical-align: 2px;
   border-radius: 50%;
   background: var(--brass);
@@ -3862,7 +4257,7 @@ body {
 .sheet-body {
   position: relative;
   flex: 1 0 auto;
-  height: calc(100% - var(--sheet-head, 54px));
+  height: calc(100% - var(--sheet-head, 64px));
   border-top: 1px solid var(--border-soft);
 }
 .sheet-page {
@@ -3875,13 +4270,99 @@ body {
 .sheet-page.is-on {
   visibility: visible;
 }
-.sheet #sidebar-left-content,
-.sheet #sidebar-right-content {
+.sheet #sidebar-left-content {
   flex: 1 1 0;
   min-height: 0;
 }
 
-/* The lists page on their own as a finger reaches either end (js/sheet.js). */
+/* The place page scrolls as one: the name of the place, the pin card, then the panel's sections.
+   The sidebar's element gives up its own box so that the card can stand between its two parts. */
+.sheet-page--place {
+  overflow-y: auto;
+  padding: 12px 0 16px;
+}
+.sheet-page--place > * {
+  flex: none;
+}
+.sheet .sheet-page--place #sidebar-right-content {
+  display: contents;
+}
+.sheet-page--place .coords-section,
+.sheet-page--place .panel-empty {
+  flex: none;
+  order: 1;
+}
+.sheet-page--place .coords-section {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: 16px;
+  margin-right: 16px;
+  border-bottom: 1px solid var(--border-mid);
+}
+.sheet .sheet-page--place #sidebar-right-content .coords-line {
+  margin-top: 5px;
+}
+.sheet .sheet-page--place #sidebar-right-content > .coords-section {
+  padding-top: 3px;
+  padding-bottom: 14px;
+}
+.sheet-page--place .sidebar-scroll {
+  flex: none;
+  order: 3;
+  padding: 0 16px;
+}
+
+/* Rows are grouped by the room between them; the lines that stay stand under headings. */
+.sheet .sheet-page--place :is(th, td, .info-row, .info-block, .galactic-meta, .card-credits) {
+  border-top: 0;
+  border-bottom: 0;
+}
+.sheet .sheet-page--place :is(.galactic-meta--below, .info-block + .info-block) {
+  margin-top: 12px;
+}
+
+/* ---- Pin Card In The Sheet ---- */
+
+.sheet-card {
+  order: 2;
+  margin: 0 4px 16px;
+}
+.sheet-card:empty {
+  display: none;
+}
+.sheet-card .pin-panel {
+  padding: 0;
+}
+
+/* The page names the place above the card. */
+.sheet-card .pin-panel .star-ids {
+  display: none;
+}
+.sheet-card .star-panel > :not(.pp-tabs) {
+  padding-left: 12px;
+  padding-right: 12px;
+}
+.sheet-card .star-panel .star-name {
+  font-family: var(--font-title);
+  font-size: var(--fs-title);
+}
+.sheet-card .star-panel .info-row {
+  font-size: var(--fs-caption);
+}
+.sheet-card .pin-panel .pp-tabs {
+  padding: 0 8px;
+  margin-bottom: 8px;
+  overflow-x: auto;
+}
+.sheet-card .pin-panel .pp-tab {
+  flex: none;
+  min-height: 44px;
+  padding: 0 12px;
+  white-space: nowrap;
+}
+
+/* The lists page on their own as a finger reaches either end. */
 .sheet .eclipse-load-more {
   display: none;
 }
@@ -3893,7 +4374,7 @@ body {
 
 .sheet-page--layers {
   overflow-y: auto;
-  padding: 10px 12px 14px;
+  padding: 12px 12px 16px;
 }
 .sheet-page--layers > * {
   flex: none;
@@ -3901,20 +4382,20 @@ body {
 .sheet-tiles {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 6px;
+  gap: 8px;
 }
 .sheet-tiles .layer-btn {
   position: relative;
   flex-direction: column;
   justify-content: flex-start;
-  gap: 5px;
+  gap: 4px;
   width: auto;
   height: auto;
   min-height: 66px;
-  padding: 9px 4px 7px;
+  padding: 8px 4px;
   border: 1px solid var(--border-hairline);
   border-radius: 4px;
-  font-family: var(--font-serif);
+  font-family: var(--font-ui);
 }
 .sheet-tiles .layer-btn::after {
   content: attr(aria-label);
@@ -3926,8 +4407,22 @@ body {
   border-color: var(--gilt-edge);
   background: rgba(201, 168, 106, 0.12);
 }
-.layer-pips {
+.layer-pips,
+.layer-step {
   display: none;
+}
+
+/* Under the layer's name, the mode in use. */
+.sheet-tiles .layer-step:not(:empty) {
+  display: block;
+  order: 1;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-tick);
+  line-height: 1.2;
+  color: var(--gilt-bright);
 }
 .sheet-tiles .layer-pips {
   position: absolute;
@@ -3935,13 +4430,13 @@ body {
   right: 8px;
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 4px;
 }
 .layer-pips i {
   width: 4px;
   height: 4px;
   border-radius: 50%;
-  background: var(--text-low, #8b909a);
+  background: var(--fg-disabled);
   opacity: 0.45;
 }
 .layer-pips i.is-on {
@@ -3950,10 +4445,11 @@ body {
 }
 
 .sheet .sheet-options {
-  width: auto !important;
+  display: block;
   height: auto !important;
   margin-top: 12px;
   float: none;
+  container-type: inline-size;
 }
 .sheet .sheet-options .leaflet-control-layers-list {
   position: static !important;
@@ -3971,23 +4467,23 @@ body {
   display: grid;
   grid-template-columns: 1fr 1fr;
 }
+.sheet .leaflet-control-layers-base label {
+  padding-inline: 0;
+}
+
+/* Two columns for the base maps too, where their long names fit with room between. The second is wide enough for the
+   longest name, and the overlays below take the same columns. */
+@container (min-width: 345px) {
+  .sheet .leaflet-control-layers-base {
+    display: grid;
+  }
+  .sheet :is(.leaflet-control-layers-base, .overlay-group) {
+    grid-template-columns: minmax(0, 1fr) max(50%, 186px);
+  }
+}
 .sheet .overlay-group .layer-section-title {
   grid-column: 1 / -1;
 }
-.sheet-links {
-  display: flex;
-  align-items: center;
-  gap: 18px;
-  margin-top: 12px;
-  padding-top: 10px;
-  border-top: 1px solid var(--border-hairline);
-  font-size: var(--fs-caption);
-}
-.sheet-links a {
-  padding: 6px 0;
-  color: var(--fg-muted);
-}
-
 /* ---- Empty Panels ---- */
 
 .panel-empty {
@@ -3998,7 +4494,7 @@ body {
 }
 .panel-empty p {
   max-width: 30em;
-  margin: 0 auto 14px;
+  margin: 0 auto 16px;
   text-wrap: balance;
 }
 
@@ -4025,7 +4521,7 @@ body {
   border: 1px solid var(--gilt-edge);
   border-radius: 4px;
   color: var(--gilt-bright);
-  font-family: var(--font-serif);
+  font-family: var(--font-ui);
   font-size: var(--fs-sub);
   cursor: pointer;
 }
@@ -4042,7 +4538,70 @@ body {
   }
 }
 
+/* ---- Sheet At The Side ---- */
+
+/* A phone held sideways: the same pages stand at the right edge in full height, put away past it
+   with the grip left showing. */
+.sheet-side .sheet {
+  left: auto;
+  top: 0;
+  width: min(340px, 60vw);
+  overflow: visible;
+  border-radius: 10px 0 0 10px;
+  transition: transform 260ms cubic-bezier(0.2, 0, 0, 1);
+}
+.sheet-side .sheet[data-snap='peek'] {
+  transform: translateX(100%);
+}
+.sheet-side .sheet-head {
+  padding-top: 4px;
+}
+
+/* As on the upright phone, space alone sets the buttons of the time bar apart. */
+.sheet-side .rail-rate-sep {
+  background: none;
+}
+.sheet-side .sheet-grip {
+  position: absolute;
+  top: 50%;
+  right: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 64px;
+  transform: translateY(-50%);
+  background: var(--bg-rail, #242628);
+  border-radius: 4px 0 0 4px;
+  box-shadow: 0 0 0 1px var(--gilt-ring);
+}
+.sheet-side .sheet-grip::before {
+  width: 4px;
+  height: 32px;
+  margin: 0;
+}
+.sheet-side .sheet-grip::after {
+  inset: -8px 0 -8px -20px;
+}
+.sheet-side .sheet-body {
+  flex: 1 1 0;
+  min-height: 0;
+}
+.sheet-side.sheet-lifted #map {
+  transform: translateX(calc(-1 * var(--sheet-lift)));
+}
+.sheet-side.sheet-lifted .leaflet-top {
+  transform: translateX(var(--sheet-lift));
+}
+.sheet-side.sheet-open .leaflet-top.leaflet-right {
+  right: min(340px, 60vw);
+}
+.sheet-side.sheet-open .attr-row {
+  right: calc(min(340px, 60vw) + 4px);
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .sheet-side .sheet,
   .sheet,
   .phone #map,
   .phone .leaflet-top {
@@ -4089,7 +4648,7 @@ body {
 /* Leaflet's own ground is light grey, which would flash before the dark tiles are in. */
 .leaflet-container {
   background: var(--map-ground);
-  font-family: var(--font-serif);
+  font-family: var(--font-ui);
 }
 
 /* Suppresses the bounding-box focus outline on clickable map vectors and markers, all of which
@@ -4149,7 +4708,7 @@ body {
 /* Constellation and xingguan name labels are divIcon markers, not Leaflet tooltips, so positioning
    is fully controlled. The halo separates them from the starfield. */
 .sky-label {
-  font-family: var(--font-serif);
+  font-family: var(--font-map);
   font-size: 17px;
   line-height: 1.1;
   color: #f5f8ff;
@@ -4157,7 +4716,7 @@ body {
   white-space: nowrap;
   pointer-events: none;
   user-select: none;
-  font-weight: 500;
+  font-weight: 400;
   letter-spacing: 0.02em;
 
   /* Leaflet places a divIcon's top-left at the latlng; shift back 50% on both axes to centre it. */
@@ -4167,7 +4726,7 @@ body {
 .sky-label-iau {
   color: #bcc1d4;
   font-style: italic;
-  font-weight: 500;
+  font-weight: 400;
   pointer-events: auto;
   cursor: pointer;
 }
@@ -4216,7 +4775,7 @@ body {
 /* Per-star name labels (e.g. Sirius). The JS offset (updateStarLabels, js/sky.js) clears
    the glow. */
 .sky-label-star {
-  font-family: var(--font-serif);
+  font-family: var(--font-map);
   font-size: 13px;
   color: #ddd9cf;
   font-weight: 400;
@@ -4237,7 +4796,7 @@ body {
 }
 
 .body-symbol-label {
-  font-family: var(--font-serif);
+  font-family: var(--font-map);
   font-size: 15px;
   color: #ddd9cf;
   font-weight: 400;
@@ -4263,7 +4822,7 @@ body {
 .gc-end-inner {
   display: inline-block;
   white-space: nowrap;
-  font-family: var(--font-inscription);
+  font-family: var(--font-map-num);
   font-size: 12px;
   letter-spacing: 0.05em;
   font-variant-numeric: tabular-nums;
@@ -4280,7 +4839,7 @@ body {
 }
 .sky-label-star-cn {
   color: #ffe3c9;
-  font-weight: 500;
+  font-weight: 400;
 }
 .sky-label-star-cn-dim {
   font-size: 12px;
@@ -4394,10 +4953,10 @@ body.day-mask-active .star-glare > div {
 
 .aster-label {
   position: absolute;
-  font-family: var(--font-serif);
+  font-family: var(--font-map);
   color: var(--asterism-label);
   font-size: 17px;
-  font-weight: 500;
+  font-weight: 400;
   letter-spacing: 0.04em;
   white-space: nowrap;
   transform: translate(-50%, -50%);
@@ -4511,13 +5070,14 @@ body.day-mask-active .star-glare > div {
   border-radius: 3px;
 }
 .leaflet-popup.sky-star-popup .star-panel .star-name {
-  font-size: 17px;
+  font-size: var(--fs-title);
+  font-family: var(--font-title);
 }
 .leaflet-popup.sky-star-popup .star-panel .info-row {
-  font-size: 12.5px;
+  font-size: var(--fs-caption);
 }
 .leaflet-popup.sky-star-popup .star-panel .sat-info-table td {
-  font-size: 12.5px;
+  font-size: var(--fs-caption);
 }
 
 /* ---- Pin Card ---- */
@@ -4535,7 +5095,7 @@ body.day-mask-active .star-glare > div {
 }
 .pin-panel .pp-tab {
   font: inherit;
-  font-size: 12.5px;
+  font-size: var(--fs-caption);
   color: var(--text-dim);
   background: none;
   border: none;
@@ -4560,12 +5120,12 @@ body.day-mask-active .star-glare > div {
 }
 .pin-panel .cp-sub {
   color: var(--text-dim);
-  font-size: 12px;
+  font-size: var(--fs-caption);
   margin-left: 4px;
 }
 .pin-panel .cp-note {
   color: var(--text-dim);
-  font-size: 13px;
+  font-size: var(--fs-caption);
 }
 .pin-panel .cp-chart {
   display: block;
@@ -4573,7 +5133,7 @@ body.day-mask-active .star-glare > div {
 }
 .pin-panel .cp-tick {
   fill: var(--text-dim);
-  font-size: 9.5px;
+  font-size: var(--fs-tick);
   font-variant-numeric: tabular-nums;
 }
 .pin-panel .cp-grid {
@@ -4589,8 +5149,8 @@ body.day-mask-active .star-glare > div {
 
 /* Haloed in the card colour so the grid and lines under it do not cut through the digits. */
 .pin-panel .cp-range-label {
-  fill: var(--accent-gold);
-  font-size: 10.5px;
+  fill: var(--fg-primary);
+  font-size: var(--fs-tick);
   font-variant-numeric: tabular-nums;
 }
 .pin-panel .cp-band {
@@ -4643,7 +5203,7 @@ body.day-mask-active .star-glare > div {
 /* Haloed like the range label, so the grid lines do not cut through the digits. */
 .pin-panel .cp-bar-label {
   fill: var(--text-secondary);
-  font-size: 9.5px;
+  font-size: var(--fs-tick);
   font-variant-numeric: tabular-nums;
 }
 .pin-panel .cp-bar-label-now {
@@ -4655,7 +5215,7 @@ body.day-mask-active .star-glare > div {
   align-items: center;
   gap: 2px 6px;
   margin-top: 4px;
-  font-size: 11.5px;
+  font-size: var(--fs-caption);
   color: var(--text-dim);
 }
 .pin-panel .cp-key {
@@ -4667,6 +5227,15 @@ body.day-mask-active .star-glare > div {
 }
 .pin-panel .cp-key:first-child {
   margin-left: 0;
+}
+.pin-panel .cp-pair {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.pin-panel .cp-pair + .cp-pair {
+  margin-left: 6px;
 }
 .pin-panel .cp-key-mean {
   border-color: #c8d6e2;
@@ -4703,7 +5272,7 @@ body.day-mask-active .star-glare > div {
   stroke-width: 1.3;
 }
 .pin-panel .cp-at-line {
-  stroke: #fff;
+  stroke: #63d2de;
   stroke-width: 1;
   stroke-dasharray: 3 2;
 }
@@ -4719,9 +5288,6 @@ body.day-mask-active .star-glare > div {
 .pin-panel .cp-sym {
   text-transform: none;
 }
-.pin-panel .cp-tick-small {
-  font-size: 8.5px;
-}
 .pin-panel .cp-key-nightbg {
   height: 8px;
   border: none;
@@ -4733,7 +5299,22 @@ body.day-mask-active .star-glare > div {
 }
 .pin-panel .cp-key-at {
   border-top-style: dashed;
-  border-color: #fff;
+  border-color: #63d2de;
+}
+
+.pin-panel .cp-lp-read {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+}
+.pin-panel .cp-lp-mpsas {
+  font-size: var(--fs-body);
+  color: var(--text-primary);
+}
+.pin-panel .cp-lp-zone {
+  font-size: var(--fs-caption);
+  color: var(--text-dim);
 }
 
 /* Kp bars use the NOAA scale colours: quiet below 4, active at 4, storm from 5. A bar too
@@ -4835,7 +5416,7 @@ body.day-mask-active .star-glare > div {
 }
 .pin-panel .cp-step-n {
   color: var(--text-dim);
-  font-size: 12px;
+  font-size: var(--fs-caption);
   font-variant-numeric: tabular-nums;
 }
 
@@ -4847,7 +5428,13 @@ body.day-mask-active .star-glare > div {
   white-space: nowrap;
 }
 
-/* Leaves the room of a degree sign, so the digits line up with the altitude's below. */
+/* A degree sign that takes no width and stands in the margin. */
+.deg-hang {
+  display: inline-block;
+  width: 0;
+}
+
+/* Leaves the room of a degree sign, so the digits line up with those of the angles. */
 .pin-panel .cp-bare::after {
   content: '°';
   visibility: hidden;
@@ -4942,23 +5529,25 @@ body.day-mask-active .star-glare > div {
   color: var(--text, #e8eef7);
 }
 .star-panel .star-name {
-  font-size: 21px;
-  font-weight: 600;
+  font-size: var(--fs-title);
+  font-weight: var(--fw-medium);
   margin: 0 0 4px;
+  font-family: var(--font-title);
 }
 .star-panel .star-name .star-bf {
-  font-size: 14px;
+  font-size: var(--fs-sub);
   font-weight: 400;
   opacity: 0.65;
 }
 .star-panel .star-meaning {
-  font-size: 15px;
+  font-size: var(--fs-body);
   font-style: italic;
   opacity: 0.6;
   margin: -2px 0 4px;
+  font-family: var(--font-title);
 }
 .star-panel .star-subtitle {
-  font-size: 14px;
+  font-size: var(--fs-sub);
   opacity: 0.75;
   margin-bottom: 6px;
 }
@@ -4966,7 +5555,7 @@ body.day-mask-active .star-glare > div {
   margin-left: 4px;
 }
 .star-panel .star-ids {
-  font-size: 13px;
+  font-size: var(--fs-caption);
   opacity: 0.6;
   margin-bottom: 10px;
 }
@@ -4975,7 +5564,7 @@ body.day-mask-active .star-glare > div {
   padding: 8px 0;
 }
 .star-panel .info-block-title {
-  font-size: 13px;
+  font-size: var(--fs-caption);
   opacity: 0.6;
   text-transform: uppercase;
   letter-spacing: 0.05em;
@@ -4989,7 +5578,7 @@ body.day-mask-active .star-glare > div {
   display: grid;
   grid-template-columns: 6em 1fr;
   gap: 8px;
-  font-size: 14px;
+  font-size: var(--fs-sub);
   line-height: 1.6;
 }
 
@@ -5002,7 +5591,7 @@ body.day-mask-active .star-glare > div {
 }
 .star-panel .info-row .value {
   font-variant-numeric: tabular-nums;
-  color: var(--accent-gold);
+  color: var(--fg-primary);
   text-align: right;
 }
 
@@ -5021,15 +5610,15 @@ body.day-mask-active .star-glare > div {
 }
 .star-panel .sat-info-table td.value {
   font-variant-numeric: tabular-nums;
-  color: var(--accent-gold);
+  color: var(--fg-primary);
   text-align: right;
   width: 100%;
 }
 
 .meteor-peak-tag {
   display: inline-block;
-  font-size: 11px;
-  font-weight: 600;
+  font-size: var(--fs-tick);
+  font-weight: var(--fw-medium);
   text-transform: uppercase;
   letter-spacing: 0.06em;
   color: #ffb0c0;
@@ -5110,11 +5699,11 @@ body.day-mask-active .star-glare > div {
   padding: 6px 10px 6px 11px;
   background: var(--bg-deep, #242628);
   color: var(--fg-primary, #e7e3da);
-  border-left: 3px solid var(--brass, #b39468);
+  border-left: 3px solid var(--border-mid);
   border-radius: 6px;
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.55);
-  font-family: var(--font-serif, serif);
-  font-size: var(--fs-caption, 13px);
+  font-family: var(--font-title);
+  font-size: var(--fs-caption);
   line-height: 1.45;
   opacity: 0;
   transition: opacity 120ms;
@@ -5153,7 +5742,7 @@ body.day-mask-active .star-glare > div {
   background: rgba(20, 22, 32, 0.92);
   color: var(--text-primary, #d4cfb8);
   border: 1px solid var(--border-soft, #2a3a5c);
-  font-size: 12px;
+  font-size: var(--fs-caption);
   letter-spacing: 0.04em;
   line-height: normal;
   padding: 3px 7px;
@@ -5168,7 +5757,7 @@ body.day-mask-active .star-glare > div {
 }
 .glossary-tip-value {
   font-variant-numeric: tabular-nums;
-  color: var(--accent-gold);
+  color: var(--fg-primary);
 }
 .glossary-tip::after {
   /* Downward caret: the card sits above the term. */
@@ -5287,7 +5876,8 @@ body.day-mask-active .star-glare > div {
   .sidebar-scroll,
   .eclipse-list,
   .places-list,
-  .sheet-page--layers {
+  .sheet-page--layers,
+  .sheet-page--place {
     touch-action: pan-y;
     overscroll-behavior: contain;
   }
@@ -5334,8 +5924,10 @@ body.day-mask-active .star-glare > div {
     inset: -8px;
   }
 
-  /* Padding, not a ring: the chip row scrolls and would clip one. */
+  /* Padding, not a ring: the chip row scrolls and would clip one. The gap leaves 8 px between
+     the hit areas of neighbouring chips. */
   .pev-filter-bodies {
+    gap: 12px;
     padding-block: 7px;
     margin-block: -7px -1px;
   }
@@ -5369,14 +5961,15 @@ body.day-mask-active .star-glare > div {
     padding-bottom: 5px;
   }
   .eclipse-filter-btn,
-  .eclipse-subfilter-btn {
+  .eclipse-subfilter-btn,
+  .list-here-btn {
     min-height: 32px;
     padding: 4px 14px;
   }
 
   /* 16px floor stops iOS Safari from auto-zooming the field on focus. */
   .places-search input {
-    font-size: 16px;
+    font-size: max(16px, var(--fs-body));
   }
 }
 
@@ -5397,8 +5990,8 @@ body.day-mask-active .star-glare > div {
    to match the smaller type. */
 @media (max-width: 480px) {
   .sidebar-section {
-    margin-bottom: 10px;
-    padding-bottom: 10px;
+    margin-bottom: 12px;
+    padding-bottom: 12px;
   }
   .galactic-meta:not(.galactic-meta--below) {
     margin: 0 0 6px;
@@ -5444,6 +6037,26 @@ body.day-mask-active .star-glare > div {
 }
 .globe-canvas:active {
   cursor: grabbing;
+}
+
+/* A phone's globe is small, and sparsely set CJK constellation names run into each other. */
+.phone:lang(zh) .globe-mark > :is(.sky-label-iau, .sky-label-cn),
+.phone:lang(ja) .globe-mark > :is(.sky-label-iau, .sky-label-cn) {
+  letter-spacing: 0.05em;
+}
+
+/* Deep-sky symbols, over the globe and under its names. */
+.globe-figures {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.view-switch .layer-btn[aria-disabled='true'] {
+  opacity: 0.4;
+  cursor: help;
 }
 
 /* Sun, Moon and planets in space: over the star field, under the globe's canvas, so that the Earth
@@ -5503,9 +6116,12 @@ body.day-mask-active .star-glare > div {
   left: var(--gap);
   top: -9px;
 }
-.is-named-left > .globe-body-name {
-  left: auto;
-  right: var(--gap);
+
+/* The globe answers clicks on a mark itself, so that a drag can start on one. */
+.globe-mark .comet-label,
+.globe-mark .asteroid-label,
+.globe-mark .meteor-label {
+  pointer-events: none;
 }
 
 /* The globe finds the satellite under the pointer itself, so that a drag can start on one. */
@@ -5522,7 +6138,7 @@ body.day-mask-active .star-glare > div {
 }
 
 .globe-line-label {
-  font-family: var(--font-serif);
+  font-family: var(--font-map);
   font-size: 14px;
   line-height: 1.1;
   letter-spacing: 0.08em;
@@ -5531,4 +6147,149 @@ body.day-mask-active .star-glare > div {
 .globe-line-label.globe-term {
   font-size: 12px;
   letter-spacing: 0.04em;
+}
+
+/* ---- Local Time Switch ---- */
+
+.local-time-switch {
+  flex: none;
+  background: transparent;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  padding: 0;
+  font: inherit;
+  font-size: var(--fs-caption);
+  line-height: 1.2;
+  color: var(--text-mid, #9aa0aa);
+  cursor: pointer;
+  position: relative;
+}
+
+/* The box is as low as its letters, so the area to press reaches past it. */
+.local-time-switch::after {
+  content: '';
+  position: absolute;
+  inset: -8px 0 -6px;
+}
+.local-time-switch[aria-checked='true'] {
+  color: var(--text-high, #e7e3da);
+  border-bottom-color: var(--brass, #b39468);
+}
+.local-time-switch[aria-disabled='true'] {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* The explanation card must not bring the underline and help cursor of a glossed term. */
+button.local-time-switch[data-gloss] {
+  text-decoration: none;
+  cursor: pointer;
+}
+
+/* The language is a glyph where the rail is short of room. */
+@media (max-width: 1024px) {
+  #tc-lang {
+    color: var(--text-mid, #9aa0aa);
+  }
+  #tc-lang:hover {
+    color: var(--text-high, #e7e3da);
+  }
+  .rail-lang-icon {
+    display: block;
+  }
+}
+@media (min-width: 769px) and (max-width: 1024px) {
+  #tc-lang .rail-lang-label {
+    display: none;
+  }
+  .rail-inner {
+    gap: 10px;
+  }
+  .rail-zone-play {
+    flex-basis: 24px;
+    padding-right: 4px;
+  }
+  .rail-skip {
+    margin: 0 4px;
+  }
+  .rail-zone-lang .rail-lang {
+    margin-left: 4px;
+  }
+  .rail-ctrl {
+    margin-left: 0;
+  }
+  .rail-row2 {
+    gap: 3px;
+  }
+}
+
+/* ---- Red Night Mode ---- */
+
+/* Two sheets over the whole page: the first drains the colour beneath it, the second keeps only a
+   dimmed red. A filter on the root would need an SVG matrix to empty two channels; blending leaves
+   fixed boxes, popups and the map's own transforms as they are. */
+:root.night {
+  color-scheme: dark;
+}
+:root.night::before,
+:root.night::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 2147483647;
+  pointer-events: none;
+}
+:root.night::before {
+  background: #000;
+  mix-blend-mode: saturation;
+}
+:root.night::after {
+  background: #8c0000;
+  mix-blend-mode: multiply;
+}
+
+/* ---- Display Mode Button ---- */
+.rail-mode {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  align-self: center;
+  flex: 0 0 auto;
+  width: 28px;
+  height: 24px;
+  padding: 0;
+  background: none;
+  border: 0;
+  color: var(--fg-muted);
+  cursor: pointer;
+}
+.rail-mode svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+}
+.rail-mode:hover {
+  color: var(--fg-primary);
+}
+.rail-mode:is([data-mode='night'], [data-mode='contrast']) {
+  color: var(--fg-link);
+}
+.rail-mode:not([data-mode='contrast']) .rail-mode-disc,
+.rail-mode[data-mode='contrast'] .rail-mode-eye {
+  display: none;
+}
+.rail-mode[data-tip] {
+  cursor: pointer;
+  text-decoration: none;
+}
+/* A touch screen wider than the phone rail keeps the small glyph and a full-size target. */
+@media (pointer: coarse) and (min-width: 769px) {
+  .rail .rail-mode {
+    position: relative;
+  }
+  .rail-mode::after {
+    content: '';
+    position: absolute;
+    inset: -10px -8px;
+  }
 }

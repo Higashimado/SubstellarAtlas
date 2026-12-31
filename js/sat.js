@@ -194,7 +194,7 @@ const Sat = (() => {
       if (!pos) continue;
       const sunAlt = _sunAltAt(pos.lat, pos.lng, _shiftSubsolar(ss, i * TRACK_STEP_SEC));
       const lit = _inLitWindow(sunAlt, _horizonDip(pos.alt || 0));
-      points.push({ lat: pos.lat, lng: pos.lng, lit });
+      points.push({ lat: pos.lat, lng: pos.lng, lit, t: t.getTime() });
     }
     return points;
   }
@@ -211,13 +211,14 @@ const Sat = (() => {
         while (lng - prev < -180) lng += 360;
       }
       prev = lng;
-      return { lat: p.lat, lng, lit: p.lit };
+      return { lat: p.lat, lng, lit: p.lit, t: p.t };
     });
   }
 
   // Split the unwrapped track into coloured segments. Breaks occur at the
   // antimeridian (hard gap) and at lit-state changes (shared boundary vertex so
-  // the gold/blue runs join visually). Returns [{ lit, pts:[[lat,lng],...] }].
+  // the gold/blue runs join visually). Returns [{ lit, pts:[[lat,lng,ms],...] }], ms being when the
+  // satellite is over the point.
   function _segmentTrack(points) {
     const segs = [];
     let cur = null;
@@ -233,14 +234,14 @@ const Sat = (() => {
           cur = { lit: p.lit, pts: [] };
         } else if (p.lit !== cur.lit) {
           // Colour boundary: include p in both segments for a seamless join
-          cur.pts.push([p.lat, p.lng]);
+          cur.pts.push([p.lat, p.lng, p.t]);
           if (cur.pts.length >= 2) segs.push(cur);
-          cur = { lit: p.lit, pts: [[p.lat, p.lng]] };
+          cur = { lit: p.lit, pts: [[p.lat, p.lng, p.t]] };
           continue;
         }
       }
       if (!cur) cur = { lit: p.lit, pts: [] };
-      cur.pts.push([p.lat, p.lng]);
+      cur.pts.push([p.lat, p.lng, p.t]);
     }
     if (cur && cur.pts.length >= 2) segs.push(cur);
     return segs;
@@ -278,6 +279,34 @@ const Sat = (() => {
   // Clip a shifted polyline segment to the visible longitude window, returning
   // contiguous in-span sub-polylines (each carrying one extra point past the
   // boundary so the stroke reaches the viewport edge).
+  // When the satellite is over the track point nearest the pointer, read off the two samples
+  // around it.
+  function _trackTimeAt(pts, latlng) {
+    const p = _map.latLngToLayerPoint(latlng);
+    let best = Infinity;
+    let at = pts[0][2];
+    let a = _map.latLngToLayerPoint(pts[0]);
+    for (let i = 1; i < pts.length; i++) {
+      const b = _map.latLngToLayerPoint(pts[i]);
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const u = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy || 1)));
+      const gap = Math.hypot(a.x + u * dx - p.x, a.y + u * dy - p.y);
+      if (gap < best) {
+        best = gap;
+        at = pts[i - 1][2] + u * (pts[i][2] - pts[i - 1][2]);
+      }
+      a = b;
+    }
+    return new Date(at);
+  }
+
+  function _bindTrackTime(hit, pts, label) {
+    hit.bindTooltip(label, { sticky: true, direction: 'top', offset: [0, -8], className: 'celestial-tooltip' });
+    const show = (ev) => hit.setTooltipContent(label + ' ' + TimeState.formatTime(_trackTimeAt(pts, ev.latlng), false));
+    hit.on('mouseover mousemove click', show);
+  }
+
   function _clipSegToSpan(seg, spanW, spanE) {
     const out = [];
     let cur = null;
@@ -409,7 +438,7 @@ const Sat = (() => {
         }
         if (!isFinite(lo)) continue;
         for (const off of GeoUtils.wrapOffsets(lo, hi)) {
-          const shifted = off ? seg.pts.map((p) => [p[0], p[1] + off]) : seg.pts;
+          const shifted = off ? seg.pts.map((p) => [p[0], p[1] + off, p[2]]) : seg.pts;
           const subs = _cull ? _clipSegToSpan(shifted, _spanW, _spanE) : [shifted];
           for (const sub of subs) {
             if (sub.length < 2) continue;
@@ -429,9 +458,11 @@ const Sat = (() => {
               pane: 'sat',
               lineCap: 'round',
               lineJoin: 'round',
+              bubblingMouseEvents: false, // a tap on the track reads its time, never places observer
             });
             hit.addTo(_layer);
             _bindHover(hit, entry.noradId);
+            _bindTrackTime(hit, sub, entry.label);
           }
         }
       }
@@ -440,6 +471,7 @@ const Sat = (() => {
         const marker = L.marker([pos.lat, pos.lng + off], {
           icon: L.divIcon({ className: look.className, html: look.html, iconSize: [18, 18], iconAnchor: [9, 9] }),
           pane: 'sat',
+          keyboard: false,
           bubblingMouseEvents: false, // icon click shows card, never places observer
         });
         marker.on('click', (ev) => {

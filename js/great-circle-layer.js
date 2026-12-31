@@ -14,6 +14,7 @@ function createGreatCircleLayer(cfg) {
   let _map = null;
   let _group = null;
   let _lastKey = '';
+  let _labels = []; // {marker, idx, off, moved}
   const _reveal = GeoUtils.createRevealTracker();
 
   // Sample table and its projection at _projT; a pan reuses them and only re-picks the offsets.
@@ -78,7 +79,7 @@ function createGreatCircleLayer(cfg) {
 
   function _placeLabel(lat, lng, angleDeg, text, date) {
     const a = _adaptAt(lat, lng, date);
-    const font = 'font-family:var(--font-serif);font-size:15px;letter-spacing:0.05em;';
+    const font = 'font-family:var(--font-map);font-size:15px;letter-spacing:0.05em;';
 
     // Soft halo in the adaptive casing colour keeps the text legible on the bright day veil.
     const halo = 'text-shadow:0 0 6px ' + a.halo + ',0 0 3px ' + a.halo + ',0 0 1.5px ' + a.halo + ';';
@@ -99,6 +100,84 @@ function createGreatCircleLayer(cfg) {
       interactive: false,
       keyboard: false,
     });
+  }
+
+  // A name that would cross the edge of the view slides along the curve to the nearest place where it
+  // stands whole; with no such place in reach it is hidden. Every pass starts from the name's own
+  // place, so it returns there once the view allows.
+  const EDGE = 4; // px kept clear of the edge
+  const STEP = 4; // px between two places tried
+  let _room = null; // {left, top, right, bottom, w, h, text}, in container pixels
+
+  // The part of the map in sight and the size of a name. Kept across time steps, since reading it
+  // forces a layout.
+  function _measureRoom() {
+    const box = _map.getContainer().getBoundingClientRect();
+    const seen =
+      typeof Sheet !== 'undefined'
+        ? Sheet.mapBox()
+        : { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight };
+    const span = _labels[0].marker.getElement().firstChild;
+    return {
+      left: Math.max(0, seen.left - box.left) + EDGE,
+      top: Math.max(0, seen.top - box.top) + EDGE,
+      right: Math.min(box.width, seen.right - box.left) - EDGE,
+      bottom: Math.min(box.height, seen.bottom - box.top) - EDGE,
+      w: span.offsetWidth,
+      h: span.offsetHeight,
+      text: span.textContent,
+    };
+  }
+
+  function _refit() {
+    _room = null;
+    _fitLabels();
+  }
+
+  function _fitLabels() {
+    if (!isOn() || !_labels.length) return;
+    if (!_room || _room.text !== _labels[0].marker.getElement().textContent) _room = _measureRoom();
+    const { left, top, right, bottom, w, h } = _room;
+    const n = _pts0.length - 1; // the last sample closes the circle on the first
+    const turn = _pts0[n][1] - _pts0[0][1];
+    const stepIdx = Math.min(1, (STEP * n) / (256 * Math.pow(2, _map.getZoom())));
+    for (const label of _labels) {
+      const { marker, idx, off } = label;
+      const placeAt = (at) => {
+        const laps = Math.floor(at / n);
+        const i = at - laps * n;
+        const a = _pts0[Math.floor(i)];
+        const b = _pts0[Math.min(n, Math.floor(i) + 1)];
+        const f = i - Math.floor(i);
+        const ll = [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f + laps * turn + off];
+        const angle = _tangentAt(_pts0, Math.round(i));
+        const cos = Math.abs(Math.cos(angle / DEG));
+        const sin = Math.abs(Math.sin(angle / DEG));
+        const p = _map.latLngToContainerPoint(ll);
+        const hw = (w * cos + h * sin) / 2;
+        const hh = (w * sin + h * cos) / 2;
+        const whole = p.x - hw >= left && p.x + hw <= right && p.y - hh >= top && p.y + hh <= bottom;
+        const outside =
+          p.x + hw < left - EDGE || p.x - hw > right + EDGE || p.y + hh < top - EDGE || p.y - hh > bottom + EDGE;
+        return { ll, angle, whole, outside };
+      };
+
+      const home = placeAt(idx);
+      let to = home;
+      if (!home.whole && !home.outside) {
+        to = null;
+        const reach = Math.ceil((3 * w) / STEP);
+        for (let k = 1; k <= reach && !to; k++) {
+          to = [idx + k * stepIdx, idx - k * stepIdx].map(placeAt).find((q) => q.whole);
+        }
+      }
+      if (to === home && !label.moved) continue; // stands where it was built
+      label.moved = to !== home;
+      marker.setOpacity(to ? 1 : 0);
+      if (!to) continue;
+      marker.setLatLng(to.ll);
+      marker.getElement().firstChild.style.transform = 'rotate(' + to.angle.toFixed(1) + 'deg)';
+    }
   }
 
   // Returns the in-span sub-polylines of one run, each with one extra point past the boundary
@@ -171,6 +250,7 @@ function createGreatCircleLayer(cfg) {
     _lastKey = key;
 
     _group.clearLayers();
+    _labels = [];
     _reveal.begin();
     if (offsets.length === 0) {
       _reveal.end(Infinity, -Infinity);
@@ -208,7 +288,9 @@ function createGreatCircleLayer(cfg) {
       const angle = _tangentAt(pts0, Math.min(idx, pts0.length - 1));
       for (const off of offsets) {
         if (!_inView(pt[1] + off)) continue;
-        _reveal.mark(k + ':' + off, _placeLabel(pt[0], pt[1] + off, angle, labelText, date).addTo(_group));
+        const marker = _placeLabel(pt[0], pt[1] + off, angle, labelText, date).addTo(_group);
+        _reveal.mark(k + ':' + off, marker);
+        _labels.push({ marker, idx, off });
       }
     }
 
@@ -236,15 +318,25 @@ function createGreatCircleLayer(cfg) {
       map.getPane(cfg.labelPane).style.pointerEvents = 'none';
     }
     _group = L.layerGroup();
+
+    // A pan too short to rebuild the line still moves its names against the edge, and so does the
+    // phone sheet. The names change width when their font arrives.
+    map.on('moveend', _refit);
+    document.addEventListener('transitionend', (e) => {
+      if (e.target.matches && e.target.matches('.sheet')) _refit();
+    });
+    if (document.fonts) document.fonts.addEventListener('loadingdone', _refit);
   }
 
   function update(date) {
     if (!_group) return;
     _rebuild(date || (typeof TimeState !== 'undefined' ? TimeState.current : new Date()));
+    _fitLabels();
   }
 
   function addTo(map) {
     if (_group && !map.hasLayer(_group)) map.addLayer(_group);
+    _fitLabels();
   }
 
   function removeFrom(map) {

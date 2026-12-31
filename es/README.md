@@ -32,7 +32,7 @@ La geodesia moderna da a este vínculo una forma rigurosa: ```lat = Dec, lon = R
 
 ### Capas y vistas
 
-El control de capas de datos está en la parte superior izquierda de la página. En la parte superior derecha se encuentran, por orden, el cuadro de búsqueda, el botón de localización, el control de capas del mapa y el botón de vista.
+El control de capas de datos está en la parte superior izquierda de la página. En la parte superior derecha se encuentran, por orden, el cuadro de búsqueda, el botón de localización, el control de capas del mapa y el botón de vista. Al colocar un marcador, aparece a la izquierda del botón de localización otro que lleva de vuelta a él.
 
 El control de capas de datos activa las capas desarrolladas e integradas por el sitio:
 
@@ -59,7 +59,7 @@ La **brújula del observador** es una herramienta para leer los azimutes de los 
 - la envolvente anual de las trayectorias diarias del Sol;
 - los azimutes actuales de los planetas visibles en el cielo.
 
-Un clic en un icono o una etiqueta de la brújula extiende su **rayo de azimut**. Mientras la brújula está visible, un clic en el punto subestelar de un cuerpo traza el círculo máximo que une la ubicación del observador con ese punto. El panel de información de la derecha ofrece datos detallados sobre el lugar junto con los datos de observación del día para el Sol, la Luna y los planetas; un clic en una hora del panel de datos lleva a ese instante.
+Un clic en un icono o una etiqueta de la brújula extiende su **rayo de azimut**. Mientras la brújula está visible, un clic en el punto subestelar de un cuerpo traza el círculo máximo que une la ubicación del observador con ese punto. El panel de información de la derecha ofrece datos detallados sobre el lugar junto con los datos de observación del día para el Sol, la Luna y los planetas; un clic en una hora del panel de datos lleva a ese instante, y un clic en «Hora local» pone el reloj en la zona horaria del lugar.
 
 <p align="center">
   <img src="../docs/demo/compass_sunrise.png" width="100%">
@@ -88,7 +88,7 @@ El Sol, la Luna, los planetas y algunos cometas (los cuerpos que muestran un dis
 
 ### Trayectorias de los cuerpos
 
-La capa de Planetas y Cometas ofrece una lista de eventos relacionados con conjunciones y oposiciones, con filtros vinculados a cuerpos concretos; al hacer clic en un evento se salta al lugar donde se encuentra el cuerpo en el instante en que ocurre. Al llegar, la trayectoria del planeta o del cometa durante los días en torno al evento se abre automáticamente, marcando su posición en fechas sucesivas a un intervalo fijo. Un clic en una etiqueta de hora a lo largo de la trayectoria lleva a ese instante. Más allá de la Luna y los planetas, la lista de eventos abarca actualmente tres de los asteroides más grandes (Ceres, Palas, Vesta) y una selección de cometas. Esta incluye los cometas brillantes descubiertos entre 2000 y 2026 que alcanzan una magnitud aparente de 6 o más brillante (como [Tsuchinshan–ATLAS](https://es.wikipedia.org/wiki/Cometa_Tsuchinshan-ATLAS)), así como cometas periódicos como Encke y Pons-Brooks.
+La capa de Planetas y Cometas ofrece una lista de eventos relacionados con conjunciones y oposiciones, con filtros vinculados a cuerpos concretos. Una vez colocado un marcador, «Visibles aquí» deja solo los eventos que pueden verse desde ese lugar en la noche correspondiente. Al hacer clic en un evento se salta al lugar donde se encuentra el cuerpo en el instante en que ocurre. Al llegar, la trayectoria del planeta o del cometa durante los días en torno al evento se abre automáticamente, marcando su posición en fechas sucesivas a un intervalo fijo. Un clic en una etiqueta de hora a lo largo de la trayectoria lleva a ese instante. Más allá de la Luna y los planetas, la lista de eventos abarca actualmente tres de los asteroides más grandes (Ceres, Palas, Vesta) y una selección de cometas. Esta incluye los cometas brillantes descubiertos entre 2000 y 2026 que alcanzan una magnitud aparente de 6 o más brillante (como [Tsuchinshan–ATLAS](https://es.wikipedia.org/wiki/Cometa_Tsuchinshan-ATLAS)), así como cometas periódicos como Encke y Pons-Brooks.
 
 <p align="center">
   <img src="../docs/demo/planet_trajectories_perseids.png" width="100%">
@@ -96,7 +96,7 @@ La capa de Planetas y Cometas ofrece una lista de eventos relacionados con conju
 
 ### Interacción con los eclipses
 
-Durante un eclipse, el mapa muestra las curvas envolventes precargadas de su zona de visibilidad junto con el anillo envolvente calculado en tiempo real para la zona de visibilidad instantánea. El panel de la izquierda presenta la lista de eclipses de 2000 a 2099; el panel de la derecha presenta el próximo eclipse visible desde el lugar seleccionado, junto con las circunstancias locales de cualquier eclipse en curso.
+Durante un eclipse, el mapa muestra las curvas envolventes precargadas de su zona de visibilidad junto con el anillo envolvente calculado en tiempo real para la zona de visibilidad instantánea. El panel de la izquierda presenta la lista de eclipses de 2000 a 2099, que «Visibles aquí» permite filtrar una vez colocado un marcador; el panel de la derecha presenta el próximo eclipse visible desde el lugar seleccionado, junto con las circunstancias locales de cualquier eclipse en curso.
 
 La sombra en tiempo real de un eclipse de Sol se rellena con un rayado de estilo grabado. La penumbra se divide en tramos de 0,2 de magnitud: cuanto mayor es la magnitud, más densas son las líneas, con rayado cruzado en la zona más profunda, y la umbra se marca en dorado. Los clics sucesivos en el botón de la capa de eclipses dejan solo las líneas de igual magnitud y después ocultan la sombra en tiempo real.
 
@@ -123,7 +123,7 @@ Un clic en cualquier punto del mapa coloca un marcador. Con las capas correspond
 | Nubosidad | Nubosidad horaria desde tres días atrás hasta siete días adelante, climatología mensual y horaria |
 | Contaminación lumínica | Brillo del cenit año por año |
 | Aurora | Índice Kp de la última semana y de los próximos tres días, perspectiva a 27 días, umbral de visibilidad del lugar |
-| Lluvias de meteoros | Curva de la THZ medida, altura del radiante |
+| Lluvias de meteoros | Curva de la THZ medida, altura del radiante, número de meteoros por hora previsto para la noche |
 
 <p align="center">
   <img src="../docs/demo/clouds_card.png" width="100%">
@@ -141,7 +141,7 @@ La capa de nubosidad elige su fuente de datos según el instante seleccionado: i
 
 ### Diseño para teléfono
 
-En el teléfono, el sitio se abre en la vista de globo y el mapa ocupa toda la pantalla. Los dos controles de capas y los paneles laterales se reúnen en un cajón en la parte inferior, dividido en tres páginas: capas, lugar y eventos. Al arrastrar el cajón hacia arriba o hacia abajo se cambia entre tres alturas. Al tocar el mapa para colocar un marcador, el cajón sube automáticamente y muestra la información del lugar.
+En el teléfono, el sitio se abre en la vista de globo y el mapa ocupa toda la pantalla. Los dos controles de capas y los paneles laterales se reúnen en un cajón en la parte inferior, dividido en tres páginas: capas, lugar y eventos. Al arrastrar el cajón hacia arriba o hacia abajo se cambia entre tres alturas. Al tocar el mapa para colocar un marcador, el cajón sube automáticamente y muestra la información del lugar y la ficha de datos. Con el cajón recogido, el nombre del lugar aparece encima del marcador. La flecha a la derecha de la barra de tiempo abre los pasos de tiempo, las velocidades de reproducción y el salto al próximo evento, con la fase lunar, el modo de pantalla y el idioma debajo. En orientación horizontal, el cajón queda a la derecha de la pantalla.
 
 <p align="center">
   <img src="../docs/demo/phone_globe.png" width="36%">

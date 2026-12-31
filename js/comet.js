@@ -168,14 +168,29 @@ const Comet = (() => {
     return { pos, rd, mag };
   }
 
+  // Public: the name shown for a comet, given as a roster record or a `comet:<designation>` id.
+  // Discovery surveys name many comets alike, so a shared name carries its designation. `dict` is
+  // a ui.json dictionary for a locale other than the current one.
+  function displayName(comet, dict) {
+    const c = typeof comet === 'string' ? _byId(comet.replace(/^comet:/, '')) : comet;
+    if (!c) return null;
+    const key = 'comet.name.' + c.designation;
+    const own = dict ? dict[key] : _t(key);
+    const name = own && own !== key ? own : c.name;
+    const shared = _comets.some((x) => x !== c && x.name === c.name && x.designation !== c.designation);
+    return shared ? name + ' (' + c.designation + ')' : name;
+  }
+
   function _buildPopupHTML(c, st) {
     const { rd, pos, mag } = st;
-    const desig = c.designation ? '<div class="star-ids">' + c.designation + '</div>' : '';
+    const name = displayName(c);
+    const desig =
+      c.designation && !name.includes(c.designation) ? '<div class="star-ids">' + c.designation + '</div>' : '';
     const skyInfo = GeoUtils.buildSkyInfoHTML(rd.ra, rd.dec, TimeState.current, _t);
     return (
       '<div class="star-panel">' +
       '<h2 class="star-name">☄︎ ' +
-      c.name +
+      name +
       '</h2>' +
       desig +
       '<div class="star-scroll">' +
@@ -288,14 +303,11 @@ const Comet = (() => {
     );
   }
 
-  function _render(date) {
-    if (!_layer || !_map) return;
-    _layer.clearLayers();
-    _markers = [];
-
+  // The comets drawn at `date`: each with its sub-point, place in the sky and magnitude.
+  function _visible(date) {
     const jd = jdFromDate(date);
     const earth = earthPosition(jd);
-
+    const out = [];
     for (const c of _comets) {
       try {
         const pos = cometPosition(c, jd);
@@ -305,93 +317,104 @@ const Comet = (() => {
         if (mag > 12) continue; // too faint
 
         const { lat, lng: lon } = GeoUtils.subStellarPoint(rd.ra, rd.dec, date);
-
         const color = mag < 6 ? '#00FF88' : mag < 8 ? '#88DDAA' : '#AABBCC';
-        const label = c.name;
-
-        for (const offset of COPY_OFFSETS) {
-          const symIcon = L.divIcon({
-            className: 'comet-marker',
-            html: _cometSvg(color),
-            iconSize: [16, 16],
-            iconAnchor: [4, 12],
-          });
-          const symM = L.marker([lat, lon + offset], {
-            icon: symIcon,
-            pane: 'sky-stars',
-            interactive: true,
-            bubblingMouseEvents: false,
-          });
-          symM.on('click', (ev) => {
-            L.DomEvent.stopPropagation(ev);
-
-            // Remember the world copy the popup opened in, so a time change can slide it there.
-            _popupComet = c;
-            _popupOffset = offset;
-            _popupBuilder = function () {
-              return _buildPopupHTML(c, _computeState(c, TimeState.current));
-            };
-            if (!_popup) {
-              _popup = L.popup({
-                className: 'sky-star-popup',
-                maxWidth: 250,
-                offset: [0, -6],
-                closeButton: true,
-                autoPan: false,
-              });
-              _popup.on('remove', () => {
-                _popupBuilder = null;
-                _popupComet = null;
-              });
-            }
-            _popup
-              .setLatLng([lat, lon + offset])
-              .setContent(_popupBuilder())
-              .openOn(_map);
-          });
-          symM.on('contextmenu', (ev) => {
-            L.DomEvent.stopPropagation(ev);
-            if (ev.originalEvent) ev.originalEvent.preventDefault();
-
-            // Trajectory ids carry a `comet:` prefix followed by the lowercase designation.
-            const trajId = 'comet:' + String(c.designation || c.name).toLowerCase();
-            const extra =
-              typeof BodyTrajectory !== 'undefined'
-                ? [{ label: _t('sky.menu.trajectory'), onClick: () => BodyTrajectory.toggle(trajId) }]
-                : undefined;
-            if (window._showBodyContextMenu) {
-              window._showBodyContextMenu(
-                ev,
-                () => {
-                  if (window.activateCelestialVis) window.activateCelestialVis(rd.ra, rd.dec);
-                },
-                extra
-              );
-            } else if (window.activateCelestialVis) {
-              window.activateCelestialVis(rd.ra, rd.dec);
-            }
-          });
-          _layer.addLayer(symM);
-          _markers.push(symM);
-
-          // Non-interactive label; the class MUST match its entry in js/label-collider.js.
-          const lblIcon = L.divIcon({
-            className: 'comet-label',
-            html: _t('comet.label', { name: label, mag: mag.toFixed(1) }),
-            iconSize: null,
-            iconAnchor: [-12, 5],
-          });
-          const lblM = L.marker([lat, lon + offset], {
-            icon: lblIcon,
-            pane: 'small-body-labels',
-            interactive: false,
-            keyboard: false,
-          });
-          _layer.addLayer(lblM);
-          _markers.push(lblM);
-        }
+        const label = _t('comet.label', { name: displayName(c), mag: mag.toFixed(1) });
+        out.push({ c, rd, mag, color, label, lat, lon });
       } catch (e) {
         /* skip failed propagation */
+      }
+    }
+    return out;
+  }
+
+  function _onContextMenu(c, rd, ev) {
+    // Trajectory ids carry a `comet:` prefix followed by the lowercase designation.
+    const trajId = 'comet:' + String(c.designation || c.name).toLowerCase();
+    const extra =
+      typeof BodyTrajectory !== 'undefined'
+        ? [{ label: _t('sky.menu.trajectory'), onClick: () => BodyTrajectory.toggle(trajId) }]
+        : undefined;
+    if (window._showBodyContextMenu) {
+      window._showBodyContextMenu(
+        ev,
+        () => {
+          if (window.activateCelestialVis) window.activateCelestialVis(rd.ra, rd.dec);
+        },
+        extra
+      );
+    } else if (window.activateCelestialVis) {
+      window.activateCelestialVis(rd.ra, rd.dec);
+    }
+  }
+
+  // Public: what the globe draws while the layer is on, with the same symbol, name and actions.
+  function globeShapes(date) {
+    if (!isOn()) return [];
+    return _visible(date).map(({ c, rd, mag, color, label, lat, lon }) => ({
+      id: 'comet:' + (c.designation || c.name),
+      lat,
+      lng: lon,
+      mag,
+      color,
+      symbol: _cometSvg(color),
+      anchor: [4, 12],
+      reach: 9,
+      label,
+      labelClass: 'comet-label',
+      gap: 12,
+      glow: true,
+      onClick: (latlng) => showSearchPopup(c, date, latlng),
+      onContextMenu: (ev) => _onContextMenu(c, rd, ev),
+    }));
+  }
+
+  function _render(date) {
+    if (!_layer || !_map) return;
+    _layer.clearLayers();
+    _markers = [];
+
+    for (const { c, rd, color, label, lat, lon } of _visible(date)) {
+      for (const offset of COPY_OFFSETS) {
+        const symIcon = L.divIcon({
+          className: 'comet-marker',
+          html: _cometSvg(color),
+          iconSize: [16, 16],
+          iconAnchor: [4, 12],
+        });
+        const symM = L.marker([lat, lon + offset], {
+          icon: symIcon,
+          pane: 'sky-stars',
+          interactive: true,
+          keyboard: false,
+          bubblingMouseEvents: false,
+        });
+        symM.on('click', (ev) => {
+          L.DomEvent.stopPropagation(ev);
+          showSearchPopup(c, TimeState.current, [lat, lon + offset]);
+        });
+        symM.on('contextmenu', (ev) => {
+          L.DomEvent.stopPropagation(ev);
+          if (ev.originalEvent) ev.originalEvent.preventDefault();
+          _onContextMenu(c, rd, ev);
+        });
+        _layer.addLayer(symM);
+        _markers.push(symM);
+
+        // Non-interactive label; the class MUST match its entry in js/label-collider.js.
+        const lblIcon = L.divIcon({
+          className: 'comet-label',
+          html: label,
+          iconSize: null,
+          iconAnchor: [-12, 5],
+        });
+        const lblM = L.marker([lat, lon + offset], {
+          icon: lblIcon,
+          pane: 'small-body-labels',
+          interactive: false,
+          keyboard: false,
+        });
+        _layer.addLayer(lblM);
+        _markers.push(lblM);
       }
     }
   }
@@ -432,14 +455,19 @@ const Comet = (() => {
     return _loading;
   }
 
+  // Roster record matching a designation or name, case-insensitive.
+  function _byId(id) {
+    const key = String(id).toLowerCase();
+    return _comets.find(
+      (x) => (x.designation && x.designation.toLowerCase() === key) || (x.name && x.name.toLowerCase() === key)
+    );
+  }
+
   // Public: sub-stellar point {lat,lng} for a comet by id (its designation or name,
   // case-insensitive), used by Planets.getSearchLatLng for trajectory sampling.
   // Returns null (and kicks off a load) when the roster is not yet available.
   function subPointById(id, date) {
-    const key = String(id).toLowerCase();
-    const c = _comets.find(
-      (x) => (x.designation && x.designation.toLowerCase() === key) || (x.name && x.name.toLowerCase() === key)
-    );
+    const c = _byId(id);
     if (!c) {
       ensureLoaded();
       return null;
@@ -511,5 +539,7 @@ const Comet = (() => {
     heliocentric: cometPosition,
     ensureLoaded,
     subPointById,
+    displayName,
+    globeShapes,
   };
 })();

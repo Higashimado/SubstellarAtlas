@@ -32,7 +32,7 @@ La geodesia moderna conferisce a questo legame una forma rigorosa: ```lat = Dec,
 
 ### Livelli e viste
 
-Il controllo dei livelli di dati si trova in alto a sinistra nella pagina. In alto a destra si trovano, nell'ordine, la casella di ricerca, il pulsante di localizzazione, il controllo dei livelli della mappa e il pulsante della vista.
+Il controllo dei livelli di dati si trova in alto a sinistra nella pagina. In alto a destra si trovano, nell'ordine, la casella di ricerca, il pulsante di localizzazione, il controllo dei livelli della mappa e il pulsante della vista. Una volta collocato un segnaposto, a sinistra del pulsante di localizzazione compare quello che vi riporta.
 
 Il controllo dei livelli di dati attiva i livelli sviluppati e integrati dal sito:
 
@@ -59,7 +59,7 @@ La **bussola dell'osservatore** è uno strumento per leggere gli azimut dei corp
 - l'inviluppo annuale dei percorsi giornalieri del Sole;
 - gli azimut attuali dei pianeti visibili nel cielo.
 
-Un clic su un'icona o un'etichetta della bussola estende il suo **raggio di azimut**. Mentre la bussola è visibile, un clic sul punto sottostellare di un corpo traccia il cerchio massimo che unisce la posizione dell'osservatore a quel punto. Il pannello informativo a destra fornisce informazioni dettagliate sul luogo insieme ai dati di osservazione del giorno per il Sole, la Luna e i pianeti; un clic su un orario nel pannello dati porta a quell'istante.
+Un clic su un'icona o un'etichetta della bussola estende il suo **raggio di azimut**. Mentre la bussola è visibile, un clic sul punto sottostellare di un corpo traccia il cerchio massimo che unisce la posizione dell'osservatore a quel punto. Il pannello informativo a destra fornisce informazioni dettagliate sul luogo insieme ai dati di osservazione del giorno per il Sole, la Luna e i pianeti; un clic su un orario nel pannello dati porta a quell'istante, mentre un clic su «Ora locale» imposta l'orologio sul fuso orario del luogo.
 
 <p align="center">
   <img src="../docs/demo/compass_sunrise.png" width="100%">
@@ -88,7 +88,7 @@ Il Sole, la Luna, i pianeti e alcune comete (i corpi che mostrano un disco visib
 
 ### Traiettorie dei corpi
 
-Il livello Pianeti e Comete offre un elenco di eventi legati a congiunzioni e opposizioni, con filtri associati a corpi specifici; un clic su un evento porta al punto in cui il corpo si trova nell'istante in cui l'evento si verifica. All'arrivo, il percorso del pianeta o della cometa nei giorni intorno all'evento si apre automaticamente, segnandone la posizione a date successive a un intervallo prestabilito. Un clic su un'etichetta oraria lungo la traiettoria porta a quell'istante. Oltre alla Luna e ai pianeti, l'elenco degli eventi copre attualmente tre dei maggiori asteroidi (Cerere, Pallade, Vesta) e una selezione di comete. Questa comprende le comete luminose scoperte tra il 2000 e il 2026 che raggiungono una magnitudine apparente pari o superiore a 6 (come [Tsuchinshan–ATLAS](https://it.wikipedia.org/wiki/Cometa_Tsuchinshan-ATLAS)), oltre a comete periodiche come Encke e Pons-Brooks.
+Il livello Pianeti e Comete offre un elenco di eventi legati a congiunzioni e opposizioni, con filtri associati a corpi specifici. Una volta collocato un segnaposto, «Visibili qui» lascia solo gli eventi osservabili da quel luogo nella notte in questione. Un clic su un evento porta al punto in cui il corpo si trova nell'istante in cui l'evento si verifica. All'arrivo, il percorso del pianeta o della cometa nei giorni intorno all'evento si apre automaticamente, segnandone la posizione a date successive a un intervallo prestabilito. Un clic su un'etichetta oraria lungo la traiettoria porta a quell'istante. Oltre alla Luna e ai pianeti, l'elenco degli eventi copre attualmente tre dei maggiori asteroidi (Cerere, Pallade, Vesta) e una selezione di comete. Questa comprende le comete luminose scoperte tra il 2000 e il 2026 che raggiungono una magnitudine apparente pari o superiore a 6 (come [Tsuchinshan–ATLAS](https://it.wikipedia.org/wiki/Cometa_Tsuchinshan-ATLAS)), oltre a comete periodiche come Encke e Pons-Brooks.
 
 <p align="center">
   <img src="../docs/demo/planet_trajectories_perseids.png" width="100%">
@@ -96,7 +96,7 @@ Il livello Pianeti e Comete offre un elenco di eventi legati a congiunzioni e op
 
 ### Interazione con le eclissi
 
-Durante un'eclissi, la mappa mostra le curve di inviluppo precaricate della sua area di visibilità insieme all'anello di inviluppo calcolato in tempo reale per l'area di visibilità istantanea. Il pannello di sinistra presenta l'elenco delle eclissi dal 2000 al 2099; il pannello di destra presenta la prossima eclissi visibile dal luogo selezionato, insieme alle circostanze locali di qualsiasi eclissi in corso.
+Durante un'eclissi, la mappa mostra le curve di inviluppo precaricate della sua area di visibilità insieme all'anello di inviluppo calcolato in tempo reale per l'area di visibilità istantanea. Il pannello di sinistra presenta l'elenco delle eclissi dal 2000 al 2099, che «Visibili qui» permette di filtrare una volta collocato un segnaposto; il pannello di destra presenta la prossima eclissi visibile dal luogo selezionato, insieme alle circostanze locali di qualsiasi eclissi in corso.
 
 L'ombra in tempo reale di un'eclissi di Sole è riempita con un tratteggio in stile incisione. La penombra è divisa in intervalli di 0,2 di magnitudine: maggiore è la magnitudine, più fitte sono le linee, con un tratteggio incrociato nella zona più profonda, e l'ombra è segnata in oro. Con clic successivi sul pulsante del livello delle eclissi restano solo le linee di uguale magnitudine, poi l'ombra in tempo reale viene nascosta.
 
@@ -124,7 +124,7 @@ Un clic in un punto qualsiasi della mappa vi colloca un segnaposto. Con i livell
 | Copertura nuvolosa | Copertura nuvolosa oraria da tre giorni prima a sette giorni dopo, climatologia mensile e oraria |
 | Inquinamento luminoso | Luminosità dello zenit anno per anno |
 | Aurora | Indice Kp dell'ultima settimana e dei prossimi tre giorni, prospettiva a 27 giorni, soglia di visibilità del luogo |
-| Sciami meteorici | Curva dello ZHR misurato, altezza del radiante |
+| Sciami meteorici | Curva dello ZHR misurato, altezza del radiante, numero di meteore all'ora previsto per la notte |
 
 <p align="center">
   <img src="../docs/demo/clouds_card.png" width="100%">
@@ -142,7 +142,7 @@ Il livello delle nuvole sceglie la fonte dei dati in base all'istante selezionat
 
 ### Layout per telefono
 
-Sul telefono il sito si apre nella vista a globo e la mappa occupa tutto lo schermo. I due controlli dei livelli e i pannelli laterali si riuniscono in un cassetto in basso, diviso in tre pagine: livelli, luogo ed eventi. Trascinando il cassetto verso l'alto o verso il basso si passa tra tre altezze. Toccando la mappa per collocare un segnaposto, il cassetto sale automaticamente e mostra le informazioni del luogo.
+Sul telefono il sito si apre nella vista a globo e la mappa occupa tutto lo schermo. I due controlli dei livelli e i pannelli laterali si riuniscono in un cassetto in basso, diviso in tre pagine: livelli, luogo ed eventi. Trascinando il cassetto verso l'alto o verso il basso si passa tra tre altezze. Toccando la mappa per collocare un segnaposto, il cassetto sale automaticamente e mostra le informazioni del luogo e la scheda dati. Con il cassetto abbassato, il nome del luogo compare sopra il segnaposto. La freccia a destra della barra del tempo apre i passi temporali, le velocità di riproduzione e il salto al prossimo evento, con sotto la fase lunare, la modalità dello schermo e la lingua. In orientamento orizzontale il cassetto si trova sul lato destro dello schermo.
 
 <p align="center">
   <img src="../docs/demo/phone_globe.png" width="36%">

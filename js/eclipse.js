@@ -203,6 +203,10 @@ const Eclipse = (() => {
     return Math.max(0, Math.min(1, frac)) * mag;
   }
 
+  // The suffix naming a record's type in the i18n keys. An eclipse whose shadow axis misses the
+  // Earth is total or annular all the same, under a name of its own.
+  const typeKey = (ev) => (ev.nonCentral ? 'noncentral_' : '') + (ev.kind || '').toLowerCase();
+
   // Chronological merge of both catalogs, built on first access after data load.
   let _allSorted = null;
   function getAllSorted() {
@@ -369,7 +373,7 @@ const Eclipse = (() => {
 
   // Local contact times: C1/C4 (partial limits), C2/C3 (central limits, null if not central)
   // and the maximum. Contacts are geometric disc tangencies, defined below the horizon too;
-  // sunrise/sunset mid-eclipse are separate markers at apparent altitude 0. Times are Dates.
+  // sunrise/sunset mid-eclipse are separate markers. Times are Dates.
   function solarLocalContacts(event, lat, lng) {
     const base = classifySolar(event, lat, lng);
     if (!base.visible) return { visible: false, maxPhase: 'none' };
@@ -446,27 +450,11 @@ const Eclipse = (() => {
       c3 = edge(1);
     }
 
-    // Horizon crossings (apparent altitude 0) inside [c1,c4]: rising edge is sunrise,
-    // falling edge is sunset.
-    const upAt = (ms) => _sunAppAlt(lat, lng, ms) >= 0;
-    const M = 48;
-    const up = [];
-    for (let i = 0; i <= M; i++) {
-      const ms = c1ms + ((c4ms - c1ms) * i) / M;
-      up.push({ ms, on: upAt(ms) });
-    }
-    let sunrise = null,
-      sunset = null;
-    for (let i = 1; i <= M; i++)
-      if (up[i].on && !up[i - 1].on) {
-        sunrise = bis(up[i - 1].ms, up[i].ms, upAt);
-        break;
-      }
-    for (let i = M; i >= 1; i--)
-      if (up[i - 1].on && !up[i].on) {
-        sunset = bis(up[i].ms, up[i - 1].ms, upAt);
-        break;
-      }
+    // Sunrise and sunset inside [c1,c4], by the upper limb as everywhere else on the site.
+    const observer = new Astronomy.Observer(lat, lng, 0);
+    const riseSet = (dir) => _searchRiseSet(Astronomy.Body.Sun, observer, dir, c1, (c4ms - c1ms) / 86400000);
+    const sunrise = riseSet(+1),
+      sunset = riseSet(-1);
 
     return {
       visible: true,
@@ -599,7 +587,10 @@ const Eclipse = (() => {
     const wasOn = map.hasLayer(_pub.soloLayer) || map.hasLayer(_pub.eclipseListLayer);
     if (!map.hasLayer(_pub.soloLayer)) map.addLayer(_pub.soloLayer);
     if (!map.hasLayer(_pub.eclipseListLayer)) map.addLayer(_pub.eclipseListLayer);
-    if (typeof Sidebar !== 'undefined' && Sidebar.onLayerToggle) Sidebar.onLayerToggle('eclipse-list', true);
+    // A shared link has switched the layer on already and may have shut the panel since.
+    if (!(restore && wasOn) && typeof Sidebar !== 'undefined' && Sidebar.onLayerToggle) {
+      Sidebar.onLayerToggle('eclipse-list', true);
+    }
 
     // Rebuild the list with its cursor on the event, whose card receives the details.
     if ((wasOn || keepTime) && typeof Sidebar !== 'undefined' && Sidebar.showEclipseList) {
@@ -911,6 +902,7 @@ const Eclipse = (() => {
               iconSize: [28, 14],
             }),
             interactive: false,
+            keyboard: false,
           }).addTo(layer);
         }
       }
@@ -972,6 +964,7 @@ const Eclipse = (() => {
   function addPolyline(pts, opts, layer, tooltip) {
     // smoothFactor 0: Leaflet's default of 1 drops ring vertices.
     const polyOpts = Object.assign({ pane: 'eclipse-curves', smoothFactor: 0 }, opts);
+    polyOpts.weight *= Display.lineFactor();
 
     // Unwrap each longitude to the ±360 copy nearest its predecessor, never per point on its own:
     // a per-point wrap leaves a 360° jump that splitAtAntimeridian cuts into a gap.
@@ -1093,6 +1086,7 @@ const Eclipse = (() => {
           iconAnchor: [8, 8],
         }),
         pane: hasTooltip ? 'eclipse-curves-points' : undefined,
+        keyboard: false,
         interactive: hasTooltip,
       }).addTo(layer);
       if (hasTooltip) m.bindTooltip(tooltip, { sticky: true, className: 'eclipse-curve-tooltip' });
@@ -1585,12 +1579,65 @@ const Eclipse = (() => {
     let _selectedEvent = null;
     let _lastCurveWrapsKey = '';
 
+    // With nothing selected, the layer draws the path of the solar eclipse in progress, else of
+    // the one nearest in time. A card closed by hand keeps the map clear until the next selection.
+    let _autoEvent = null;
+    let _dismissed = false;
+    let _selectSeq = 0;
+    let _selecting = false; // a selection is waiting for its curves
+    let _wantedId = null; // a link's selection, waiting for the catalog
+
+    const drawnEvent = () => _selectedEvent || _autoEvent;
+
     function redrawSelectedCurves(force) {
-      if (!_selectedEvent) return;
+      const event = drawnEvent();
+      if (!event) return;
       const key = curveWrapsKey(map);
       if (!force && key === _lastCurveWrapsKey) return;
       _lastCurveWrapsKey = key;
-      drawContactCurves(_selectedEvent, curvesLayer);
+      drawContactCurves(event, curvesLayer);
+    }
+
+    function autoCandidate() {
+      if (!_loaded || !map.hasLayer(soloLayer)) return null;
+      if (_dismissed || _selectedEvent || _selecting || _wantedId) return null;
+      const date = TimeState.current;
+      const active = findActiveSolar(date);
+
+      // A lunar eclipse in progress shows as the red veil, with no solar path over it.
+      if (!active && findActiveLunar(date)) return null;
+      let best = null;
+      let bestGap = Infinity;
+      for (const e of getAllSorted()) {
+        if (e._kind !== 'solar') continue;
+        if (active && e.date === active.date) return e;
+        const gap = Math.abs(e._peakMs - date.getTime());
+        if (gap < bestGap) {
+          best = e;
+          bestGap = gap;
+        }
+      }
+      return best;
+    }
+
+    function refreshAuto() {
+      const next = autoCandidate();
+      if (next === _autoEvent) return;
+      _autoEvent = next;
+      if (!_selectedEvent) curvesLayer.clearLayers();
+      if (!next) return;
+      loadCurvesFor(next).then((cc) => {
+        if (cc) next.contactCurves = cc;
+        if (_autoEvent !== next || _selectedEvent) return;
+        _lastCurveWrapsKey = curveWrapsKey(map);
+        drawContactCurves(next, curvesLayer);
+      });
+    }
+
+    function dismiss() {
+      _dismissed = true;
+      refreshAuto();
+      if (typeof AppState !== 'undefined') AppState.touch();
     }
 
     // Per-tick group for the real-time solar shadow and the lunar visibility hemisphere.
@@ -1611,9 +1658,15 @@ const Eclipse = (() => {
     }
 
     soloLayer.on('add', () => {
-      loadData(() => redrawShadow(soloLayer));
+      loadData(() => {
+        redrawShadow(soloLayer);
+        refreshAuto();
+      });
     });
     soloLayer.on('remove', () => {
+      _selectSeq++;
+      _selecting = false;
+      _dismissed = false;
       clearSelection();
       soloLayer.clearLayers();
       if (typeof EclipseShadowFill !== 'undefined') EclipseShadowFill.setBessel(null);
@@ -1709,7 +1762,9 @@ const Eclipse = (() => {
     function clearSelection() {
       curvesLayer.clearLayers();
       _selectedEvent = null;
+      _autoEvent = null;
       if (TimeState.unlockRange) TimeState.unlockRange();
+      refreshAuto();
     }
 
     // Solar contact curves live in per-event files (data/eclipses/events/<date>.json), fetched on
@@ -1740,10 +1795,12 @@ const Eclipse = (() => {
       if (restore) {
         // The slider spans the eclipse only while the time lies inside it, as after a selection.
         const now = TimeState.current;
+        const following = TimeState.isFollowing();
         const [p1, p4] = [new Date(p1Iso), new Date(p4Iso)];
         if (now >= p1 && now <= p4) {
           TimeState.lockRange(p1, p4, new Date(peakTime));
-          TimeState.setTime(now);
+          if (following) TimeState.follow();
+          else TimeState.setTime(now);
         }
       } else if (doResetTime && p1Iso && p4Iso && TimeState.lockRange) {
         TimeState.lockRange(new Date(p1Iso), new Date(p4Iso), new Date(peakTime));
@@ -1751,15 +1808,23 @@ const Eclipse = (() => {
         TimeState.resetTo(new Date(peakTime));
       }
 
+      _dismissed = false;
+      const seq = ++_selectSeq;
+      _selecting = isSolar;
+
       // For solar events, fetch the per-event curves file before rendering.
       if (isSolar) {
         loadCurvesFor(e).then((cc) => {
           if (cc) e.contactCurves = cc;
+          if (seq !== _selectSeq) return;
+          _selecting = false;
+          _autoEvent = null;
           _selectedEvent = e;
           _lastCurveWrapsKey = curveWrapsKey(map);
           drawContactCurves(e, curvesLayer);
         });
       } else {
+        _autoEvent = null;
         _selectedEvent = e;
         _lastCurveWrapsKey = curveWrapsKey(map);
         drawContactCurves(e, curvesLayer);
@@ -1786,6 +1851,7 @@ const Eclipse = (() => {
     TimeState.subscribe((date) => {
       if (!_loaded) return;
       if (map.hasLayer(soloLayer)) redrawShadow(soloLayer);
+      refreshAuto();
     });
 
     // Zoom changes the umbra azimuth count and the visible wrap set, so redraw the shadow and force
@@ -1804,6 +1870,11 @@ const Eclipse = (() => {
       if (_loaded) redrawSelectedCurves(false);
     });
 
+    // Line widths are baked in at draw time too.
+    Display.subscribe(() => {
+      if (_loaded) redrawSelectedCurves(true);
+    });
+
     // Tooltips are baked in at draw time, so a locale change must force a redraw (the wrap key is
     // unchanged by it).
     if (typeof I18n !== 'undefined' && I18n.subscribe) {
@@ -1818,23 +1889,28 @@ const Eclipse = (() => {
       eclipseListLayer,
       selectEvent,
       clearSelection,
-      selected: () => _selectedEvent,
+      dismiss,
+      selected: drawnEvent,
       shadowMode: () => _shadowMode,
       shadowGroup: () => _shadowGroup,
     };
 
     // The selected eclipse (ev=solar-2026-08-12); its layer travels in `layers`.
-    let _wantedId = null;
     if (typeof AppState !== 'undefined') {
       AppState.registerParam('ev', {
-        get: () => (_selectedEvent ? eventId(_selectedEvent) : _wantedId),
+        get: () => (_selectedEvent ? eventId(_selectedEvent) : _wantedId || (_dismissed ? 'none' : null)),
         set: (id) => {
           if (!map.hasLayer(eclipseListLayer)) return;
+          if (id === 'none') {
+            dismiss();
+            return;
+          }
           _wantedId = id;
           ready(() => {
             _wantedId = null;
             const event = map.hasLayer(eclipseListLayer) && getAllSorted().find((e) => eventId(e) === id);
             if (event) openEvent(event, { restore: true });
+            else refreshAuto();
           });
         },
       });
@@ -1907,6 +1983,10 @@ const Eclipse = (() => {
     classifyLunar,
     openEvent,
     getAllSorted,
+    typeKey,
+
+    // Records that the selected eclipse was closed by hand, so no other path takes its place.
+    dismiss: () => _pub && _pub.dismiss(),
 
     // The eclipse whose contact curves are drawn, or null.
     selected: () => (_pub ? _pub.selected() : null),

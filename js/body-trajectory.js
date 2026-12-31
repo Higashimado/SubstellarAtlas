@@ -7,7 +7,7 @@
  * let Earth's rotation smear the sub-point across every longitude.
  *
  * Public API (BodyTrajectory): init, toggle, isOn, closeAll, activeIds, update,
- *   onViewChange, refreshLocale.
+ *   onViewChange, refreshLocale, globeShapes.
  */
 
 const BodyTrajectory = (function () {
@@ -292,29 +292,31 @@ const BodyTrajectory = (function () {
           )
         : Object.assign({ timeZone: tz, month: 'short', day: 'numeric' }, showYear ? { year: 'numeric' } : {});
     try {
-      return new Intl.DateTimeFormat(loc, opts).format(new Date(ms));
+      return new Intl.DateTimeFormat(loc, opts).format(new Date(ms)).replace(/, /g, ' ');
     } catch (_) {
       return '';
     }
   }
 
-  function _markerIcon(id, ms, anchorYear, angleDeg) {
-    const color = _colorFor(id);
-    const html =
-      '<span class="btraj-tick"></span><span class="btraj-time">' + _fmtLabel(id, ms, anchorYear) + '</span>';
+  // Tick and date of one marker, turned angleDeg about the sub-point.
+  function _tickHtml(id, ms, anchorYear, angleDeg) {
+    return (
+      '<span class="btraj-disk-wrap" style="--btc:' +
+      _colorFor(id) +
+      ';--btang:' +
+      angleDeg.toFixed(1) +
+      'deg"><span class="btraj-tick"></span><span class="btraj-time">' +
+      _fmtLabel(id, ms, anchorYear) +
+      '</span></span>'
+    );
+  }
 
+  function _markerIcon(id, ms, anchorYear, angleDeg) {
     // The wrap is a zero-size point on the sub-point; tick and label rotate together by
     // the on-screen tangent. --btang MUST stay within [-90°,90°] to keep the label upright.
     return L.divIcon({
       className: 'btraj-marker',
-      html:
-        '<span class="btraj-disk-wrap" style="--btc:' +
-        color +
-        ';--btang:' +
-        angleDeg.toFixed(1) +
-        'deg">' +
-        html +
-        '</span>',
+      html: _tickHtml(id, ms, anchorYear, angleDeg),
       iconSize: null,
       iconAnchor: [0, 0],
     });
@@ -383,6 +385,23 @@ const BodyTrajectory = (function () {
     return baseDays;
   }
 
+  // Table rows that carry a tick: every markEveryDays-th day from the anchor (day 0 included unless
+  // the body itself marks that spot), the nearest to the anchor first so its label wins.
+  function _tickRows(id, st) {
+    const tbl = st.table;
+    const paintsNow = _bodyPaintsMarkerNow(id, st.anchor);
+    const every = _markEveryDays(id, tbl);
+    return tbl
+      .map((_, i) => i)
+      .filter((i) => Math.round((tbl[i].t - st.anchor) / DAY) % every === 0 && !(tbl[i].t === st.anchor && paintsNow))
+      .sort((p, q) => Math.abs(tbl[p].t - st.anchor) - Math.abs(tbl[q].t - st.anchor));
+  }
+
+  // Jumps the map clock to a marker's instant; setTime clamps out-of-range jumps itself.
+  function _jumpTo(ms) {
+    if (typeof TimeState !== 'undefined') TimeState.setTime(new Date(ms));
+  }
+
   function _renderMarks(id, st) {
     st.marks.clearLayers();
     if (!st.table) return;
@@ -391,19 +410,11 @@ const BodyTrajectory = (function () {
     const { cull, spanW, spanE } = _cullSpan();
     const lo = cull ? Math.max(MAP_LNG_WEST, spanW) : MAP_LNG_WEST;
     const hi = cull ? Math.min(MAP_LNG_EAST, spanE) : MAP_LNG_EAST;
-    const paintsNow = _bodyPaintsMarkerNow(id, st.anchor);
     const tbl = st.table;
-    const markEveryDays = _markEveryDays(id, tbl);
 
-    // Insert markers nearest the anchor first: the label collider keeps the first-placed
-    // of two overlapping labels.
-    const order = tbl.map((_, i) => i).sort((p, q) => Math.abs(tbl[p].t - st.anchor) - Math.abs(tbl[q].t - st.anchor));
-    for (const i of order) {
+    // Nearest the anchor first: the label collider keeps the first-placed of two overlapping labels.
+    for (const i of _tickRows(id, st)) {
       const r = tbl[i];
-
-      // A tick lands on every markEveryDays-th day from the anchor (day 0 included).
-      const days = Math.round((r.t - st.anchor) / DAY);
-      if (days % markEveryDays !== 0 || (r.t === st.anchor && paintsNow)) continue;
 
       // The tangent is wrap-offset invariant; compute it once per sample.
       const angle = _markAngle(tbl, i);
@@ -418,16 +429,10 @@ const BodyTrajectory = (function () {
           bubblingMouseEvents: false,
         });
 
-        // Jump the map clock to this instant; setTime clamps out-of-range jumps itself.
-        m.on(
-          'click',
-          (function (t) {
-            return function (ev) {
-              L.DomEvent.stop(ev);
-              if (typeof TimeState !== 'undefined') TimeState.setTime(new Date(t));
-            };
-          })(r.t)
-        );
+        m.on('click', (ev) => {
+          L.DomEvent.stop(ev);
+          _jumpTo(r.t);
+        });
         m.addTo(st.marks);
       }
     }
@@ -460,6 +465,30 @@ const BodyTrajectory = (function () {
   }
 
   // ---- Public API ----
+
+  // Open trajectories as the globe draws them: the ribbon's samples and every tick, uncut by the
+  // flat map's view. `next` is a neighbouring sample that gives the direction of the ribbon.
+  function globeShapes() {
+    return [..._active]
+      .filter(([, st]) => st.table)
+      .map(([id, st]) => {
+        const tbl = st.table;
+        const anchorYear = new Date(st.anchor).getFullYear();
+        return {
+          id,
+          color: _colorFor(id),
+          band: st.bandTable || tbl,
+          ticks: _tickRows(id, st).map((i) => ({
+            t: tbl[i].t,
+            lat: tbl[i].lat,
+            lng: tbl[i].lng,
+            next: tbl[i + 1] || tbl[i - 1] || tbl[i],
+            html: _tickHtml(id, tbl[i].t, anchorYear, 0),
+            onClick: () => _jumpTo(tbl[i].t),
+          })),
+        };
+      });
+  }
 
   function init(map) {
     if (_map) return;
@@ -565,5 +594,5 @@ const BodyTrajectory = (function () {
     _rebuildAll(_lastAnchor || TimeState.current, false);
   }
 
-  return { init, toggle, isOn, closeAll, activeIds, update, onViewChange, refreshLocale };
+  return { init, toggle, isOn, closeAll, activeIds, update, onViewChange, refreshLocale, globeShapes };
 })();

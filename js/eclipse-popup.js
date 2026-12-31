@@ -75,7 +75,7 @@
     head(at, data) {
       const ev = data && data.ev;
       const title = ev
-        ? _t('popup.eclipse.title.' + ev._kind + '.' + (ev.kind || '').toLowerCase(), {
+        ? _t('popup.eclipse.title.' + ev._kind + '.' + Eclipse.typeKey(ev), {
             date: Sidebar.eclipseLocalDate(ev),
           })
         : _t('panel.eclipse.title');

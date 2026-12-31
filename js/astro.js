@@ -107,26 +107,34 @@ function moonIlluminationFraction(date) {
   }
 }
 
-// Suffix of the moonphase.* i18n key for a phase fraction (0=new, 0.5=full).
-function moonPhaseKey(phase) {
-  if (phase < 0.03 || phase > 0.97) return 'new';
-  if (phase < 0.22) return 'waxing_crescent';
-  if (phase < 0.28) return 'first_quarter';
-  if (phase < 0.47) return 'waxing_gibbous';
-  if (phase < 0.53) return 'full';
-  if (phase < 0.72) return 'waning_gibbous';
-  if (phase < 0.78) return 'last_quarter';
-  return 'waning_crescent';
-}
+// The Moon's phase at an instant, from the true instants of the principal phases. Within 12 h of
+// one, `key` is that phase and `quarter` its index (0 new … 3 last); between two, `key` is the
+// intermediate phase. `days` counts from the last principal phase, `age` from the last new moon.
+let _quarters = null; // { from, to, list: [{ q, ms }] } around the instant last asked
 
-function moonPhaseName(phase) {
-  const _t =
-    typeof I18n !== 'undefined'
-      ? I18n.t.bind(I18n)
-      : function (k) {
-          return k;
-        };
-  return _t('moonphase.' + moonPhaseKey(phase));
+function moonPhaseAt(date) {
+  const ms = date.getTime();
+  const DAY = 86400000;
+  if (!_quarters || ms < _quarters.from || ms > _quarters.to) {
+    const list = [];
+    let mq = Astronomy.SearchMoonQuarter(new Date(ms - 38 * DAY));
+    while (mq.time.date.getTime() < ms + 10 * DAY) {
+      list.push({ q: mq.quarter, ms: mq.time.date.getTime() });
+      mq = Astronomy.NextMoonQuarter(mq);
+    }
+    _quarters = { from: ms - DAY, to: ms + DAY, list };
+  }
+  const list = _quarters.list;
+  let i = 0;
+  while (i + 1 < list.length && list[i + 1].ms <= ms) i++;
+  const prev = list[i];
+  const near = list[i + 1] && list[i + 1].ms - ms < ms - prev.ms ? list[i + 1] : prev;
+  const lastNew = list.filter((e) => e.q === 0 && e.ms <= ms).pop();
+  const age = (ms - lastNew.ms) / DAY;
+  const names = ['new', 'first_quarter', 'full', 'last_quarter'];
+  if (Math.abs(ms - near.ms) <= DAY / 2) return { key: names[near.q], quarter: near.q, days: 0, age };
+  const between = ['waxing_crescent', 'waxing_gibbous', 'waning_gibbous', 'waning_crescent'];
+  return { key: between[prev.q], quarter: prev.q, days: Math.round((ms - prev.ms) / DAY), age };
 }
 
 // Upper transit (meridian crossing, hour angle 0) of any body. Returns
@@ -442,7 +450,6 @@ function getSunMoonInfo(lat, lng, date) {
     moonTransit: getMoonTransit(lat, lng, date),
     moonPhase: phase01,
     moonIllumination: illumFraction,
-    moonPhaseName: moonPhaseName(phase01),
   };
 }
 

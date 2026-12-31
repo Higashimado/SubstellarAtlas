@@ -17,6 +17,10 @@ const Observer = (() => {
   let _marker = null;
   let _cardBtn = null; // button at the pin's lower right that opens its card
   let _openCard = null;
+  let _name = ''; // of the place, written over the pin
+  let _nameTag = null;
+  let _nameHalf = 0; // half its width in px
+  let _homeBtn = null; // brings the view back to the pin
   let _locked = false;
   let _skipNextDblClick = false;
 
@@ -268,6 +272,7 @@ const Observer = (() => {
     if (!_marker) return;
     _marker.setIcon(_locked ? _makeLockedIcon() : _makeUnlockedIcon());
     _updateCardButton();
+    _placeName();
   }
 
   // The lower right of the pin: beside the plumb bob's tip, or outside the locked star and the
@@ -321,6 +326,45 @@ const Observer = (() => {
     _updateCardButton();
   }
 
+  // Writes the name of the place over the pin; an empty one takes it away.
+  function showName(text) {
+    _name = text || '';
+    _updateNameTag();
+  }
+
+  function _updateNameTag() {
+    if (_nameTag) _map.removeLayer(_nameTag);
+    _nameTag = null;
+    if (!_marker || !_name) return;
+    _nameTag = L.marker(_marker.getLatLng(), {
+      icon: L.divIcon({ className: 'pin-name', html: '<span></span>', iconSize: [0, 0], iconAnchor: [0, 0] }),
+      interactive: false,
+      keyboard: false,
+      pane: 'observer-card',
+    }).addTo(_map);
+    const span = _nameTag.getElement().firstElementChild;
+    span.textContent = _name;
+    _nameHalf = span.offsetWidth / 2;
+    _placeName();
+  }
+
+  // Over the pin's head, or over the compass and its north letter. Near an edge of the window the
+  // name moves inwards to stand whole, and goes out of view with its pin.
+  const NAME_EDGE = 8;
+
+  function _placeName() {
+    if (!_nameTag || !window.currentObserverLatLng) return;
+    const p = _pose();
+    if (_onGlobe()) L.DomUtil.setPosition(_nameTag.getElement(), L.point(p.x, p.y));
+    const box = footprint();
+    if (!box) return;
+    const room = _nameHalf + NAME_EDGE;
+    const x = Math.max(room, Math.min(_map.getSize().x - room, p.x));
+    const dx = Math.max(-_nameHalf, Math.min(_nameHalf, x - p.x)) - _nameHalf;
+    _nameTag.getElement().firstElementChild.style.transform =
+      'translate(' + dx.toFixed(1) + 'px,' + (box.y - p.y - 2).toFixed(1) + 'px) translateY(-100%)';
+  }
+
   // Move or create the observer marker and update the global latlng.
   function place(lat, lng) {
     // Snap to the world copy nearest the view. The map spans -200°…+520°, so a raw lng
@@ -338,11 +382,13 @@ const Observer = (() => {
     if (_marker) {
       _marker.setLatLng([lat, lng]);
       if (_cardBtn) _cardBtn.setLatLng([lat, lng]);
+      if (_nameTag) _nameTag.setLatLng([lat, lng]);
     } else {
       // bubblingMouseEvents: false keeps the click from reaching the map's click handler,
       // which would pick an offset latlng from the icon hit area and jump the observer.
       _marker = L.marker([lat, lng], {
         icon: _makeUnlockedIcon(),
+        keyboard: false,
         bubblingMouseEvents: false,
         // Bottom of the compass stack (z=943) so rays and glyphs layer over it. The pane name
         // MUST NOT contain "compass": the zoom-anim visibility rule hides such panes.
@@ -364,6 +410,8 @@ const Observer = (() => {
     }
 
     window.currentObserverLatLng = { lat, lng };
+    _placeName();
+    _syncHome();
     if (typeof TimeState !== 'undefined') TimeState.setTime(TimeState.current);
     if (typeof Sidebar !== 'undefined' && Sidebar.updateHandleVisibility) Sidebar.updateHandleVisibility();
 
@@ -376,8 +424,10 @@ const Observer = (() => {
       _marker = null;
     }
     offerCard(null);
+    showName('');
     _locked = false;
     window.currentObserverLatLng = null;
+    _syncHome();
     if (typeof TimeState !== 'undefined') TimeState.setTime(TimeState.current);
     _compassClear();
     if (typeof AppState !== 'undefined') AppState.touch();
@@ -937,7 +987,7 @@ const Observer = (() => {
         fill: d.fill,
         'fill-opacity': 1.0,
         'text-anchor': d.anchor,
-        'font-family': 'var(--font-serif)',
+        'font-family': 'var(--font-ui)',
         'font-size': '14px',
         'letter-spacing': '0.22em',
       });
@@ -1671,7 +1721,7 @@ const Observer = (() => {
       'fill-opacity': 0.95,
       'text-anchor': 'middle',
       'dominant-baseline': 'middle',
-      'font-family': 'var(--font-serif)',
+      'font-family': 'var(--font-ui)',
       'font-size': '12px',
       style: 'font-variant-numeric: tabular-nums',
     });
@@ -1863,7 +1913,7 @@ const Observer = (() => {
       'fill-opacity': 0.95,
       class: 'compass-name-label',
       'text-anchor': 'middle',
-      'font-family': 'var(--font-serif)',
+      'font-family': 'var(--font-map)',
       'font-size': '12px',
     });
     nameText.textContent = pos.name || pos.glyphId;
@@ -2570,7 +2620,7 @@ const Observer = (() => {
       y: 4,
       fill: cssColor,
       'text-anchor': anchor,
-      'font-family': 'var(--font-serif)',
+      'font-family': 'var(--font-ui)',
       'font-size': '13px',
     });
     t1.textContent = label;
@@ -2581,7 +2631,7 @@ const Observer = (() => {
       y: 18,
       fill: cssColor,
       'text-anchor': anchor,
-      'font-family': 'var(--font-serif)',
+      'font-family': 'var(--font-ui)',
       'font-size': '13px',
       style: 'font-variant-numeric: tabular-nums',
     });
@@ -2810,6 +2860,7 @@ const Observer = (() => {
 
   function _doSync() {
     if (!_map) return;
+    if (window.LabelCollider) LabelCollider.schedule(); // runs next frame, over the rebuilt text
     clearCompass();
     _hoverRayGroup = null;
     _hoverNameGroup = null;
@@ -3086,6 +3137,8 @@ const Observer = (() => {
 
     // Locked lines follow moving bodies, so they rebuild every sync.
     _rebuildLockedLines();
+
+    _placeName(); // the compass may have changed its size
   }
 
   function sync() {
@@ -3100,10 +3153,69 @@ const Observer = (() => {
   // 'move' at the end of an animated zoom, and clearing the scale there flashes the old radius
   // until _doSync rebuilds.
   function _reposition() {
+    _placeName();
+    _syncHome();
     if (!_map || !_rootBase || !window.currentObserverLatLng) return;
     const cpTransform = _rootTransform();
     _compassRoots().forEach((root) => root && root.setAttribute('transform', cpTransform));
     if (_onGlobe()) _placeTextMask(cpTransform);
+  }
+
+  // ---- Way Back To The Pin ----
+
+  // The pin counts as in the middle within this share of the view's shorter side.
+  const HOME_SLACK = 0.25;
+
+  const HomeControl = L.Control.extend({
+    options: { position: 'topright' },
+    onAdd: function () {
+      const box = L.DomUtil.create('div', 'home-control layer-toggle-control');
+      _homeBtn = L.DomUtil.create('button', 'layer-btn', box);
+      _homeBtn.type = 'button';
+      _homeBtn.dataset.i18nAria = 'map.home';
+      _homeBtn.dataset.i18nTitle = 'map.home';
+      _homeBtn.setAttribute('aria-label', _t('map.home'));
+      _homeBtn.dataset.tip = _t('map.home');
+      _homeBtn.innerHTML =
+        '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" ' +
+        'stroke-linecap="round" aria-hidden="true">' +
+        '<circle cx="12" cy="12" r="6.5"/><path d="M12 2.5v5M12 16.5v5M2.5 12h5M16.5 12h5"/></svg>';
+      _homeBtn.addEventListener('click', _goHome);
+      L.DomEvent.disableClickPropagation(box);
+      box.hidden = true;
+      return box;
+    },
+  });
+
+  function addHomeButton(map) {
+    new HomeControl().addTo(map);
+  }
+
+  function _goHome() {
+    const obs = window.currentObserverLatLng;
+    if (!obs) return;
+    if (_onGlobe()) Globe.turnTo(obs.lat, obs.lng);
+    else {
+      const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      _map.panTo([obs.lat, obs.lng], { animate: !still });
+    }
+  }
+
+  // The button stands while there is a pin; `is-near` marks one that has nowhere to go.
+  function _syncHome() {
+    if (!_homeBtn) return;
+    const box = _homeBtn.parentNode;
+    const obs = window.currentObserverLatLng;
+    if (box.hidden !== !obs) {
+      box.hidden = !obs;
+      if (window.__syncToolbar) window.__syncToolbar();
+    }
+    if (!obs) return;
+    const p = _pose();
+    const size = _map.getSize();
+    const mid = _onGlobe() ? Globe.centre() : size.divideBy(2);
+    const reach = HOME_SLACK * Math.min(size.x, size.y);
+    box.classList.toggle('is-near', p.depth > 0 && Math.hypot(p.x - mid.x, p.y - mid.y) < reach);
   }
 
   // ---- Globe View Access ----
@@ -3172,6 +3284,7 @@ const Observer = (() => {
 
   function _compassInit(map) {
     _map = map;
+    if (window.LabelCollider) LabelCollider.addKeepOut(COMPASS_TEXT_SEL + ', .compass-name-label, .pin-name span');
     if (typeof TimeState !== 'undefined') {
       TimeState.subscribe(() => sync());
     }
@@ -3241,5 +3354,7 @@ const Observer = (() => {
     menuAt,
     footprint,
     offerCard,
+    showName,
+    addHomeButton,
   };
 })();

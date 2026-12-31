@@ -32,7 +32,7 @@ Modern geodesy gives this linkage a rigorous form: ```lat = Dec, lon = RA − GM
 
 ### Layers & Views
 
-The data layer control stands at the top left of the page. At the top right are, in order, the search box, the locate button, the map layer control and the view button.
+The data layer control stands at the top left of the page. At the top right are, in order, the search box, the locate button, the map layer control and the view button. Once a pin is placed, a button that leads back to it stands left of the locate button.
 
 The data layer control toggles the data layers built and integrated by the site:
 
@@ -59,7 +59,7 @@ The **observer's compass** is a tool for reading the bearings of celestial bodie
 - the full-year envelope of the Sun's daily paths;
 - the current bearings of the planets visible in the sky.
 
-Click an icon or label on the compass to extend its **bearing ray**. While the compass is up, clicking a body's substellar point draws the great-circle line from the observer's location to that point. The info panel on the right gives detailed information about the place along with the day's observing data for the Sun, Moon and planets; click a time in the data panel to jump to that instant.
+Click an icon or label on the compass to extend its **bearing ray**. While the compass is up, clicking a body's substellar point draws the great-circle line from the observer's location to that point. The info panel on the right gives detailed information about the place along with the day's observing data for the Sun, Moon and planets; click a time in the data panel to jump to that instant, or click “Local time” to switch the clock to the time zone of that place.
 
 <p align="center">
   <img src="../docs/demo/compass_sunrise.png" width="100%">
@@ -88,7 +88,7 @@ The Sun, the Moon, the planets and some comets (bodies that show a visible disc)
 
 ### Body Trajectories
 
-The Planets & Comets layer offers a list of conjunction- and opposition-related events, with filters tied to particular bodies; clicking an event jumps to where the body sits at the moment it occurs. On arrival, the planet's or comet's path over the days around the event opens automatically, marking its position on successive dates at a set interval. Click a time label along the trajectory to jump to that instant. Beyond the Moon and the planets, the event list currently covers three of the larger asteroids (Ceres, Pallas, Vesta) and a selection of comets. The comets include the bright ones discovered between 2000 and 2026 that reach apparent magnitude 6 or brighter (such as [Tsuchinshan–ATLAS](https://en.wikipedia.org/wiki/Comet_Tsuchinshan%E2%80%93ATLAS)), along with periodic comets such as Encke and Pons–Brooks.
+The Planets & Comets layer offers a list of conjunction- and opposition-related events, with filters tied to particular bodies. Once a pin is placed, “Visible here” narrows the list to the events that can be seen from that place on the night in question. Clicking an event jumps to where the body sits at the moment it occurs. On arrival, the planet's or comet's path over the days around the event opens automatically, marking its position on successive dates at a set interval. Click a time label along the trajectory to jump to that instant. Beyond the Moon and the planets, the event list currently covers three of the larger asteroids (Ceres, Pallas, Vesta) and a selection of comets. The comets include the bright ones discovered between 2000 and 2026 that reach apparent magnitude 6 or brighter (such as [Tsuchinshan–ATLAS](https://en.wikipedia.org/wiki/Comet_Tsuchinshan%E2%80%93ATLAS)), along with periodic comets such as Encke and Pons–Brooks.
 
 <p align="center">
   <img src="../docs/demo/planet_trajectories_perseids.png" width="100%">
@@ -96,7 +96,7 @@ The Planets & Comets layer offers a list of conjunction- and opposition-related 
 
 ### Eclipse Interaction
 
-When an eclipse is under way, the map shows the pre-loaded envelope curves for its visibility range together with the real-time envelope ring for the instantaneous visibility range. Open the panel on the left for the 2000–2099 list of eclipses; open the panel on the right for the next eclipse visible from the selected location, along with the local circumstances of any eclipse currently in progress.
+When an eclipse is under way, the map shows the pre-loaded envelope curves for its visibility range together with the real-time envelope ring for the instantaneous visibility range. Open the panel on the left for the 2000–2099 list of eclipses, which “Visible here” can filter once a pin is placed; open the panel on the right for the next eclipse visible from the selected location, along with the local circumstances of any eclipse currently in progress.
 
 A solar eclipse's real-time shadow is filled with engraving-style hatching. The penumbra is divided into steps of 0.2 in magnitude: the greater the magnitude, the denser the lines, with cross-hatching in the deepest zone and the umbra marked in gold. Clicking the eclipse layer button repeatedly cycles through iso-magnitude lines alone and no real-time shadow.
 
@@ -123,7 +123,7 @@ Click anywhere on the map to place a pin. With the relevant layers turned on, a 
 | Cloud cover | Hourly cloud cover from three days back to seven days ahead, monthly and hourly climatology |
 | Light pollution | Zenith brightness year by year |
 | Aurora | Kp index for the past week and the next three days, 27-day outlook, visibility threshold for the place |
-| Meteor showers | Measured ZHR curve, altitude of the radiant |
+| Meteor showers | Measured ZHR curve, altitude of the radiant, expected hourly count for the night |
 
 <p align="center">
   <img src="../docs/demo/clouds_card.png" width="100%">
@@ -141,7 +141,7 @@ The cloud layer chooses its data source from the selected time: geostationary sa
 
 ### Phone Layout
 
-On a phone the site opens in the globe view and the map fills the whole screen. Both layer controls and the two side panels merge into a drawer at the bottom, with three pages: layers, place and events. Drag the drawer up or down to switch between three heights. Tapping the map to place a pin raises it automatically and shows the information for that place.
+On a phone the site opens in the globe view and the map fills the whole screen. Both layer controls and the two side panels merge into a drawer at the bottom, with three pages: layers, place and events. Drag the drawer up or down to switch between three heights. Tapping the map to place a pin raises it automatically and shows the information for that place and its data card. With the drawer lowered, the place name stands above the pin. The arrow at the right end of the time bar opens the time steps, the playback speeds and the jump to the next event, with the lunar phase, the display mode and the language below them. In landscape orientation the drawer sits on the right of the screen.
 
 <p align="center">
   <img src="../docs/demo/phone_globe.png" width="36%">

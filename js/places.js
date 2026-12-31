@@ -199,9 +199,11 @@ const Places = (() => {
     const city = _cityName(row);
     if (dist < 20) return city;
     const dir = _compassDirWithPrefix(bearing);
+
+    // Chinese and Japanese run on from the name without a space, except after Latin letters.
     const loc = typeof I18n !== 'undefined' ? I18n.getLocale() : 'en';
-    const isCJK = loc === 'zh-Hans' || loc === 'zh-CN' || loc === 'zh-Hant' || loc === 'zh-TW';
-    const cityVal = isCJK && /[A-Za-z]$/.test(city) ? city + ' ' : city;
+    const isCJK = loc === 'ja' || loc.startsWith('zh');
+    const cityVal = isCJK && /\p{Script=Latin}$/u.test(city) ? city + ' ' : city;
     return _t('place.bearing', { city: cityVal, dir, dist: _formatDist(dist) });
   }
 

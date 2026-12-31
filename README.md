@@ -32,7 +32,7 @@ The Substellar Atlas is a visualization built on the concept of the *substellar 
 
 ### 图层与视图
 
-界面顶部的左侧是数据图层选项，右侧依次是搜索框、定位按钮、地图图层选项和视图按钮。
+界面顶部的左侧是数据图层选项，右侧依次是搜索框、定位按钮、地图图层选项和视图按钮。放置图针后，定位按钮左侧会出现回到所选位置的按钮。
 
 数据图层选项用于切换网站开发/集成的数据图层，目前共有：
 
@@ -59,7 +59,7 @@ The Substellar Atlas is a visualization built on the concept of the *substellar 
 - 全年的太阳运行轨迹范围
 - 天空中可见行星的当前方位
 
-单击罗盘中的图标或标签可显示相应的**方位射线**。罗盘出现时，单击天体星下点可显示该地点到星下点的大圆连线。右侧信息栏则提供了详细的地点信息，以及当日的日、月、行星观测数据，单击数据栏中的时间可跳转至对应时刻。
+单击罗盘中的图标或标签可显示相应的**方位射线**。罗盘出现时，单击天体星下点可显示该地点到星下点的大圆连线。右侧信息栏则提供了详细的地点信息，以及当日的日、月、行星观测数据，单击数据栏中的时间可跳转至对应时刻，单击“当地时间”可将时钟切换为该地点的时区。
 
 <p align="center">
   <img src="docs/demo/compass_sunrise.png" width="100%">
@@ -88,7 +88,7 @@ The Substellar Atlas is a visualization built on the concept of the *substellar 
 
 ### 天体轨迹
 
-行星与彗星图层提供了合冲相关的天文事件列表，并附有和特定天体相关的筛选器，点击对应事件可跳转到事件发生时天体所处的对应位置。跳转后，行星或彗星在事件发生前后的运行轨迹将自动打开，并按照特定间隔显示其在不同日期所处的位置。点击天体轨迹上的时间标签可以跳转到对应时刻。当前，收录到事件列表的天体除了月球、行星以外，还有三颗较大的小行星（谷神星、智神星、灶神星）和部分彗星。其中，彗星包含 2000–2026 年间发现的视星等可达 6 等以上的明亮彗星（如 [Tsuchinshan-ATLAS](https://en.wikipedia.org/wiki/Comet_Tsuchinshan%E2%80%93ATLAS) 等），以及恩克、庞士-布鲁克斯等周期彗星。
+行星与彗星图层提供了合冲相关的天文事件列表，并附有和特定天体相关的筛选器。放置图针后，可用“此地可见”筛出当晚在该地点能看到的事件。点击对应事件可跳转到事件发生时天体所处的对应位置。跳转后，行星或彗星在事件发生前后的运行轨迹将自动打开，并按照特定间隔显示其在不同日期所处的位置。点击天体轨迹上的时间标签可以跳转到对应时刻。当前，收录到事件列表的天体除了月球、行星以外，还有三颗较大的小行星（谷神星、智神星、灶神星）和部分彗星。其中，彗星包含 2000–2026 年间发现的视星等可达 6 等以上的明亮彗星（如 [Tsuchinshan-ATLAS](https://en.wikipedia.org/wiki/Comet_Tsuchinshan%E2%80%93ATLAS) 等），以及恩克、庞士-布鲁克斯等周期彗星。
 
 <p align="center">
   <img src="docs/demo/planet_trajectories_perseids.png" width="100%">
@@ -96,7 +96,7 @@ The Substellar Atlas is a visualization built on the concept of the *substellar 
 
 ### 日月食交互
 
-日月食发生时，地图上会展示预载入的可见范围包络曲线，以及实时计算的瞬时可见范围包络圈。拉开左侧信息栏可见 2000–2099 年的日月食列表，拉开右侧信息栏则可见选定地点上下一次可见日月食的信息，以及正在发生的可见日月食的食况详情。
+日月食发生时，地图上会展示预载入的可见范围包络曲线，以及实时计算的瞬时可见范围包络圈。拉开左侧信息栏可见 2000–2099 年的日月食列表，放置图针后可筛选“此地可见”的日月食；拉开右侧信息栏则可见选定地点上下一次可见日月食的信息，以及正在发生的可见日月食的食况详情。
 
 日食的实时阴影以版画式的阴影线填充：半影区内每隔 0.2 食分为一档，食分越大，线条越密，深食区改用交叉线，本影则以金色标出。连续单击日月食图层按钮，可依次切换为仅显示等食分线或隐藏实时阴影。
 
@@ -123,7 +123,7 @@ The Substellar Atlas is a visualization built on the concept of the *substellar 
 | 云量 | 前三日至后七日的逐时云量、气候态的逐月与逐时云量 |
 | 光污染 | 逐年天顶亮度 |
 | 极光 | 近一周及未来三日的 Kp 指数、27 日展望、该地点的可见阈值 |
-| 流星雨 | 实测 ZHR 曲线、辐射点高度角 |
+| 流星雨 | 实测 ZHR 曲线、辐射点高度角、当晚预计每小时颗数 |
 
 <p align="center">
   <img src="docs/demo/clouds_card.png" width="100%">
@@ -141,7 +141,7 @@ The Substellar Atlas is a visualization built on the concept of the *substellar 
 
 ### 手机版布局
 
-在手机上，网站默认以球面视图打开，地图铺满整个屏幕，两类图层选项与左右两侧的信息栏合并为底部的抽屉面板，分为图层、地点、天象三页。上下拖动面板可在三种高度间切换，单击地图放置图针后，面板会自动升起并显示该地点的信息。
+在手机上，网站默认以球面视图打开，地图铺满整个屏幕，两类图层选项与左右两侧的信息栏合并为底部的抽屉面板，分为图层、地点、天象三页。上下拖动面板可在三种高度间切换，单击地图放置图针后，面板会自动升起并显示该地点的信息与数据卡片。收起面板后，地点名称显示在图针上方。单击时间栏右端的箭头，可以展开时间加减、播放速度和下次天象，下方依次是月相、显示模式和语言按钮。横屏时，面板位于屏幕右侧。
 
 <p align="center">
   <img src="docs/demo/phone_globe.png" width="36%">
@@ -269,7 +269,7 @@ Modern geodesy gives this linkage a rigorous form: ```lat = Dec, lon = RA − GM
 
 ### Layers & Views
 
-The data layer control stands at the top left of the page. At the top right are, in order, the search box, the locate button, the map layer control and the view button.
+The data layer control stands at the top left of the page. At the top right are, in order, the search box, the locate button, the map layer control and the view button. Once a pin is placed, a button that leads back to it stands left of the locate button.
 
 The data layer control toggles the data layers built and integrated by the site:
 
@@ -296,7 +296,7 @@ The **observer's compass** is a tool for reading the bearings of celestial bodie
 - the full-year envelope of the Sun's daily paths;
 - the current bearings of the planets visible in the sky.
 
-Click an icon or label on the compass to extend its **bearing ray**. While the compass is up, clicking a body's substellar point draws the great-circle line from the observer's location to that point. The info panel on the right gives detailed information about the place along with the day's observing data for the Sun, Moon and planets; click a time in the data panel to jump to that instant.
+Click an icon or label on the compass to extend its **bearing ray**. While the compass is up, clicking a body's substellar point draws the great-circle line from the observer's location to that point. The info panel on the right gives detailed information about the place along with the day's observing data for the Sun, Moon and planets; click a time in the data panel to jump to that instant, or click “Local time” to switch the clock to the time zone of that place.
 
 <p align="center">
   <img src="docs/demo/compass_sunrise.png" width="100%">
@@ -325,7 +325,7 @@ The Sun, the Moon, the planets and some comets (bodies that show a visible disc)
 
 ### Body Trajectories
 
-The Planets & Comets layer offers a list of conjunction- and opposition-related events, with filters tied to particular bodies; clicking an event jumps to where the body sits at the moment it occurs. On arrival, the planet's or comet's path over the days around the event opens automatically, marking its position on successive dates at a set interval. Click a time label along the trajectory to jump to that instant. Beyond the Moon and the planets, the event list currently covers three of the larger asteroids (Ceres, Pallas, Vesta) and a selection of comets. The comets include the bright ones discovered between 2000 and 2026 that reach apparent magnitude 6 or brighter (such as [Tsuchinshan–ATLAS](https://en.wikipedia.org/wiki/Comet_Tsuchinshan%E2%80%93ATLAS)), along with periodic comets such as Encke and Pons–Brooks.
+The Planets & Comets layer offers a list of conjunction- and opposition-related events, with filters tied to particular bodies. Once a pin is placed, “Visible here” narrows the list to the events that can be seen from that place on the night in question. Clicking an event jumps to where the body sits at the moment it occurs. On arrival, the planet's or comet's path over the days around the event opens automatically, marking its position on successive dates at a set interval. Click a time label along the trajectory to jump to that instant. Beyond the Moon and the planets, the event list currently covers three of the larger asteroids (Ceres, Pallas, Vesta) and a selection of comets. The comets include the bright ones discovered between 2000 and 2026 that reach apparent magnitude 6 or brighter (such as [Tsuchinshan–ATLAS](https://en.wikipedia.org/wiki/Comet_Tsuchinshan%E2%80%93ATLAS)), along with periodic comets such as Encke and Pons–Brooks.
 
 <p align="center">
   <img src="docs/demo/planet_trajectories_perseids.png" width="100%">
@@ -333,7 +333,7 @@ The Planets & Comets layer offers a list of conjunction- and opposition-related 
 
 ### Eclipse Interaction
 
-When an eclipse is under way, the map shows the pre-loaded envelope curves for its visibility range together with the real-time envelope ring for the instantaneous visibility range. Open the panel on the left for the 2000–2099 list of eclipses; open the panel on the right for the next eclipse visible from the selected location, along with the local circumstances of any eclipse currently in progress.
+When an eclipse is under way, the map shows the pre-loaded envelope curves for its visibility range together with the real-time envelope ring for the instantaneous visibility range. Open the panel on the left for the 2000–2099 list of eclipses, which “Visible here” can filter once a pin is placed; open the panel on the right for the next eclipse visible from the selected location, along with the local circumstances of any eclipse currently in progress.
 
 A solar eclipse's real-time shadow is filled with engraving-style hatching. The penumbra is divided into steps of 0.2 in magnitude: the greater the magnitude, the denser the lines, with cross-hatching in the deepest zone and the umbra marked in gold. Clicking the eclipse layer button repeatedly cycles through iso-magnitude lines alone and no real-time shadow.
 
@@ -360,7 +360,7 @@ Click anywhere on the map to place a pin. With the relevant layers turned on, a 
 | Cloud cover | Hourly cloud cover from three days back to seven days ahead, monthly and hourly climatology |
 | Light pollution | Zenith brightness year by year |
 | Aurora | Kp index for the past week and the next three days, 27-day outlook, visibility threshold for the place |
-| Meteor showers | Measured ZHR curve, altitude of the radiant |
+| Meteor showers | Measured ZHR curve, altitude of the radiant, expected hourly count for the night |
 
 <p align="center">
   <img src="docs/demo/clouds_card.png" width="100%">
@@ -378,7 +378,7 @@ The cloud layer chooses its data source from the selected time: geostationary sa
 
 ### Phone Layout
 
-On a phone the site opens in the globe view and the map fills the whole screen. Both layer controls and the two side panels merge into a drawer at the bottom, with three pages: layers, place and events. Drag the drawer up or down to switch between three heights. Tapping the map to place a pin raises it automatically and shows the information for that place.
+On a phone the site opens in the globe view and the map fills the whole screen. Both layer controls and the two side panels merge into a drawer at the bottom, with three pages: layers, place and events. Drag the drawer up or down to switch between three heights. Tapping the map to place a pin raises it automatically and shows the information for that place and its data card. With the drawer lowered, the place name stands above the pin. The arrow at the right end of the time bar opens the time steps, the playback speeds and the jump to the next event, with the lunar phase, the display mode and the language below them. In landscape orientation the drawer sits on the right of the screen.
 
 <p align="center">
   <img src="docs/demo/phone_globe.png" width="36%">

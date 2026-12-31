@@ -2,7 +2,10 @@ Copyright 2017 The Spectral Project Authors (https://github.com/productiontype/S
 Copyright 2020 The Cinzel Project Authors (https://github.com/NDISCOVER/Cinzel)
 Copyright 2017-2022 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'.
 
-The Font Software bundled in this directory (Spectral, Cinzel, Source Han Serif)
+The files in cjk/ are Modified Versions of Source Han Serif, cut into subsets and
+named Atlas Han Serif CN, HK and JP.
+
+The Font Software bundled in this directory (Spectral, Cinzel, Atlas Han Serif)
 is licensed under the SIL Open Font License, Version 1.1.
 This license is copied below, and is also available with a FAQ at:
 http://scripts.sil.org/OFL

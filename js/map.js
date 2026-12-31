@@ -1089,6 +1089,14 @@ function drawVisibilityRange(antiPoint, cfg, mag, lineGroup, fillGroup, opts) {
 
 // ---- Map Initialisation ----
 
+// The longitude whose standard time is the browser's: a first view near the reader that needs no
+// permission. Summer time only lowers getTimezoneOffset, so the larger of the two is standard.
+function _timezoneLng() {
+  const y = new Date().getFullYear();
+  const std = Math.max(new Date(y, 0, 1).getTimezoneOffset(), new Date(y, 6, 1).getTimezoneOffset());
+  return -std / 4;
+}
+
 function initMap() {
   const _t =
     typeof I18n !== 'undefined'
@@ -1115,7 +1123,7 @@ function initMap() {
     ],
     maxBoundsViscosity: 1.0,
     minZoom: 3,
-  }).setView([35, 105], 4);
+  }).setView([35, _timezoneLng()], 4);
   _mapRef = map; // read by visibleWrapsFromBounds()
 
   // Attributes each canvas layer's reposition and repaint to a named bucket. The three veil
@@ -1271,7 +1279,7 @@ function initMap() {
   //   948    ...-moon
   //   949    ...-sun — glyph + rim
   //   950    ...-fx — hover name + hit targets
-  //   951    observer-card — button that opens the pin's card
+  //   951    observer-card — button that opens the pin's card, and the name of the place
   //
   // 1000  markerPane — other Leaflet markers
   // 1900  globe — WebGL globe view; covers every pane above, stays under tooltips and popups, and
@@ -1614,6 +1622,7 @@ function initMap() {
       maxZoom: 20,
       pane: 'shadowPane',
       opacity: 0.4,
+      className: 'carto-names',
     }
   );
 
@@ -1633,7 +1642,7 @@ function initMap() {
   // binding sit below the basemap consts: calling it from here would hit the temporal dead zone.
   function updateLabelOpacity() {
     const z = map.getZoom();
-    const op = Math.max(0.15, Math.min(0.55, 0.15 + ((z - 3) * (0.55 - 0.15)) / 4));
+    const op = Math.max(0.4, Math.min(0.8, 0.4 + ((z - 3) * (0.8 - 0.4)) / 4));
     baseDarkLabels.setOpacity(op);
 
     // Esri's labels-only overlay uses the same ramp.
@@ -1770,13 +1779,31 @@ function initMap() {
     highway_name_other: 12,
   };
 
-  // Retunes zoom ranges on the live style instead of forking its JSON; layers missing upstream are
-  // skipped. falls through the guard instead of silently reviving old rules from a copy.
+  // The upstream grey for place names, raised one step.
+  const OFM_PLACE_COLOR = 'rgb(138,138,138)';
+
+  // Place and water names in the interface language, else the local name.
+  function ofmNameField() {
+    const loc = typeof I18n !== 'undefined' ? I18n.getLocale() : 'en';
+    const keys = loc.startsWith('zh') ? ['name:' + loc, 'name:zh'] : ['name:' + loc];
+    if (loc !== 'ja' && !loc.startsWith('zh')) keys.push('name:latin');
+    return ['coalesce', ...keys.map((k) => ['get', k]), ['get', 'name']];
+  }
+
+  // Retunes the live style instead of forking its JSON: a layer missing upstream is skipped, where
+  // a copy would silently revive old rules. Setting an unchanged value is a no-op in MapLibre, so
+  // the styledata this raises does not loop.
   function thinOpenFreeMapLabels(glMap) {
+    const name = ofmNameField();
     for (const id of Object.keys(OFM_LABEL_MINZOOM)) {
       const layer = glMap.getLayer(id);
       if (!layer) continue;
       glMap.setLayerZoomRange(id, OFM_LABEL_MINZOOM[id], layer.maxzoom ?? 24);
+
+      // Motorway labels are route numbers.
+      if (id === 'highway_name_motorway') continue;
+      glMap.setLayoutProperty(id, 'text-field', name);
+      if (id.startsWith('place_')) glMap.setPaintProperty(id, 'text-color', OFM_PLACE_COLOR);
     }
   }
 
@@ -1814,6 +1841,13 @@ function initMap() {
 
   updateLabelOpacity();
   map.on('zoomend', updateLabelOpacity);
+
+  if (typeof I18n !== 'undefined') {
+    I18n.subscribe(() => {
+      const glMap = openFreeMapGL && openFreeMapGL.getMaplibreMap();
+      if (glMap && map.hasLayer(baseOpenFreeMapDark)) thinOpenFreeMapLabels(glMap);
+    });
+  }
 
   // Day veil: bands at the horizon, −6°, −12° and −18° stack their alphas into a day-to-night
   // gradient. The twilight-mask pane (z=612) covers stars, asterisms, deep-sky labels and the Milky
@@ -2829,7 +2863,7 @@ function initMap() {
         var tickHalo = GeoUtils.lerpHex(_EQ_CASING, _eqCasingDay, _eqT);
         var tickText = GeoUtils.lerpHex(_EQ_COLOR, _EQ_COLOR_DAY, _eqT);
 
-        var eqTickFont = 'font-family:var(--font-inscription);font-size:12px;letter-spacing:0.05em;';
+        var eqTickFont = 'font-family:var(--font-map-num);font-size:12px;letter-spacing:0.05em;';
         var eqTickHalo = 'text-shadow:0 0 6px ' + tickHalo + ',0 0 3px ' + tickHalo + ',0 0 1.5px ' + tickHalo + ';';
         var html =
           '<span style="color:' +
@@ -2893,7 +2927,7 @@ function initMap() {
       var _nT = _eqStrength(0, nLng);
       var nameHalo = GeoUtils.lerpHex(_EQ_CASING, _eqCasingDay, _nT);
       var nameColor = GeoUtils.lerpHex(_EQ_COLOR, _EQ_COLOR_DAY, _nT);
-      var eqNameFont = 'font-family:var(--font-serif);font-size:15px;letter-spacing:0.05em;';
+      var eqNameFont = 'font-family:var(--font-map);font-size:15px;letter-spacing:0.05em;';
       var eqNameHalo = 'text-shadow:0 0 6px ' + nameHalo + ',0 0 3px ' + nameHalo + ',0 0 1.5px ' + nameHalo + ';';
       var nHtml = '<span style="color:' + nameColor + ';' + eqNameHalo + eqNameFont + '">' + nameText + '</span>';
       for (var j4 = 0; j4 < offsets.length; j4++) {
@@ -3198,6 +3232,7 @@ function initMap() {
     lpLayer.options.attribution = lpAttribution(yr);
     lpLayer.options.errorTileUrl = `${LORENZ_BASE}${yr}/black.png`;
     lpLayer.setUrl(`${LORENZ_BASE}${yr}/tile_{z}_{x}_{y}.png`);
+    if (typeof Globe !== 'undefined') Globe.refresh();
   });
 
   // A 256px tile of the atlas for the globe, cut from the 1024px picture two levels up. Pictures
@@ -3246,10 +3281,10 @@ function initMap() {
       const box = L.DomUtil.create('div', 'locate-control layer-toggle-control');
       const btn = L.DomUtil.create('button', 'layer-btn geo-locate-btn', box);
       btn.type = 'button';
-      btn.dataset.i18nAria = 'sidebar.locate';
-      btn.dataset.i18nTitle = 'sidebar.locate';
-      btn.setAttribute('aria-label', I18n.t('sidebar.locate'));
-      btn.dataset.tip = I18n.t('sidebar.locate');
+      btn.dataset.i18nAria = 'map.here';
+      btn.dataset.i18nTitle = 'map.here';
+      btn.setAttribute('aria-label', I18n.t('map.here'));
+      btn.dataset.tip = I18n.t('map.here');
       btn.innerHTML =
         '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" ' +
         'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
@@ -3259,6 +3294,7 @@ function initMap() {
       return box;
     },
   });
+  if (typeof Observer !== 'undefined') Observer.addHomeButton(map);
   new LocateControl().addTo(map);
 
   const layerControl = L.control
@@ -3400,7 +3436,9 @@ function initMap() {
           };
 
     const baseDiv = list.querySelector('.leaflet-control-layers-base');
-    if (baseDiv) list.insertBefore(makeTitle('layerctrl.basemap'), baseDiv);
+    if (baseDiv) {
+      list.insertBefore(makeTitle('layerctrl.basemap'), baseDiv);
+    }
 
     // Outer wrapper for all overlay groups; shown only while some celestial layer is on.
     const section = (_overlaySection = document.createElement('div'));
@@ -3651,6 +3689,7 @@ function initMap() {
         if (toggleCtrl && toggleCtrl._skyBtn) {
           toggleCtrl._skyBtn.dataset.skyState = 'off';
           toggleCtrl._skyBtn.setAttribute('aria-pressed', 'false');
+          toggleCtrl._syncStepNames();
         }
         if (typeof Asterism !== 'undefined') Asterism.hide();
         refreshCelestialOverlays();
@@ -3730,11 +3769,13 @@ function initMap() {
     btn.setAttribute('aria-pressed', 'false');
     btn.innerHTML = '<span class="layer-icon" aria-hidden="true">' + (opts.iconHtml || '') + '</span>';
 
-    // A button that steps through several modes shows, on the phone sheet, one pip for each.
+    // A button that steps through several modes shows, on the phone sheet, one pip for each and
+    // the name of the mode in use.
     for (let i = 0, pips = null; i < (opts.steps || 0); i++) {
       pips = pips || L.DomUtil.create('span', 'layer-pips', btn);
       L.DomUtil.create('i', '', pips);
     }
+    if (opts.steps) L.DomUtil.create('span', 'layer-step', btn);
     return btn;
   }
 
@@ -3785,6 +3826,11 @@ function initMap() {
   // 2 units clear of the cloud.
   const SVG_CLOUD =
     '<svg viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg"><g transform="translate(-1.6 -2.57) scale(1.08)" stroke-width="2.78"><mask id="layer-cloud-star-cut"><rect width="40" height="40" fill="#fff"/><path d="M9.75 34.5 A6.5 6.5 0 0 1 9.26 21.52 A9 9 0 0 1 26.74 24.04 A6 6 0 1 1 30.75 34.5 Z" fill="#000" stroke="#000" stroke-width="6.48"/></mask><path d="M29 0 Q29 11 40 11 Q29 11 29 22 Q29 11 18 11 Q29 11 29 0 Z" fill="currentColor" stroke="none" mask="url(#layer-cloud-star-cut)"/><path d="M9.75 34.5 A6.5 6.5 0 0 1 9.26 21.52 A9 9 0 0 1 26.74 24.04 A6 6 0 1 1 30.75 34.5 Z"/></g></svg>';
+
+  // The search box at 220px, enough for its hint in every language, and the 16px between it and the
+  // rail. In the narrowest windows the rail still keeps MIN_ICONS and the box gives way.
+  const SEARCH_ROOM = 236;
+  const MIN_ICONS = 3;
 
   const LayerToggleControl = L.Control.extend({
     options: { position: 'topleft' },
@@ -4083,12 +4129,29 @@ function initMap() {
       L.DomEvent.disableClickPropagation(root);
 
       this._update();
+      TimeState.subscribe(() => self._syncStepNames());
       return root;
     },
 
-    // Keep as many icons on the rail as fit left of the right-hand control group; the rest go to
-    // the flyout. Must run AFTER _syncToolbarCompact(): the search box's width sets that group's
-    // left edge (wired via window.__syncLayerOverflow in app.js).
+    // The width left for icons beside the right-hand controls and a search box wide enough to read.
+    // The live width of the search box MUST stay out of it: that width follows from the icon count,
+    // and the two would chase each other. The home button counts even while hidden, so that setting
+    // a pin moves no icon.
+    _railRoom: function (root) {
+      const group = map.getContainer().querySelector('.leaflet-top.leaflet-right');
+      const gap = parseFloat(getComputedStyle(group).columnGap) || 0;
+      const HOME_W = 47;
+      let taken = SEARCH_ROOM;
+      for (const el of group.children) {
+        if (el.matches('.places-search')) continue;
+        const width = el.offsetWidth || (el.matches('.home-control') ? HOME_W : 0);
+        if (width) taken += width + gap;
+      }
+      const BORDERS = 2;
+      return group.getBoundingClientRect().right - root.getBoundingClientRect().left - taken - BORDERS;
+    },
+
+    // Keep as many icons on the rail as leave the search box its room; the rest go to the flyout.
     _syncLayerOverflow: function () {
       const btns = this._orderedBtns;
       if (!btns || !this._moreBtn) return;
@@ -4104,32 +4167,17 @@ function initMap() {
       const root = this._container || this.getContainer();
       if (!root) return;
 
-      // Constant reserve for the right-hand group with the search at its minimum width, so the icon
-      // count never depends on the live search width. Overflow only occurs while the zoom control
-      // is hidden, so the reserve omits it.
-      const RIGHT_RESERVE = 233;
-      const railLeft = root.getBoundingClientRect().left;
-      const GUTTER = 12;
-      const BTN = (btns[0] && btns[0].offsetWidth) || 40;
-
-      const inset = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--safe-right')) || 0;
-      const avail = window.innerWidth - inset - RIGHT_RESERVE - railLeft - GUTTER;
-      const fit = Math.floor(avail / BTN);
-
-      // Drop icons into the flyout one by one as the viewport narrows. With overflow active the
-      // rail also carries the "more" button, so its width comes out of `avail` first.
+      // Every icon goes on the rail to be measured, and those past its room move to the flyout.
+      for (const btn of btns) rail.insertBefore(btn, more);
+      const BTN = btns[0].offsetWidth || 45;
       const n = btns.length;
-      let visibleN;
-      if (fit >= n) {
-        visibleN = n; // everything fits — no flyout
-      } else {
-        const MORE_W = (more && more.offsetWidth) || 26;
-        visibleN = Math.max(1, Math.floor((avail - MORE_W) / BTN));
+      const avail = this._railRoom(root);
+      let visibleN = n;
+      if (n * BTN > avail) {
+        more.style.display = '';
+        visibleN = Math.min(n, Math.max(MIN_ICONS, Math.floor((avail - more.offsetWidth) / BTN)));
       }
-      for (var i = 0; i < btns.length; i++) {
-        if (i < visibleN) rail.insertBefore(btns[i], more);
-        else panel.appendChild(btns[i]);
-      }
+      panel.append(...btns.slice(visibleN));
       const overflowing = visibleN < btns.length;
       more.style.display = overflowing ? '' : 'none';
       if (!overflowing) {
@@ -4189,7 +4237,9 @@ function initMap() {
       if (this._moonBtn && moonEntry) {
         setPressed(this._moonBtn, map.hasLayer(moonEntry.markerLayer));
       }
-      setPips(this._skyBtn, SKY_MODES.indexOf(this._skyBtn && this._skyBtn.dataset.skyState));
+      const skyOrder = typeof Sky !== 'undefined' ? Sky.cycleOrder() : SKY_MODES;
+      setPips(this._skyBtn, skyOrder.indexOf(this._skyBtn && this._skyBtn.dataset.skyState));
+      this._syncStepNames();
       setPips(this._cloudBtn, cloudOn ? CloudClim.SOURCES.findIndex((s) => s.id === cloudsCtl.climSource()) : -1);
       if (eclipseCtl) {
         setPips(
@@ -4200,6 +4250,32 @@ function initMap() {
       _syncOverlayCheckboxes();
 
       this._syncMoreActive();
+    },
+
+    // The cloud tile names the source on the map, which follows the clock.
+    _syncStepNames: function () {
+      const name = (btn, text) => {
+        const line = btn && btn.querySelector('.layer-step');
+        if (!line || line.textContent === text) return;
+        line.textContent = text;
+        if (text) btn.setAttribute('aria-description', text);
+        else btn.removeAttribute('aria-description');
+      };
+      const step = (id) => _t('layer.step.' + id);
+
+      const sky = this._skyBtn && this._skyBtn.dataset.skyState;
+      name(this._skyBtn, sky && sky !== 'off' ? step(sky) : '');
+
+      const ecl = this._eclipseBtn && this._eclipseBtn.dataset.eclipseState;
+      name(this._eclipseBtn, ecl && ecl !== 'off' ? step('eclipse_' + ecl) : '');
+
+      let cloud = '';
+      if (map.hasLayer(cloudsCtl.layer)) {
+        const tier = cloudsCtl.activeTier();
+        const record = CloudClim.SOURCES.find((s) => s.id === cloudsCtl.climSource());
+        cloud = tier === 'sat' || tier === 'fcst' ? step('cloud_' + tier) : record.label;
+      }
+      name(this._cloudBtn, cloud);
     },
 
     _refreshI18n: function () {
@@ -4235,8 +4311,7 @@ function initMap() {
 
   toggleCtrl = new LayerToggleControl().addTo(map);
 
-  // Called by app.js's resize handler right after it toggles `.toolbar-compact`; the search
-  // collapse moves the right group's left edge, which the overflow sync measures against.
+  // The toolbar's resize pass calls this first: the search box then takes the room the icons leave.
   window.__syncLayerOverflow = function () {
     if (toggleCtrl && toggleCtrl._syncLayerOverflow) toggleCtrl._syncLayerOverflow();
   };
@@ -4448,8 +4523,7 @@ function initMap() {
         // different wording and only one of them carries a per-cent sign.
         const isIndex = cloud.tier === 'sat';
         const shown = isIndex ? String(cloud.value) : cloud.value + '%';
-        const span = `<span style="color:var(--accent-gold)">${shown}</span>`;
-        lines.push(_t(isIndex ? 'tooltip.clouds.index' : 'tooltip.clouds.amount', { value: span }));
+        lines.push(_t(isIndex ? 'tooltip.clouds.index' : 'tooltip.clouds.amount', { value: shown }));
       }
     }
 
@@ -4463,17 +4537,16 @@ function initMap() {
         return;
       }
       if (lp && !lp.outOfBounds) {
-        const zoneSpan = `<span style="color:var(--accent-gold)">${lp.zone}</span>`;
-        lines.push(_t('tooltip.lp.level', { zone: zoneSpan }));
+        lines.push(_t('tooltip.lp.level', { zone: lp.zone }));
       }
     }
 
     const auroraOn = typeof Aurora !== 'undefined' && Aurora.isOn();
-    if (auroraOn) {
+    // The nowcast says nothing about another date, when the overlay is greyed out.
+    if (auroraOn && Aurora.isValid()) {
       const v = Aurora.sampleAt(e.latlng.lat, e.latlng.lng);
       if (v != null && v >= 1) {
-        const probSpan = `<span style="color:var(--accent-gold)">${Math.round(v)}%</span>`;
-        lines.push(_t('tooltip.aurora.prob', { prob: probSpan }));
+        lines.push(_t('tooltip.aurora.prob', { prob: Math.round(v) + '%' }));
       }
     }
 
@@ -4598,6 +4671,13 @@ function initMap() {
       // Layers that are one latitude-longitude picture each.
       overlayPictures: () => ({ aurora: Aurora.globePicture(), forecast: cloudsCtl.globePicture() }),
 
+      // The basemap the globe cannot draw, and the one it shows instead.
+      vectorBasemap: {
+        name: BASEMAPS.find((b) => b.layer === baseOpenFreeMapDark).name,
+        standIn: BASEMAPS[0].name,
+        chosen: () => map.hasLayer(baseOpenFreeMapDark),
+      },
+
       // Raster layers of the chosen basemap; OpenFreeMap is vector-only, so it falls back to the
       // default one.
       basemap: () => {
@@ -4611,7 +4691,7 @@ function initMap() {
           base,
           labels,
           baseTint: pick.token === 'stadia' ? '#808080' : null,
-          labelTint: pick.token === 'carto' ? '#2a3340' : null,
+          labelTint: pick.token === 'carto' ? '#c0cbe0' : null,
         };
       },
     };

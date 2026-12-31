@@ -56,13 +56,14 @@ const DsoRender = (() => {
     return Math.abs(pt1.y - pt0.y);
   }
 
-  // Draw geometry at a zoom: axis ratio, rotation, fill opacity, radius.
-  function drawOpts(map, d, zoom) {
+  // Draw geometry at a zoom: axis ratio, rotation, fill opacity, radius. A view with its own
+  // projection passes the true angular radius on its screen as `trueR`.
+  function drawOpts(map, d, zoom, trueR) {
     const galaxy = isGalaxy(d.type);
     const sizedEntry = d.size != null && d.size > SCALE_MIN_ARCMIN;
     let r, fillOpacity;
     if (sizedEntry) {
-      const pxR = angularPxR(map, d, zoom);
+      const pxR = trueR != null ? trueR : angularPxR(map, d, zoom);
       r = Math.max(GLYPH_R, pxR);
 
       // Fill ramps from 0 at GLYPH_R to MAX_FILL at 2 × GLYPH_R.

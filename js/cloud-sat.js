@@ -51,7 +51,9 @@ const CloudSat = (() => {
     for (let i = 0, p = 0; i < d.length; i += 4, p++) {
       if (d[i + 3] === 0) continue; // outside the ring: stay transparent
       raw[p] = d[i]; // greyscale, so red is the luminance
-      d[i + 3] = alphaFor(d[i]);
+
+      // Clear sky keeps a trace of alpha, too faint to see, which sets it apart from no data.
+      d[i + 3] = Math.max(1, alphaFor(d[i]));
       d[i] = 255;
       d[i + 1] = 255;
       d[i + 2] = 255;
